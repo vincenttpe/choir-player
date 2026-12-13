@@ -41,7 +41,8 @@ def main(midi_dir: Path, sample_dir: Path):
     for i, c in enumerate(data["choruses"], 1):
         songs.append({
             "id": f"m{i:02d}", "no": f"{i:02d}",
-            "title": c["title"],
+            # 歌單只顯示英文歌名；中文歌名放在播放器不會顯示的 zh 欄，仍可用中文搜尋
+            "title": {"eng": c["title"]["eng"], "zh": c["title"]["cht"]},
             "words": "韓德爾《彌賽亞》；詞：Jennens（取自欽定本聖經）",
             "key": c["key"], "meter": c["meter"],
             "scripture": {"ref": c["cuv"]["ref"] + "（和合本）", "text": c["cuv"]["text"]},
