@@ -1,0 +1,149 @@
+{
+ "id": "default",
+ "name": "預設詮釋",
+ "description": "巴洛克合唱的一般做法：依聲部多寡分層次的力度、樂句內隨旋律起伏、長音的漸強漸弱、一字一音之間留空隙而花腔連奏、進入慢板前漸慢。拍子強弱、換氣、結尾漸慢由播放器的「表情」處理。",
+ "levels": {
+  "ppp": 38,
+  "pp": 46,
+  "p": 56,
+  "mp": 66,
+  "mf": 76,
+  "f": 88,
+  "ff": 100,
+  "fff": 110
+ },
+ "density": {
+  "voices": {
+   "0": "f",
+   "1": "mp",
+   "2": "mf",
+   "3": "mf",
+   "4": "f"
+  },
+  "orchestraAlone": "f"
+ },
+ "choir": {
+  "fromOrchestra": {
+   "pp": "p",
+   "p": "mp",
+   "mp": "mp",
+   "mf": "mf",
+   "f": "f",
+   "ff": "ff"
+  }
+ },
+ "phrase": {
+  "restBeats": 1,
+  "contourPerSemitone": 0.008,
+  "contourMax": 0.08,
+  "taper": 0.08
+ },
+ "swell": {
+  "minBeats": 3,
+  "base": 100,
+  "peak": 108,
+  "at": 0.55
+ },
+ "articulation": {
+  "syllabic": 0.9,
+  "instrument": 0.95,
+  "maxBeats": 1.5,
+  "melismaSoften": 0.05
+ },
+ "accent": 1.08,
+ "cadenceRit": {
+  "beats": 2,
+  "to": 0.85
+ },
+ "timing": {
+  "_note": "第二階段：各聲部的時間差（毫秒），目前都是 0",
+  "Soprano": 0,
+  "Alto": 0,
+  "Tenor": 0,
+  "Bass": 0
+ },
+ "pieces": {
+  "ADchorus": {
+   "fermata": [
+    [
+     401,
+     1.6
+    ]
+   ],
+   "fermataBeats": 3
+  },
+  "BAchorus": {
+   "densityShift": -1
+  },
+  "BEchorus": {
+   "sections": [
+    [
+     0,
+     "auto"
+    ],
+    [
+     302,
+     "p"
+    ]
+   ]
+  },
+  "BWchorus": {
+   "sections": [
+    [
+     0,
+     "auto"
+    ],
+    [
+     123,
+     "p"
+    ],
+    [
+     135.5,
+     "auto"
+    ]
+   ],
+   "fermata": [
+    [
+     365,
+     1.8
+    ]
+   ],
+   "fermataBeats": 2,
+   "tempo": [
+    [
+     367,
+     60
+    ]
+   ]
+  },
+  "CBchorus": {
+   "sections": [
+    [
+     0,
+     "p"
+    ],
+    [
+     24,
+     "f"
+    ],
+    [
+     64,
+     "p"
+    ],
+    [
+     88,
+     "f"
+    ]
+   ]
+  },
+  "CJchorus": {
+   "fermata": [
+    [
+     336,
+     2.0
+    ]
+   ],
+   "fermataBeats": 4
+  }
+ }
+}

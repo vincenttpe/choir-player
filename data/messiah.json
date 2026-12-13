@@ -1,0 +1,491 @@
+{
+ "work": {
+  "cht": "彌賽亞",
+  "eng": "Messiah",
+  "composer": "George Frideric Handel（1741）",
+  "libretto": "Charles Jennens（取自英王欽定本聖經）"
+ },
+ "choruses": [
+  {
+   "file": "ADchorus",
+   "title": {
+    "cht": "主的榮耀必要顯現",
+    "eng": "And the glory of the Lord"
+   },
+   "key": "A 大調",
+   "meter": "3/4",
+   "refs": [
+    [
+     "isaiah",
+     40,
+     5,
+     5
+    ]
+   ],
+   "eng": "And the glory of the Lord shall be revealed,\nand all flesh shall see it together:\nfor the mouth of the Lord hath spoken it.",
+   "cuv": {
+    "ref": "以賽亞書 40:5",
+    "text": "耶和華的榮耀必然顯現，凡有血氣的，必一同看見，因為這是耶和華親口說的。」"
+   }
+  },
+  {
+   "file": "AGchorus",
+   "title": {
+    "cht": "祂必潔淨利未人",
+    "eng": "And He shall purify"
+   },
+   "key": "g 小調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "malachi",
+     3,
+     3,
+     3
+    ]
+   ],
+   "eng": "And He shall purify the sons of Levi,\nthat they may offer unto the Lord\nan offering in righteousness.",
+   "cuv": {
+    "ref": "瑪拉基書 3:3",
+    "text": "他必坐下如煉淨銀子的，必潔淨利未人，熬煉他們象金銀一樣；他們就憑公義獻供物給耶和華。"
+   }
+  },
+  {
+   "file": "AJchorus",
+   "title": {
+    "cht": "報好信息給錫安的啊",
+    "eng": "O thou that tellest good tidings to Zion"
+   },
+   "key": "D 大調",
+   "meter": "6/8",
+   "refs": [
+    [
+     "isaiah",
+     40,
+     9,
+     9
+    ],
+    [
+     "isaiah",
+     60,
+     1,
+     1
+    ]
+   ],
+   "eng": "O thou that tellest good tidings to Zion,\ngood tidings to Jerusalem,\narise, say unto the cities of Judah,\nBehold your God!\nBehold! the glory of the Lord is risen upon thee.",
+   "cuv": {
+    "ref": "以賽亞書 40:9；以賽亞書 60:1",
+    "text": "報好信息給錫安的啊！你要登高山；報好信息給耶路撒冷的啊！你要極力揚聲。揚聲不要懼怕，對猶大的城邑說：「看哪！你們的　神。」\n興起發光！因為你的光已經來到，耶和華的榮耀發現照耀你；"
+   }
+  },
+  {
+   "file": "AMchorus",
+   "title": {
+    "cht": "因有一嬰孩為我們而生",
+    "eng": "For unto us a Child is born"
+   },
+   "key": "G 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "isaiah",
+     9,
+     6,
+     6
+    ]
+   ],
+   "eng": "For unto us a Child is born,\nunto us a Son is given,\nand the government shall be upon His shoulder;\nand His name shall be called\nWonderful, Counsellor, the mighty God,\nthe everlasting Father, the Prince of Peace.",
+   "cuv": {
+    "ref": "以賽亞書 9:6",
+    "text": "因有一嬰孩為我們而生，有一子賜給我們，政權必擔在他的肩頭上。他名稱為奇妙、策士、全能的　神、永在的父、和平的君。"
+   }
+  },
+  {
+   "file": "ASchorus",
+   "title": {
+    "cht": "在至高之處榮耀歸與神",
+    "eng": "Glory to God"
+   },
+   "key": "D 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "luke",
+     2,
+     14,
+     14
+    ]
+   ],
+   "eng": "Glory to God in the highest,\nand peace on earth,\ngood will towards men.",
+   "cuv": {
+    "ref": "路加福音 2:14",
+    "text": "「在至高之處榮耀歸與　神！在地上平安歸與他所喜悅的人(有古卷作「喜悅歸與人」)！」"
+   }
+  },
+  {
+   "file": "AWchorus",
+   "title": {
+    "cht": "我的軛是容易的",
+    "eng": "His yoke is easy"
+   },
+   "key": "B♭ 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "matthew",
+     11,
+     30,
+     30
+    ]
+   ],
+   "eng": "His yoke is easy,\nand His burthen is light.",
+   "cuv": {
+    "ref": "馬太福音 11:30",
+    "text": "因為我的軛是容易的，我的擔子是輕省的。」"
+   }
+  },
+  {
+   "file": "BAchorus",
+   "title": {
+    "cht": "看哪，神的羔羊",
+    "eng": "Behold the Lamb of God"
+   },
+   "key": "g 小調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "john",
+     1,
+     29,
+     29
+    ]
+   ],
+   "eng": "Behold the Lamb of God,\nthat taketh away the sin of the world.",
+   "cuv": {
+    "ref": "約翰福音 1:29",
+    "text": "次日，約翰看見耶穌來到他那裡，就說：「看哪！　神的羔羊，除去(或作「背負」)世人罪孽的。"
+   }
+  },
+  {
+   "file": "BCchorus",
+   "title": {
+    "cht": "祂誠然擔當我們的憂患",
+    "eng": "Surely He hath borne our griefs"
+   },
+   "key": "f 小調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "isaiah",
+     53,
+     4,
+     5
+    ]
+   ],
+   "eng": "Surely He hath borne our griefs,\nand carried our sorrows;\nHe was wounded for our transgressions,\nHe was bruised for our iniquities;\nthe chastisement of our peace was upon Him.",
+   "cuv": {
+    "ref": "以賽亞書 53:4-5",
+    "text": "他誠然擔當我們的憂患，背負我們的痛苦；我們卻以為他受責罰，被　神擊打苦待了。哪知他為我們的過犯受害，為我們的罪孽壓傷；因他受的刑罰我們得平安，因他受的鞭傷我們得醫治。"
+   }
+  },
+  {
+   "file": "BDchorus",
+   "title": {
+    "cht": "因祂受的鞭傷",
+    "eng": "And with His stripes we are healed"
+   },
+   "key": "f 小調",
+   "meter": "2/2",
+   "refs": [
+    [
+     "isaiah",
+     53,
+     5,
+     5
+    ]
+   ],
+   "eng": "And with His stripes we are healed.",
+   "cuv": {
+    "ref": "以賽亞書 53:5",
+    "text": "哪知他為我們的過犯受害，為我們的罪孽壓傷；因他受的刑罰我們得平安，因他受的鞭傷我們得醫治。"
+   }
+  },
+  {
+   "file": "BEchorus",
+   "title": {
+    "cht": "我們都如羊走迷",
+    "eng": "All we like sheep"
+   },
+   "key": "F 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "isaiah",
+     53,
+     6,
+     6
+    ]
+   ],
+   "eng": "All we like sheep have gone astray;\nwe have turned every one to his own way;\nand the Lord hath laid on Him\nthe iniquity of us all.",
+   "cuv": {
+    "ref": "以賽亞書 53:6",
+    "text": "我們都如羊走迷，各人偏行己路，耶和華使我們眾人的罪孽都歸在他身上。"
+   }
+  },
+  {
+   "file": "BGchorus",
+   "title": {
+    "cht": "祂把自己交託神",
+    "eng": "He trusted in God"
+   },
+   "key": "c 小調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "psalms",
+     22,
+     8,
+     8
+    ]
+   ],
+   "eng": "He trusted in God that He would deliver Him;\nlet Him deliver Him, if He delight in Him.",
+   "cuv": {
+    "ref": "詩篇 22:8",
+    "text": "「他把自己交託耶和華，耶和華可以救他吧！耶和華既喜悅他，可以搭救他吧！」"
+   }
+  },
+  {
+   "file": "BLchorus",
+   "title": {
+    "cht": "眾城門哪，要抬起頭來",
+    "eng": "Lift up your heads"
+   },
+   "key": "F 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "psalms",
+     24,
+     7,
+     10
+    ]
+   ],
+   "eng": "Lift up your heads, O ye gates,\nand be ye lift up, ye everlasting doors,\nand the King of Glory shall come in.\nWho is this King of Glory?\nThe Lord strong and mighty,\nthe Lord mighty in battle.\nWho is this King of Glory?\nThe Lord of Hosts, He is the King of Glory.",
+   "cuv": {
+    "ref": "詩篇 24:7-10",
+    "text": "眾城門哪！你們要抬起頭來！永久的門戶，你們要被舉起！那榮耀的王將要進來。榮耀的王是誰呢？就是有力有能的耶和華，在戰場上有能的耶和華。眾城門哪！你們要抬起頭來！永久的門戶，你們要把頭抬起！那榮耀的王將要進來。榮耀的王是誰呢？萬軍之耶和華，他是榮耀的王。(細拉)"
+   }
+  },
+  {
+   "file": "BNchorus",
+   "title": {
+    "cht": "神的使者都要拜祂",
+    "eng": "Let all the angels of God"
+   },
+   "key": "D 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "hebrews",
+     1,
+     6,
+     6
+    ]
+   ],
+   "eng": "Let all the angels of God worship Him.",
+   "cuv": {
+    "ref": "希伯來書 1:6",
+    "text": "再者，　神使長子到世上來的時候(或作「　神再使長子到世上來的時候」)，就說：「　神的使者都要拜他。」"
+   }
+  },
+  {
+   "file": "BPchorus",
+   "title": {
+    "cht": "主發命令",
+    "eng": "The Lord gave the word"
+   },
+   "key": "B♭ 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "psalms",
+     68,
+     11,
+     11
+    ]
+   ],
+   "eng": "The Lord gave the word:\ngreat was the company of the preachers.",
+   "cuv": {
+    "ref": "詩篇 68:11",
+    "text": "主發命令，傳好信息的婦女成了大群。"
+   }
+  },
+  {
+   "file": "BRchorus",
+   "title": {
+    "cht": "他們的聲音傳遍天下",
+    "eng": "Their sound is gone out"
+   },
+   "key": "E♭ 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "romans",
+     10,
+     18,
+     18
+    ]
+   ],
+   "eng": "Their sound is gone out into all lands,\nand their words unto the ends of the world.",
+   "cuv": {
+    "ref": "羅馬書 10:18",
+    "text": "但我說，人沒有聽見嗎？誠然聽見了。「他們的聲音傳遍天下，他們的言語傳到地極。」"
+   }
+  },
+  {
+   "file": "BTchorus",
+   "title": {
+    "cht": "我們要掙開他們的捆綁",
+    "eng": "Let us break their bonds asunder"
+   },
+   "key": "C 大調",
+   "meter": "3/4",
+   "refs": [
+    [
+     "psalms",
+     2,
+     3,
+     3
+    ]
+   ],
+   "eng": "Let us break their bonds asunder,\nand cast away their yokes from us.",
+   "cuv": {
+    "ref": "詩篇 2:3",
+    "text": "說：「我們要掙開他們的捆綁，脫去他們的繩索。」"
+   }
+  },
+  {
+   "file": "BWchorus",
+   "title": {
+    "cht": "哈利路亞",
+    "eng": "Hallelujah"
+   },
+   "key": "D 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "revelation",
+     19,
+     6,
+     6
+    ],
+    [
+     "revelation",
+     11,
+     15,
+     15
+    ],
+    [
+     "revelation",
+     19,
+     16,
+     16
+    ]
+   ],
+   "eng": "Hallelujah!\nFor the Lord God omnipotent reigneth.\nThe kingdom of this world is become\nthe kingdom of our Lord, and of His Christ;\nand He shall reign for ever and ever.\nKing of Kings, and Lord of Lords.\nHallelujah!",
+   "cuv": {
+    "ref": "啟示錄 19:6；啟示錄 11:15；啟示錄 19:16",
+    "text": "我聽見好像群眾的聲音，眾水的聲音，大雷的聲音，說：「哈利路亞！因為主我們的　神，全能者，作王了。\n第七位天使吹號，天上就有大聲音說：「世上的國成了我主和主基督的國。他要作王，直到永永遠遠。」\n在他衣服和大腿上有名寫著說：「萬王之王，萬主之主。」"
+   }
+  },
+  {
+   "file": "CBchorus",
+   "title": {
+    "cht": "死既是因一人而來",
+    "eng": "Since by man came death"
+   },
+   "key": "a 小調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "1corinthians",
+     15,
+     21,
+     22
+    ]
+   ],
+   "eng": "Since by man came death,\nby man came also the resurrection of the dead.\nFor as in Adam all die,\neven so in Christ shall all be made alive.",
+   "cuv": {
+    "ref": "哥林多前書 15:21-22",
+    "text": "死既是因一人而來，死人復活也是因一人而來。在亞當裡眾人都死了；照樣，在基督裡眾人也都要復活。"
+   }
+  },
+  {
+   "file": "CGchorus",
+   "title": {
+    "cht": "感謝神",
+    "eng": "But thanks be to God"
+   },
+   "key": "E♭ 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "1corinthians",
+     15,
+     57,
+     57
+    ]
+   ],
+   "eng": "But thanks be to God,\nwho giveth us the victory\nthrough our Lord Jesus Christ.",
+   "cuv": {
+    "ref": "哥林多前書 15:57",
+    "text": "感謝　神，使我們藉著我們的主耶穌基督得勝。"
+   }
+  },
+  {
+   "file": "CIchorus",
+   "title": {
+    "cht": "被殺的羔羊是配得",
+    "eng": "Worthy is the Lamb"
+   },
+   "key": "D 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "revelation",
+     5,
+     12,
+     13
+    ]
+   ],
+   "eng": "Worthy is the Lamb that was slain,\nand hath redeemed us to God by His blood,\nto receive power, and riches, and wisdom,\nand strength, and honour, and glory, and blessing.\nBlessing and honour, glory and power,\nbe unto Him that sitteth upon the throne,\nand unto the Lamb, for ever and ever.",
+   "cuv": {
+    "ref": "啟示錄 5:12-13",
+    "text": "大聲說：「曾被殺的羔羊是配得權柄、豐富、智慧、能力、尊貴、榮耀、頌讚的。」我又聽見在天上、地上、地底下、滄海裡，和天地間一切所有被造之物，都說：「但願頌讚、尊貴、榮耀、權勢，都歸給坐寶座的和羔羊，直到永永遠遠。」"
+   }
+  },
+  {
+   "file": "CJchorus",
+   "title": {
+    "cht": "阿們",
+    "eng": "Amen"
+   },
+   "key": "D 大調",
+   "meter": "4/4",
+   "refs": [
+    [
+     "revelation",
+     5,
+     14,
+     14
+    ]
+   ],
+   "eng": "Amen.",
+   "cuv": {
+    "ref": "啟示錄 5:14",
+    "text": "四活物就說：「阿們。」眾長老也俯伏敬拜。"
+   }
+  }
+ ],
+ "note": "cuv：《和合本》（1919，公共領域）經文；eng：Charles Jennens 的歌詞（1741，公共領域），已逐字對過 Mutopia 譜的歌詞檔。"
+}

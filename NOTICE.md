@@ -1,0 +1,25 @@
+# 出處與授權 / Attributions
+
+本專案的程式碼依 `LICENSE`（MIT）授權；授權範圍不包含下列素材，它們各依原授權使用。
+
+## 樂譜 / Score
+- 韓德爾《彌賽亞》HWV 56 合唱部分，由 **Nicolas Sceaux** 依 Chrysander 編 *Deutsche Händelgesellschaft* 第 45 冊（1902）以 LilyPond 排版，
+  取自 Mutopia Project（https://www.mutopiaproject.org）。授權 **CC BY 4.0**（https://creativecommons.org/licenses/by/4.0/）。
+  `site/catalog.js` 內的 MIDI 由本專案的 `tools/ly_to_midi.py` 從該 LilyPond 原始檔轉出，並經 `tools/interpret.py` 加上力度與速度詮釋（屬改作）。
+- 歌詞：Charles Jennens 編的劇本，取自欽定本聖經（KJV），公有領域。
+- 中文經文：和合本（1919），公有領域。
+
+## 樂器取樣 / Instrument samples（`site/samples/`）
+- 鋼琴 `piano*`：Salamander Grand Piano V3，Alexander Holm，**CC BY 3.0**（https://github.com/sfzinstruments/SalamanderGrandPiano）。
+- 管風琴 `organ`、`organ_soft`、`organ_ped`：Versilian Community Sample Library（VCSL），Simon Dalzell／Ivy Audio 錄製，**CC0 1.0**（https://github.com/sgossner/VCSL）。
+- 弦樂、木管、銅管（`strings*`、`violin`、`viola`、`cello`、`contrabass`、`flute`、`oboe`、`clarinet*`、`bassoon`、`brass*`、`trumpet`、`horn*`、`trombone`、`tuba`）：
+  VSCO-2 Community Edition，Versilian Studios（Sam Gossner），**CC0 1.0**（https://github.com/sgossner/VSCO-2-CE）。
+- 法國號高音域與長笛強層（`horn*`、`flute_f` 的部分）：University of Iowa Electronic Music Studios（Lawrence Fritts）Musical Instrument Samples，
+  網站聲明可自由使用（https://theremin.music.uiowa.edu/MIS.html）。
+
+## 殘響 / Room impulse responses
+- `site/room-ir.mp3`：OpenAIR，St. George's Episcopal Church，Adam Townsell，Public Domain（www.openairlib.net）。
+- `site/room-chapel.mp3`：OpenAIR，Saint Lawrence Church（Molenbeek-Wersbeek），Public Domain（www.openairlib.net）。
+
+## 字型 / Font
+- `site/fonts/NotoMusic-Regular.ttf`：Noto Music，Google，**SIL Open Font License 1.1**。

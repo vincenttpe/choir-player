@@ -1,0 +1,426 @@
+/* 詩歌本樣式：自原單檔 hymnal.html 拆出（docs/HYMNAL_INTEGRATION_BLUEPRINT.md 步驟 3） */
+/* 原頁在 claude.ai 外框裡執行，外框會注入這條；搬出來要自己帶，否則 display:grid 等規則會蓋過 hidden */
+[hidden]:not([hidden=until-found i]){display:none!important}
+@font-face{font-family:"Noto Music";src:url("fonts/NotoMusic-Regular.ttf") format("truetype");font-display:swap}
+/* Layout: one-screen hymnal app — navy "cloth cover" header, paper body, fixed dock (mini player + tab bar). */
+:root{
+  --paper:#f3f4f7; --surface:#ffffff; --ink:#1a2138; --ink-2:#596178; --line:#dde0e8;
+  --cover:#1c2647; --cover-ink:#f4ecd6; --gold:#c39222; --gold-ink:#8a6410; --gold-soft:#f6ecd2;
+  --voice-0:#c8364f; --voice-1:#1b7d6f; --voice-2:#2f63c8; --voice-3:#7b48b8; --voice-4:#a35d1f; --voice-5:#4f6475;
+  --danger:#b4232f; --field:#878d9f;
+  --f-display:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --f-music:"Noto Music","Bravura Text","Apple Symbols","Segoe UI Symbol",serif;
+    /* type scale */
+  /* smallest step is 14px, same floor as the main site (2026-11-18); the old 12px / 13px steps were removed */
+  --fs-3:14px; --fs-4:15px; --fs-5:17px; --fs-6:19px; --fs-7:22px; --fs-8:26px;
+  /* spacing scale */
+  --space-1:4px; --space-2:6px; --space-3:8px; --space-4:10px; --space-5:12px; --space-6:14px; --space-7:16px; --space-8:20px; --space-9:28px;
+  /* radii */
+  --radius-xs:6px; --radius-sm:8px; --radius-md:10px; --radius-lg:12px; --radius-xl:18px; --radius-pill:999px;
+  /* control heights */
+  --ctl-sm:36px; --ctl-md:40px; --ctl-lg:42px; --ctl-touch:44px; --ctl-xl:62px;
+  /* disabled controls: same value as the main site (tokens.css) */
+  --disabled-opacity:.55;
+  /* layers, bottom to top */
+  --z-raised:1; --z-header:9; --z-statusbar:10; --z-dock:20; --z-sheet:30; --z-toast:50;
+  /* motion */
+  --dur-press:.08s; --dur-fade:.12s; --dur-turn:.15s; --dur-enter:.22s; --ease-out:ease-out;
+  /* icon sizes */
+  --icon-sm:17px; --icon-md:20px; --icon-lg:28px;
+  /* fixed colours (same in both themes) */
+  --on-accent:#1a1405; --scrim:rgba(8,10,18,.45); --shadow-pop:0 6px 20px rgba(0,0,0,.2); --cover-hover:rgba(255,255,255,.08); --sheet-bg:#fff; --sheet-filter:none; --seg-on-bg:var(--ink); --seg-on-ink:var(--surface); --seg-on-line:var(--seg-on-bg);
+  --dock-h:64px; --top-h:60px; /* the sticky header: 56px bar + the 4px staffmark */
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#0f121a; --surface:#181c28; --ink:#e7e9f0; --ink-2:#9ca3b7; --line:#2a3042;
+  --cover:#141a30; --cover-ink:#f0e3bf; --gold:#e1b445; --gold-ink:#ebc463; --gold-soft:#2c2614;
+  --voice-0:#f0657c; --voice-1:#3fc2ad; --voice-2:#6d9bf2; --voice-3:#b18cf0; --voice-4:#e09a55; --voice-5:#97aabb; --danger:#f0707a; --field:#6c7490;
+  --sheet-filter:brightness(.84); /* the scanned sheet stays black on white, just not a glaring slab at night */
+  --seg-on-bg:var(--gold-soft); --seg-on-ink:var(--gold-ink); /* the selected tab was a light pill, the brightest thing on a dark page */
+  --seg-on-line:var(--gold-ink); /* a selected chip with no outline looked weaker than an unselected one with lyrics (gold outline) */
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#0f121a; --surface:#181c28; --ink:#e7e9f0; --ink-2:#9ca3b7; --line:#2a3042;
+  --cover:#141a30; --cover-ink:#f0e3bf; --gold:#e1b445; --gold-ink:#ebc463; --gold-soft:#2c2614;
+  --voice-0:#f0657c; --voice-1:#3fc2ad; --voice-2:#6d9bf2; --voice-3:#b18cf0; --voice-4:#e09a55; --voice-5:#97aabb; --danger:#f0707a; --field:#6c7490;
+  --sheet-filter:brightness(.84); /* the scanned sheet stays black on white, just not a glaring slab at night */
+  --seg-on-bg:var(--gold-soft); --seg-on-ink:var(--gold-ink); /* the selected tab was a light pill, the brightest thing on a dark page */
+  --seg-on-line:var(--gold-ink); /* a selected chip with no outline looked weaker than an unselected one with lyrics (gold outline) */
+  color-scheme:dark}
+*{box-sizing:border-box}
+html{height:100%}body{min-height:100%;margin:0} /* body grows with the list: with height:100% the sticky header scrolled away one screen down */
+body{background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:var(--fs-4);line-height:1.6;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:var(--z-statusbar);background:var(--cover)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--gold-ink);outline-offset:2px;border-radius:var(--radius-xs)}
+.wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+svg.i{width:var(--icon-md);height:var(--icon-md);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.i--solid{fill:currentColor;stroke:none}
+
+/* header */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:var(--z-header);background:var(--cover);color:var(--cover-ink)}
+.top .wrap{display:flex;align-items:center;gap:var(--space-4);min-height:56px}
+.top h1:focus,main h2:focus{outline:none}
+.top h1{margin:0;font-family:var(--f-display);font-weight:700;font-size:var(--fs-6);letter-spacing:.06em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .back{display:grid;place-items:center;width:var(--ctl-sm);height:var(--ctl-sm);border-radius:50%;margin-left:calc(-1 * var(--space-3))}
+@media (hover:hover){.top .back:hover{background:var(--cover-hover)}}
+.staffmark{display:block;height:4px;background:repeating-linear-gradient(to bottom,var(--gold) 0 1px,transparent 1px 2px);opacity:.55}
+
+main{padding-block:16px calc(var(--dock-h) + 90px + env(safe-area-inset-bottom,0px))}
+
+/* generic */
+.btn{display:inline-flex;align-items:center;gap:var(--space-2);padding:var(--space-3) var(--space-6);border-radius:var(--radius-pill);border:1px solid var(--line);background:var(--surface);font-weight:500;font-size:var(--fs-3);white-space:nowrap}
+@media (hover:hover){.btn:hover{border-color:var(--gold)}}
+a.btn{color:var(--ink);text-decoration:none}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:var(--on-accent)}
+.btn.danger{color:var(--danger)}
+/* the confirming button of a destructive dialog: solid danger fill */
+.btn.destructive{background:var(--danger);border-color:var(--danger);color:var(--surface)}
+.btn .i{width:var(--icon-sm);height:var(--icon-sm)}
+.row{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center}
+.muted{color:var(--ink-2)}
+.small{font-size:var(--fs-3)}
+.empty{padding:var(--space-9) var(--space-8);text-align:center;color:var(--ink-2);border:1px dashed var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.label{font-size:var(--fs-3);letter-spacing:.08em;color:var(--ink-2);font-weight:500}
+
+/* search + list */
+.search{display:flex;align-items:center;gap:var(--space-3);background:var(--surface);border:1px solid var(--field);border-radius:var(--radius-pill);padding:0 var(--space-6);height:var(--ctl-touch);
+ position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--top-h) + var(--space-3));z-index:2;box-shadow:0 0 0 var(--space-3) var(--paper)} /* stays reachable 200 rows down; the paper ring hides rows sliding under it */
+.search input::placeholder{color:var(--ink-2);opacity:1} /* the browser's grey was 3.69:1 on the dark field */
+.plrow--undo{justify-content:space-between;gap:var(--space-4);padding:var(--space-4) var(--space-6);color:var(--ink-2)}
+.search input{flex:1;min-width:0;border:0;background:none;outline:none;height:100%}
+.search:focus-within{outline:2px solid var(--gold-ink);outline-offset:2px}
+.listhead{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin:var(--space-7) 0 var(--space-3)}
+.songlist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden}
+.songlist li{display:flex;align-items:stretch;border-top:1px solid var(--line)}
+.songlist li:first-child{border-top:0}
+.songrow{flex:1;min-width:0;display:flex;gap:var(--space-6);align-items:center;text-align:left;padding:var(--space-5) var(--space-2) var(--space-5) var(--space-6)}
+@media (hover:hover){.songrow:hover{background:var(--gold-soft)}}
+.row-num{font-family:var(--f-display);font-weight:700;color:var(--gold-ink);font-variant-numeric:tabular-nums;min-width:2.6em;font-size:var(--fs-4)}
+.row-title{flex:1;min-width:0}
+.row-title b{display:block;font-family:var(--f-display);font-weight:700;font-size:var(--fs-5);line-height:1.35;text-wrap:balance} /* a long title wraps evenly instead of leaving 神 alone on the second line */
+.row-title small{display:block;color:var(--ink-2);font-size:var(--fs-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badges{display:flex;gap:var(--space-1);flex:none}
+.badge{font-size:var(--fs-3);line-height:1;padding:var(--space-1) var(--space-2);border-radius:var(--radius-xs);border:1px solid var(--line);color:var(--ink-2)}
+.badge.on{border-color:var(--gold);color:var(--gold-ink);background:var(--gold-soft)}
+/* the key in each row: read at a glance while choosing songs, so it stays in the row's own ink, not a badge */
+.row-key{flex:none;max-width:6.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2);font-size:var(--fs-3);font-variant-numeric:tabular-nums}
+.row-key-tr{color:var(--gold-ink);font-weight:700}
+/* why a lyric-only search hit is listed: the line that matched */
+.hit-label{margin-right:var(--space-2);color:var(--gold-ink);font-weight:700}
+.foot{margin-top:var(--space-6);font-size:var(--fs-3);color:var(--ink-2)}
+
+/* song page */
+.songhead{display:grid;gap:var(--space-1);margin-bottom:var(--space-5)}
+.songhead h2{margin:0;font-family:var(--f-display);font-size:var(--fs-8);line-height:1.3;text-wrap:balance}
+.songhead .sub{color:var(--ink-2);font-size:var(--fs-3)}
+.songhead .row{margin-top:var(--space-3)}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-pill);padding:var(--space-1);margin:var(--space-3) 0 var(--space-6)}
+.seg button{padding:var(--space-3) 0;border-radius:var(--radius-pill);font-weight:500;color:var(--ink-2);font-size:var(--fs-3)}
+.seg button[aria-selected="true"]{background:var(--seg-on-bg);color:var(--seg-on-ink)}
+.lyrbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);align-items:center;margin-bottom:var(--space-4)}
+.chips{display:flex;gap:var(--space-2);flex-wrap:wrap}
+.chip{min-width:34px;padding:var(--space-1) var(--space-3);border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--surface);font-weight:500;font-size:var(--fs-3)}
+.chip.has{border-color:var(--gold)}
+.chip.none{border-style:dashed;color:var(--ink-2);font-weight:400}
+:is(.chip[aria-pressed="true"],.chip[aria-checked="true"]){background:var(--seg-on-bg);border-color:var(--seg-on-line);color:var(--seg-on-ink)}
+.lyrics{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-8) var(--space-8) var(--space-9);font-family:var(--f-display);line-height:1.95;touch-action:pan-x pan-y;overflow-wrap:anywhere}
+.lyrics p{margin:0 0 1.1em;white-space:pre-line;display:grid;grid-template-columns:1.6em 1fr;gap:var(--space-1)}
+.lyrics p:last-child{margin-bottom:0}
+.lyrics .verse-num{font-family:var(--f-body);font-size:.7em;color:var(--gold-ink);font-weight:700;padding-top:.35em}
+.lyrics.single p{grid-template-columns:1fr}
+.lyrics.single .verse-num,.lyrics.single .verse-gap{display:none}
+.lyrics p.rights{grid-template-columns:1fr;font-family:var(--f-body);font-size:.6em;line-height:1.6;color:var(--ink-2)}
+.lyrics p.rights .ln{min-height:0}
+/* stanza lines: column 1 = singer cue (shared by the stanza), column 2 = words; a line without a cue spans both */
+.lyrics .lines{display:grid;grid-template-columns:auto 1fr;column-gap:.5em;align-items:start}
+.lyrics .ln{grid-column:1/-1;min-height:1.95em;text-wrap:balance}
+.lyrics .ln.cue{display:contents}
+.lyrics .ln.cue>span:last-child{text-wrap:balance}
+.lyrics .ph{display:inline-block;max-width:100%}
+.lyrics .cue-label{font-family:var(--f-body);font-size:.72em;line-height:calc(1.95em / .72);color:var(--ink-2);white-space:nowrap}
+.lyrics .lines.inline-cues{display:block}
+.lyrics .lines.inline-cues .ln.cue{display:block}
+.lyrics .lines.inline-cues .ln,.lyrics .lines.inline-cues .ln.cue>span:last-child{text-wrap:wrap}
+.lyrics .lines.inline-cues .cue-label{margin-right:.5em}
+.lyrics .lines.inline-cues .ph{display:inline}
+@media (max-width:420px){.lyrics{padding:var(--space-7) var(--space-5) var(--space-8)}}
+.edited{font-size:var(--fs-3);color:var(--gold-ink);border:1px solid var(--gold);border-radius:var(--radius-xs);padding:1px var(--space-2);margin-left:var(--space-2);font-family:var(--f-body)}
+textarea.lyedit{width:100%;min-height:340px;padding:var(--space-7);border:1px solid var(--gold);border-radius:var(--radius-lg);background:var(--surface);font-family:var(--f-display);font-size:var(--fs-5);line-height:1.8;resize:vertical}
+.hint{font-size:var(--fs-3);color:var(--ink-2);margin:var(--space-4) 2px 0}
+.scorewrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-5) var(--space-3);overflow:hidden}
+.scorewrap svg{display:block}
+.scorewrap svg{cursor:pointer;-webkit-tap-highlight-color:transparent} /* tap a bar to play from it */
+.loopbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3) var(--space-4);margin:0 0 var(--space-4);font-size:var(--fs-3);color:var(--ink-2)}
+.loopbar:empty{display:none}
+.loopbar-label{font-weight:600;color:var(--ink)}
+.loopbar select{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);border:1px solid var(--field);background:var(--surface);color:var(--ink)}
+.scoreimgs{display:grid;gap:var(--space-4);overflow-x:auto}
+.scoreimgs img{display:block;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--sheet-bg);max-width:none;filter:var(--sheet-filter)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-7) var(--space-8)}
+dl.info{display:grid;grid-template-columns:auto 1fr;gap:var(--space-3) var(--space-8);margin:0}
+dl.info dt{color:var(--ink-2);font-size:var(--fs-3)}
+dl.info dd{margin:0;min-width:0;overflow-wrap:anywhere}
+dl.info .credit-line{display:block;padding-inline-start:1em;text-indent:-1em} /* a wrapped role indents, so it does not read as the next role */
+.verse{margin-top:var(--space-6);padding:var(--space-6) var(--space-7);border-left:3px solid var(--gold);background:var(--gold-soft);border-radius:0 var(--radius-sm) var(--radius-sm) 0;font-family:var(--f-display)}
+.verse cite{display:block;font-style:normal;font-family:var(--f-body);font-size:var(--fs-3);color:var(--gold-ink);margin-top:var(--space-1)}
+.nowrap{white-space:nowrap}
+.partdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:var(--space-2);vertical-align:1px;background:var(--voice-color,var(--ink))}
+
+/* playlists */
+.plcards{display:grid;gap:var(--space-4)}
+.plcard{display:flex;align-items:center;gap:var(--space-6);width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-6) var(--space-7)}
+@media (hover:hover){.plcard:hover{border-color:var(--gold)}}
+.plcard .ic{display:grid;place-items:center;width:var(--ctl-lg);height:var(--ctl-lg);border-radius:var(--radius-md);background:var(--cover);color:var(--gold)}
+.plcard b{display:block;font-family:var(--f-display);font-size:var(--fs-5)}
+.plrow{display:flex;align-items:center;gap:var(--space-2);border-top:1px solid var(--line);padding-right:var(--space-3)}
+.plrow:first-child{border-top:0}
+.plrow .songrow{padding-left:var(--space-6)}
+/* order-of-service items in a playlist (responsive reading, prayer, sermon…) */
+.kindtag{font-family:var(--f-body);font-size:var(--fs-3);font-weight:700;letter-spacing:.04em;color:var(--gold-ink);min-width:calc(var(--fs-4) * 2.6);white-space:nowrap}
+.plrow .spacer{width:var(--ctl-sm);flex:none}
+/* edit mode on a phone: three buttons per row took the width, titles broke four characters a line; the credit line and
+   the key wait until editing is done */
+@media (max-width:600px){.songlist.editing :is(.row-title small,.row-key){display:none}}
+/* the in-playlist song picker */
+.pklist{list-style:none;margin:var(--space-4) 0 0;padding:0;max-height:55vh;overflow:auto}
+.pkrow{display:flex;align-items:center;gap:var(--space-5);padding:var(--space-4) var(--space-2);border-top:1px solid var(--line)}
+.pkrow:first-child{border-top:0}
+.pkrow .row-title{flex:1;min-width:0}
+.pladd{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:var(--space-3);margin-top:var(--space-5)}
+.pladd .btn{justify-content:center}
+.pl-foot{margin-top:var(--space-9);padding-top:var(--space-7);border-top:1px solid var(--line);display:flex;justify-content:flex-end}
+.itembody{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-8);font-family:var(--f-display);line-height:1.8;overflow-wrap:anywhere;touch-action:pan-x pan-y}
+.itembody p{margin:0;white-space:pre-line}
+.resp{display:grid;gap:var(--space-2);line-height:1.7}
+.resp div{display:grid;grid-template-columns:2.2em 1fr;gap:var(--space-3);align-items:baseline;padding:var(--space-1) var(--space-3);border-radius:var(--radius-sm)}
+.resp .role{font-family:var(--f-body);font-size:.66em;font-weight:700;text-align:center;border-radius:var(--radius-xs);line-height:1.8}
+.resp .rl .role{color:var(--ink-2);border:1px solid var(--line)}
+.resp .rc{background:var(--gold-soft)}
+.resp .rc .role{background:var(--gold);color:var(--on-accent)}
+.resp .rc .t{font-weight:700}
+.resp .ra .role{background:var(--ink);color:var(--surface)}
+.resp .ra .t{font-weight:700}
+.resp .rp{grid-template-columns:1fr}
+.legend{display:flex;flex-wrap:wrap;gap:var(--space-5);font-size:var(--fs-3);color:var(--ink-2);margin:0 0 var(--space-4)}
+
+/* help */
+.help h3{font-family:var(--f-display);margin:var(--space-8) 0 var(--space-3);font-size:var(--fs-6)}
+.help ul{margin:0;padding-left:1.2em}
+.help li{margin:var(--space-1) 0}
+.help .card{margin-top:var(--space-3)}
+
+/* forms */
+.form{display:grid;gap:var(--space-6)}
+.field{display:grid;gap:var(--space-1)}
+.field label{font-size:var(--fs-3);color:var(--ink-2);font-weight:500}
+.field input,.field textarea,.field select{width:100%;padding:var(--space-4) var(--space-5);border:1px solid var(--field);border-radius:var(--radius-md);background:var(--surface)}
+.field textarea{min-height:150px;font-family:var(--f-display);line-height:1.7}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5)}
+@media (max-width:520px){.grid2{grid-template-columns:1fr}}
+fieldset{border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-5) var(--space-6) var(--space-6);margin:0;display:grid;gap:var(--space-5);background:var(--surface)}
+legend{padding:0 var(--space-2);font-weight:700;font-family:var(--f-display)}
+
+.mix{display:grid;gap:var(--space-3)}
+.mixrow{display:grid;grid-template-columns:minmax(104px,1.5fr) auto minmax(40px,1fr) auto;gap:var(--space-2);align-items:center}
+.mixrow .part{min-width:0;padding:var(--space-3) var(--space-4)}
+.mixrow .part-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mixrow input{width:100%;accent-color:var(--voice-color)}
+/* phones: voice and 獨 on one line, volume and instrument on the next. On one line the name was cut to 上聲部（… on
+   both rows (only the colour told them apart) and the instrument to 鋼琴（ */
+@media (max-width:600px){.mix:not(.simple) .mixrow{grid-template-columns:1fr auto;row-gap:var(--space-2)}
+ .mix:not(.simple) .mixrow .solo{justify-self:end}
+ .mix:not(.simple) .mixrow input[type=range]{grid-column:1;grid-row:2;margin:0}
+ .mix:not(.simple) .mixrow select{grid-column:2;grid-row:2}}
+/* volume and instrument per voice are folded away until asked for: the mixer is the voice on / off and 獨 */
+.mix.simple .mixrow{grid-template-columns:1fr auto}
+.mix-foot{margin-top:var(--space-4);gap:var(--space-3);flex-wrap:wrap}
+.mixrow select,.opt select{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);border:1px solid var(--field);background:var(--surface);max-width:10.5em} /* wide enough for 鋼琴（輕量版）; at 86px it read 鋼琴（ */
+.opt select{max-width:none}
+.solo{width:var(--ctl-sm);height:var(--ctl-sm);border-radius:var(--radius-sm);border:1.5px solid var(--voice-color);color:var(--voice-color);background:var(--surface);font-weight:700;font-size:var(--fs-3)}
+/* the voice being soloed: filled in its colour, so the state shows before the toast fades */
+.solo[aria-pressed="true"]{background:var(--voice-color);background:color-mix(in srgb,var(--voice-color) 82%,var(--ink));color:var(--surface)} /* nudged toward the ink so the white or dark 獨 keeps 4.5:1 on every voice colour, both themes */
+/* a voice that is off: its volume and instrument stay reachable but step back */
+.mixrow.off :is(input,select){opacity:var(--disabled-opacity)}
+@media (hover:hover){.solo:hover{background:var(--gold-soft)}}
+.plcard{color:inherit;text-decoration:none}
+.quick{display:flex;flex-wrap:wrap;gap:var(--space-3) var(--space-7);align-items:center;margin-top:var(--space-4);padding:var(--space-4) var(--space-5);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);font-size:var(--fs-3)}
+.qgrp{display:inline-flex;align-items:center;gap:var(--space-2);color:var(--ink-2)}
+.quick select{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);border:1px solid var(--field);background:var(--surface);color:var(--ink)}
+.quick .num{color:var(--ink);min-width:2.8em}
+/* the key a transpose lands on, next to the semitone count: +2 F */
+.trkey{margin-left:var(--space-2);font-weight:700;color:var(--gold-ink)}
+/* 原速／原調 keep their place while hidden, so the quick bar doesn't reflow (分部練唱 jumped to a second line)
+   the moment a value leaves the original; still hidden from focus and screen readers */
+.quick .btn.small[hidden]{display:inline-flex!important;visibility:hidden}
+.quick #qtrV{min-width:6.5em;text-align:center} /* room for "+2 F/G" before it arrives */
+.bpm{width:4.2em;padding:var(--space-1) var(--space-2);border:1px solid var(--field);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);text-align:center;font-variant-numeric:tabular-nums}
+.btn.small{padding:var(--space-1) var(--space-4);font-size:var(--fs-3)}
+.qtog{color:var(--ink-2);font-weight:400;max-width:100%;min-width:0}
+.qtog .qsum{overflow:hidden;text-overflow:ellipsis}
+.qtog .i{transition:transform var(--dur-turn)}
+.qtog[aria-expanded="true"] .i{transform:rotate(180deg)}
+/* touch targets: grow the hit area to ~44px without changing the look */
+.chip,.solo,.segsm button,.top .back,.btn{position:relative;z-index:var(--z-raised)}
+.solo::after,.top .back::after{content:"";position:absolute;inset:-5px}
+.chip::after,.segsm button::after{content:"";position:absolute;inset:-7px -3px}
+.btn::after{content:"";position:absolute;inset:-3px -2px}
+input[type=range]{height:var(--ctl-md);margin-block:calc(-1 * var(--space-5));cursor:pointer}
+/* dock */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:var(--z-dock);background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+.mini{display:flex;align-items:center;gap:var(--space-4);padding-block:var(--space-3);position:relative;border-bottom:1px solid var(--line)}
+.mini .bar{position:absolute;left:0;top:-1px;height:2px;background:var(--gold);width:0}
+.mini .meta{flex:1;min-width:0;text-align:left}
+.mini .meta b{display:block;font-family:var(--f-display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .meta small{display:block;color:var(--ink-2);font-size:var(--fs-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* on another song's page the dock steps back: its title is the last song, not this one */
+.mini.other .meta b{color:var(--ink-2);font-weight:400}
+.mini.other #miniPlay{border-color:var(--gold-ink);color:var(--gold-ink)}
+@media (max-width:380px){.mini{gap:var(--space-2)}} /* room for the title when prev / next are showing */
+/* ---------- icon button: one base, modifiers for shape, size and fill ----------
+   default: 36px square, ink icon, no border.
+   --bordered  white field with a border (A-/A+, −/＋, edit)     --muted   grey icon, for row tools (move, remove, play from here)
+   --cell      full-height cell at the end of a list row        --round   circle
+   --md 40px · --lg 42px · --xl 62px (main play)                --filled  gold, for the primary action */
+.icon-btn{display:inline-grid;place-items:center;flex:none;width:var(--ctl-sm);height:var(--ctl-sm);border-radius:var(--radius-sm);color:var(--ink);background:none;position:relative;z-index:var(--z-raised)}
+.icon-btn--bordered{border:1px solid var(--line);background:var(--surface);font-weight:700}
+.icon-btn--muted{color:var(--ink-2)}
+.icon-btn--cell{width:48px;height:auto;align-self:stretch;border-radius:0;border-left:1px solid var(--line);color:var(--ink-2)}
+.icon-btn--round{border-radius:50%}
+.icon-btn--md{width:var(--ctl-md);height:var(--ctl-md)}
+.icon-btn--lg{width:var(--ctl-lg);height:var(--ctl-lg)}
+.icon-btn--xl{width:var(--ctl-xl);height:var(--ctl-xl)}
+.icon-btn--xl .i{width:var(--icon-lg);height:var(--icon-lg)}
+.icon-btn--filled{background:var(--gold);color:var(--on-accent)}
+.icon-btn.tog[aria-pressed="true"]{background:var(--gold-soft)}
+/* buttons under 44px get a larger invisible hit area */
+.icon-btn:not(.icon-btn--lg):not(.icon-btn--xl):not(.icon-btn--cell)::after{content:"";position:absolute;inset:-5px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr)}
+.tabs button{display:grid;justify-items:center;gap:2px;padding:var(--space-3) 0 var(--space-2);font-size:var(--fs-3);color:var(--ink-2)}
+.tabs button[aria-current="page"]{color:var(--gold-ink);font-weight:700}
+
+/* sheets & modals */
+.scrim{position:fixed;inset:0;z-index:var(--z-sheet);background:var(--scrim);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--paper);width:100%;max-width:640px;max-height:92%;overflow:auto;border-radius:var(--radius-xl) var(--radius-xl) 0 0;padding:10px max(18px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));animation:up var(--dur-enter) var(--ease-out)}
+@keyframes up{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+.grab{width:40px;height:4px;border-radius:var(--radius-pill);background:var(--line);margin:0 auto var(--space-4)}
+.sheet h3{font-family:var(--f-display);margin:var(--space-1) 0 var(--space-5);font-size:var(--fs-6)}
+.np-title{font-family:var(--f-display);font-size:var(--fs-7);font-weight:700;margin:0;line-height:1.3}
+.prog{margin:var(--space-7) 0 var(--space-2)}
+.prog input{width:100%;accent-color:var(--gold)}
+.times{display:flex;justify-content:space-between;font-size:var(--fs-3);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.transport{display:flex;justify-content:space-between;align-items:center;gap:var(--space-1);max-width:420px;margin-inline:auto;margin:var(--space-2) 0 var(--space-6)}
+.tog[aria-pressed="true"]{color:var(--gold-ink)}
+.btn.tog[aria-pressed="true"]{background:var(--gold-soft);border-color:var(--gold)}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:var(--space-3);user-select:none;-webkit-user-select:none}
+.part{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-4) var(--space-5);border-radius:var(--radius-md);border:1.5px solid var(--voice-color);background:var(--surface);font-weight:500;text-align:left;touch-action:manipulation}
+.part .dot{width:12px;height:12px;border-radius:50%;background:var(--voice-color);flex:none}
+.part[aria-pressed="false"]{border-color:var(--line);color:var(--ink-2)}
+.part[aria-pressed="false"] .dot{background:transparent;border:2px solid var(--line)}
+/* off at a glance, not only by the hollow dot: the name is struck through and a 關 sits at the end. Screen readers
+   already hear aria-pressed, so the mark carries empty alt text */
+.part[aria-pressed="false"] .part-name{text-decoration:line-through}
+.part[aria-pressed="false"]::after{content:"關";content:"關"/"";flex:none;margin-left:auto;padding:0 var(--space-2);border:1px solid var(--line);border-radius:var(--radius-xs);font-size:var(--fs-3);line-height:1.5;color:var(--ink-2)}
+.opts{display:grid;gap:var(--space-5);margin-top:var(--space-7);padding:var(--space-6);border-radius:var(--radius-lg);background:var(--surface);border:1px solid var(--line)}
+/* tempo and transpose under the transport, above the mixer */
+.opts--top{margin:var(--space-5) 0 var(--space-7)}
+/* tempo in the player: the quick bar's − value ＋ 原速 on top, the slider for big moves under it */
+.opt--stack #tempo{flex-basis:100%}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:var(--space-5);flex-wrap:wrap}
+/* muted-voices choice right under the voices it acts on; the sound settings fold behind one button below them */
+.opt--inline{margin-top:var(--space-5)}
+.opt--mine .segsm button{padding-inline:var(--space-4)}
+.hint--mine{margin:var(--space-2) 0 var(--space-4)}
+.scorewrap .num{font-family:var(--f-body);font-weight:600}
+.sound-head{margin-top:var(--space-7);gap:var(--space-4);flex-wrap:wrap}
+.sound-head+.opts{margin-top:var(--space-4)}
+.opt input[type=range]{flex:1;min-width:120px;accent-color:var(--gold)}
+.segsm{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden}
+.segsm button{padding:var(--space-2) var(--space-5);font-size:var(--fs-3)}
+.segsm button[aria-checked="true"]{background:var(--seg-on-bg);color:var(--seg-on-ink)} /* every one-of-several control reads the same selected token (dark: the gold tint, not a white slab) */
+.num{font-variant-numeric:tabular-nums;min-width:3.4em;text-align:center;display:inline-block}
+.picklist{display:grid;gap:var(--space-3)}
+.share-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--space-3);margin-top:var(--space-5)}
+.sharebox{width:100%;min-height:160px;padding:var(--space-5);border:1px solid var(--field);border-radius:var(--radius-md);background:var(--surface);font-size:var(--fs-3);line-height:1.6}
+/* dialog action row: buttons right-aligned, a little air above when it follows content */
+.actions{justify-content:flex-end;margin-top:var(--space-4)}
+.form .actions,.sheet h3+.actions{margin-top:0}
+:is(fieldset,.form) .hint{margin:0}
+.sheet h3+p{margin-top:0}
+/* small buttons and the BPM field keep a ~44px hit area */
+.btn.small::after{inset:-8px -2px}
+.bpm{min-height:var(--ctl-sm)}
+/* tempo and transpose read-outs sit in the same box as the typed tempo, in the quick bar and in the player */
+.val{display:inline-flex;align-items:center;justify-content:center;min-height:var(--ctl-sm);padding:0 var(--space-2);border:1px solid var(--field);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink)}
+/* field errors: red border plus a message under the field (the word carries the meaning, not only the colour) */
+:is(input,textarea,select)[aria-invalid="true"]{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
+.field-error{display:flex;gap:var(--space-2);align-items:baseline;margin:var(--space-1) 0 0;color:var(--danger);font-size:var(--fs-3);font-weight:500;line-height:1.5}
+.field-error::before{content:"!";flex:none;display:inline-grid;place-items:center;width:1.25em;height:1.25em;border-radius:50%;background:var(--danger);color:var(--surface);font-size:.85em;font-weight:700}
+/* in-app browser notice */
+.notice{display:flex;gap:var(--space-3);align-items:flex-start;margin-bottom:var(--space-5);padding:var(--space-4) var(--space-4) var(--space-4) var(--space-6);border-radius:var(--radius-lg);background:var(--gold-soft);border:1px solid var(--gold);font-size:var(--fs-3)}
+.notice span{flex:1;min-width:0}
+/* storage didn't take the last change (or isn't there at all): same box, danger edge so it doesn't read as a tip */
+.notice--warn{border-color:var(--danger);border-left-width:4px;background:var(--surface);color:var(--ink)}
+/* slides export dialog */
+.ppt-lang{display:flex;align-items:center;gap:var(--space-4);margin:0 0 var(--space-4)}
+.ppt-warn{margin:0 0 var(--space-4);padding-left:1.2em;font-size:var(--fs-3);color:var(--ink-2)}
+.ppt-list{display:grid;gap:var(--space-2);max-height:40vh;overflow:auto;padding:var(--space-2);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.ppt-list summary{display:flex;align-items:baseline;gap:var(--space-3);cursor:pointer;padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm)}
+@media (hover:hover){.ppt-list summary:hover{background:var(--gold-soft)}}
+.ppt-name{flex:1;min-width:0;font-family:var(--f-display);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppt-list ol{margin:var(--space-1) 0 var(--space-3);padding-left:3.2em;font-size:var(--fs-3);color:var(--ink-2)}
+.ppt-tpl{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center;justify-content:space-between;margin-top:var(--space-5)}
+/* layout pieces that used to be inline styles */
+.empty--inline{border:0;width:100%}
+.np-head{justify-content:space-between;align-items:flex-start;flex-wrap:nowrap}
+.np-meta{min-width:0}
+.mix-head{margin-bottom:var(--space-3);justify-content:space-between;flex-wrap:nowrap}
+textarea.textarea--short{min-height:70px}
+textarea.textarea--medium{min-height:100px}
+textarea.textarea--tall{min-height:220px}
+/* spacing utilities: one property, one space token */
+.m-0{margin:0}.mt-0{margin-top:0}.mt-3{margin-top:var(--space-3)}.mt-4{margin-top:var(--space-4)}.mt-5{margin-top:var(--space-5)}.mb-2{margin-bottom:var(--space-2)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.toast{position:fixed;left:50%;bottom:calc(var(--dock-h) + 80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:var(--space-4) var(--space-7);border-radius:var(--radius-pill);font-size:var(--fs-3);z-index:var(--z-toast);max-width:calc(100% - 32px);text-align:center;box-shadow:var(--shadow-pop)}
+/* with a sheet open the toast moves to the top, so it doesn't sit over the mixer's 獨 buttons */
+.sheet-open .toast{top:calc(env(safe-area-inset-top,0px) + var(--space-6));bottom:auto}
+
+/* ---------- controls: one family ----------
+   Every tappable control shares the same behaviour: a pressed state (touch screens have no hover, and the
+   tap highlight is off), hover only on devices that hover, and a common disabled look. Sizes come from --ctl-*.
+   Selection has two meanings only: one-of-several (tabs, language, small segments) = ink fill;
+   on/off (toggle buttons) = gold. Voice buttons keep their voice colour. */
+:is(.btn,.icon-btn,.chip,.seg button,.segsm button,.solo,.part,.tabs button,.top .back,.songrow,.plcard){transition:transform var(--dur-press) var(--ease-out),filter var(--dur-fade)}
+:is(.btn,.icon-btn:not(.icon-btn--cell),.chip,.seg button,.segsm button,.solo,.part,.top .back):active:not(:disabled){transform:scale(.94)}
+:is(.songrow,.plcard,.icon-btn--cell,.tabs button):active{background:var(--gold-soft)}
+@media (prefers-reduced-motion:reduce){:is(.btn,.icon-btn:not(.icon-btn--cell),.chip,.seg button,.segsm button,.solo,.part,.top .back):active:not(:disabled){transform:none;filter:brightness(.9)}}
+@media (hover:hover){
+ :is(.icon-btn--bordered,.chip,.part,.segsm button,.solo):hover:not(:disabled){border-color:var(--gold)}
+ :is(.icon-btn--muted,.icon-btn--cell):hover:not(:disabled){background:var(--gold-soft);color:var(--gold-ink)}
+ .seg button:hover:not([aria-selected="true"]),.tabs button:hover{color:var(--ink)}
+ .icon-btn--filled:hover{filter:brightness(1.06)}
+ .icon-btn--round:not(.icon-btn--filled):not(.icon-btn--bordered):hover{background:var(--gold-soft)}}
+:is(.btn,.icon-btn,.chip,.segsm button,.solo,.part):disabled{opacity:var(--disabled-opacity);cursor:default}
+
+/* BSG 整合：開機訊息與金鑰表單（boot.js）、歌譜讀取失敗 */
+.boot-msg{padding:var(--space-6) 0;max-width:32rem}
+.boot-msg h2{font-family:var(--f-display);font-size:var(--fs-5);margin:0 0 var(--space-3)}
+.scoreimgs img.sheet-failed{min-height:3rem;padding:var(--space-3)}
+/* the key field and its 顯示 toggle on one line */
+.keyrow{display:flex;gap:var(--space-3);align-items:stretch}
+.keyrow input{flex:1;min-width:0}
+/* BSG 整合：回首頁（從首頁同一分頁進來、或裝成 App 沒有上一頁鈕時的出口） */
+.top .home{flex:none;display:inline-flex;align-items:center;min-height:var(--ctl-sm);padding:0 var(--space-3);border-radius:var(--radius-sm);color:var(--cover-ink);font-size:var(--fs-3);font-weight:500;text-decoration:none;white-space:nowrap;margin-right:calc(-1 * var(--space-3))}
+.top .home{position:relative}
+/* the site name takes ~150px; on a phone it squeezes the page title, so narrow screens show only 首頁
+   (the aria-label keeps the full name for screen readers) */
+.top .home{gap:.3em}
+@media (max-width:520px){.top .home-site{display:none}}
+.top .home::after{content:"";position:absolute;inset:-4px 0}
+@media (hover:hover){.top .home:hover{background:var(--cover-hover)}}
+.top .home:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+/* 詩歌本專用金鑰：不提供列印（勸阻用；截圖擋不了） */
+@media print{html.hymnal-limited body>*{display:none!important}html.hymnal-limited body::before{content:"這把金鑰只開放詩歌本，不提供列印。";display:block;padding:var(--space-5);font-size:var(--fs-4)}}
