@@ -16,6 +16,14 @@ CHORUSES = ["ADchorus", "AGchorus", "AJchorus", "AMchorus", "ASchorus", "AWchoru
 VOICES = [("Soprano", ["vcanto"], "lyrics1"), ("Soprano 1", ["vcanto1"], "lyrics11"),
           ("Soprano 2", ["vcanto2"], "lyrics12"), ("Alto", ["valto"], "lyrics2"),
           ("Tenor", ["vtenore"], "lyrics3"), ("Bass", ["vbasso"], "lyrics4")]
+# LilyPond 寫出的軌道順序不一定照五線譜順序，所以每個聲部先用一個獨有的音色編號當記號，
+# name_tracks 依編號認軌名，再把聲部的音色改回鋼琴（0）。
+TAG = {"Soprano": "choir aahs", "Soprano 1": "voice oohs", "Soprano 2": "synth voice",
+       "Alto": "lead 6 (voice)", "Tenor": "pad 4 (choir)", "Bass": "pad 1 (new age)",
+       "Violino I": "violin", "Bassi": "cello"}
+TAG_PROGRAM = {"choir aahs": 52, "voice oohs": 53, "synth voice": 54, "lead 6 (voice)": 85,
+               "pad 4 (choir)": 91, "pad 1 (new age)": 88, "violin": 40, "cello": 42}
+VOICE_PROGRAM = 0
 ACCOMP = [("Violino I", "violino1", "violin"), ("Bassi", "bassi", "cello")]
 
 PRELUDE = r'''\version "2.24.0"
@@ -89,11 +97,11 @@ def build(src: Path, out: Path, work: Path, name: str):
     staves, labels = "", []
     for label, fs, lyr in VOICES:
         if (w / f"{fs[0]}.ily").exists():
-            staves += staff(label, "acoustic grand", fs, lyr if (w / f"{lyr}.ily").exists() else None)
+            staves += staff(label, TAG[label], fs, lyr if (w / f"{lyr}.ily").exists() else None)
             labels.append(label)
     for label, f, inst in ACCOMP:
         if (w / f"{f}.ily").exists():
-            staves += staff(label, inst, [f])
+            staves += staff(label, TAG[label], [f])
             labels.append(label)
     ly = PRELUDE + 'global = { \\include "global.ily" }\n\\score {\n <<\n' + staves + ' >>\n \\midi {\n  \\context { \\Score dynamicAbsoluteVolumeFunction = #dyn-code }\n  \\context { \\Staff midiMinimumVolume = #0 midiMaximumVolume = #1 }\n }\n}\n'
     (w / "main.ly").write_text(ly)
@@ -108,43 +116,63 @@ def build(src: Path, out: Path, work: Path, name: str):
     return True
 
 def name_tracks(src: Path, dst: Path, labels):
-    """LilyPond 的 MIDI 沒有軌名，歌詞也各自放在另一軌。依五線譜順序補上軌名（播放器靠軌名認出 S/A/T/B），
-    再把每個聲部的歌詞併回該聲部那一軌。"""
+    """LilyPond 的 MIDI 沒有軌名，歌詞也各自放在另一軌，而且軌道順序不固定。
+    依每軌的音色記號補上軌名（播放器靠軌名認出 S/A/T/B）；每條歌詞軌則併回
+    音節全部落在它音符起點上的那個聲部。"""
     import mido
     mf = mido.MidiFile(src)
-    note_tracks = [t for t in mf.tracks if any(m.type == "note_on" for m in t)]
-    lyric_tracks = [t for t in mf.tracks if any(m.type == "lyrics" for m in t)
-                    and not any(m.type == "note_on" for m in t)]
-    assert len(note_tracks) == len(labels), (src, len(note_tracks), labels)
     def absolute(t):
         tick, out = 0, []
         for m in t:
             tick += m.time
             out.append((tick, m))
         return out
-    voice_tracks = [t for t, l in zip(note_tracks, labels) if l in {v[0] for v in VOICES}]
-    assert len(lyric_tracks) <= len(voice_tracks), (src, len(lyric_tracks))
-    merged = {}
-    for t, lt in zip(voice_tracks, lyric_tracks):
-        ev = [(k, m) for k, m in absolute(t) if m.type != "end_of_track"]
-        ev += [(k, m) for k, m in absolute(lt) if m.type == "lyrics"]
-        ev.sort(key=lambda e: (e[0], 0 if e[1].type == "lyrics" else 1))
-        merged[id(t)] = ev
+    note_tracks = [t for t in mf.tracks if any(m.type == "note_on" for m in t)]
+    lyric_tracks = [t for t in mf.tracks if any(m.type == "lyrics" for m in t)
+                    and not any(m.type == "note_on" for m in t)]
+    by_program = {TAG_PROGRAM[TAG[l]]: l for l in labels}
+    label_of = {}
+    for t in note_tracks:
+        progs = {m.program for m in t if m.type == "program_change"}
+        assert len(progs) == 1 and next(iter(progs)) in by_program, (src, progs)
+        label_of[id(t)] = by_program[next(iter(progs))]
+    assert sorted(label_of.values()) == sorted(labels), (src, label_of.values(), labels)
+    voice_labels = {v[0] for v in VOICES}
+    onsets = {id(t): {k for k, m in absolute(t) if m.type == "note_on" and m.velocity > 0}
+              for t in note_tracks if label_of[id(t)] in voice_labels}
+    lyrics_for = {}
+    for lt in lyric_tracks:
+        ticks = [k for k, m in absolute(lt) if m.type == "lyrics"]
+        score = {tid: sum(k in on for k in ticks) / len(ticks) for tid, on in onsets.items()}
+        best = max(score, key=score.get)
+        assert score[best] == 1.0 and best not in lyrics_for, (src, label_of[best], score[best])
+        lyrics_for[best] = lt
     out = mido.MidiFile(ticks_per_beat=mf.ticks_per_beat)
     for t in mf.tracks:
         if any(t is lt for lt in lyric_tracks):
             continue
-        ev = merged.get(id(t)) or [(k, m) for k, m in absolute(t) if m.type != "end_of_track"]
-        ev = [(k, m) for k, m in ev if m.type != "track_name"]
+        ev = [(k, m) for k, m in absolute(t) if m.type not in ("end_of_track", "track_name")]
         nt = mido.MidiTrack()
-        if any(t is x for x in note_tracks):
-            nt.append(mido.MetaMessage("track_name", name=labels[[id(x) for x in note_tracks].index(id(t))], time=0))
+        label = label_of.get(id(t))
+        if label:
+            nt.append(mido.MetaMessage("track_name", name=label, time=0))
+            if label in voice_labels:
+                ev = [(k, m.copy(program=VOICE_PROGRAM) if m.type == "program_change" else m) for k, m in ev]
+            if id(t) in lyrics_for:
+                ev += [(k, m) for k, m in absolute(lyrics_for[id(t)]) if m.type == "lyrics"]
+                ev.sort(key=lambda e: (e[0], 0 if e[1].type == "lyrics" else 1))
         last = 0
         for k, m in ev:
             nt.append(m.copy(time=k - last))
             last = k
         nt.append(mido.MetaMessage("end_of_track", time=0))
         out.tracks.append(nt)
+    # 軌道依五線譜順序排好（第一軌是速度、拍號）
+    order = {l: i for i, l in enumerate(labels)}
+    head = [t for t in out.tracks if not any(m.type == "track_name" for m in t)]
+    named = sorted([t for t in out.tracks if any(m.type == "track_name" for m in t)],
+                   key=lambda t: order[next(m.name for m in t if m.type == "track_name")])
+    out.tracks[:] = head + named
     out.save(dst)
 
 if __name__ == "__main__":
