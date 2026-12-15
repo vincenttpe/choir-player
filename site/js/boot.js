@@ -11,7 +11,8 @@ window.HYMNAL_ACCESS = { export: true, print: true, home: false };
 window.HYMNAL_ABOUT = '韓德爾《彌賽亞》合唱曲的分部練唱：每個聲部可以單獨聽、把自己的聲部放大，播放時帶有力度起伏、樂句與速度的表情。';
 window.HYMNAL_CREDIT_SHORT = '樂譜：Nicolas Sceaux 依 Chrysander 版（1902）打譜，Mutopia Project，CC BY 4.0。';
 window.HYMNAL_CREDIT = '樂譜取自 Mutopia Project 的《彌賽亞》（Nicolas Sceaux 依 Friedrich Chrysander 的德國韓德爾協會版第 45 冊〔1902〕打譜），'
-    + '授權 CC BY 4.0；本站把它轉成分部 MIDI，並加上表情（力度、樂句、速度）。歌詞為 Charles Jennens 的原文（1741，公共領域）。';
+    + '授權 CC BY 4.0；本站把它轉成分部 MIDI，並加上表情（力度、樂句、速度）。歌詞為 Charles Jennens 的原文（1741，公共領域）。'
+    + '人聲取樣：epic-choir（thepok），改作自 VocalSet（Wilkins、Seetharaman、Wahl、Pardo，2018），CC BY 4.0。其餘取樣與授權見 NOTICE.md。';
 
 window.HymnalAPI = {
     async sampleSet(inst, version = '') {

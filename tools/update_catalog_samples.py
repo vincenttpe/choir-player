@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""依 site/samples/ 現有的音色資料夾，重寫 site/catalog.js 裡的音色清單（HYMNAL_SAMPLES、HYMNAL_SAMPLES_VERSION、
+HYMNAL_INSTS），曲目不動。換或加音色（例如 epic_choir_to_samples.py）之後執行，不必重跑 build_site.py。
+
+用法：python3 update_catalog_samples.py
+"""
+import hashlib, json, re, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SITE = ROOT / "site"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_site import INSTS  # noqa: E402
+
+
+def version(folder: Path):
+    keys = sorted((p.stem for p in folder.glob("*.mp3") if p.stem.isdigit()), key=int)
+    h = hashlib.sha256()
+    for k in keys:
+        h.update(f"{k}\0".encode())
+        h.update((folder / f"{k}.mp3").read_bytes())
+    return keys, h.hexdigest()[:12]
+
+
+def main():
+    samples, versions = {}, {}
+    for d in sorted(p for p in (SITE / "samples").iterdir() if p.is_dir()):
+        keys, v = version(d)
+        if keys:
+            samples[d.name], versions[d.name] = keys, v
+    path = SITE / "catalog.js"
+    js = path.read_text(encoding="utf-8")
+    for name, val in [("HYMNAL_SAMPLES", samples), ("HYMNAL_SAMPLES_VERSION", versions), ("HYMNAL_INSTS", INSTS)]:
+        js, n = re.subn(rf"^window\.{name}=.*;$", lambda _m: f"window.{name}={json.dumps(val)};", js, flags=re.M)
+        assert n == 1, name
+    path.write_text(js, encoding="utf-8")
+    print(f"ok: {len(samples)} 套音色")
+
+
+if __name__ == "__main__":
+    main()

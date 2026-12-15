@@ -12,12 +12,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 
-# 選單上的樂器（鋼琴、管風琴、弦樂、木管、銅管），以及它們背景載入的力度層、踏板、低音提琴
-INSTS = ["piano", "piano_lite", "organ", "organ_soft", "strings", "violin", "viola", "cello",
+# 選單上的樂器（詩班、鋼琴、管風琴、弦樂、木管、銅管），以及它們背景載入的力度層、踏板、低音提琴
+INSTS = ["choir", "oo", "piano", "piano_lite", "organ", "organ_soft", "strings", "violin", "viola", "cello",
          "flute", "oboe", "clarinet", "bassoon", "brass", "trumpet", "horn", "trombone", "tuba"]
 SETS = ["piano", "piano_p", "piano_f", "piano2", "piano_p2", "piano_rel", "organ", "organ_ped", "organ_soft",
         "strings", "strings_f", "violin", "viola", "cello", "contrabass", "flute", "flute_f", "oboe",
         "clarinet", "clarinet_f", "bassoon", "brass", "brass_f", "trumpet", "horn", "horn_f", "trombone", "tuba"]
+# 詩班分聲部的音色由 epic_choir_to_samples.py 直接寫進 site/samples/，這裡只照現有的檔案列進清單
+CHOIR_SETS = [f"{v}_{s}{l}" for v, ls in [("choir", ["", "_f"]), ("oo", [""])] for s in "satb" for l in ls]
 
 
 def pack(folder: Path, inst: str):
@@ -54,6 +56,10 @@ def main(midi_dir: Path, sample_dir: Path):
     for s in SETS:
         samples[s], versions[s] = pack(sample_dir, s)
         assert samples[s], s
+    from update_catalog_samples import version
+    for s in CHOIR_SETS:
+        samples[s], versions[s] = version(SITE / "samples" / s)
+        assert samples[s], f"{s}：先執行 epic_choir_to_samples.py"
     js = ("/* 由 tools/build_site.py 產生，請勿手改 */\n"
           f"window.HYMNAL_CATALOG={json.dumps(songs, ensure_ascii=False)};\n"
           f"window.HYMNAL_SAMPLES={json.dumps(samples)};\n"
