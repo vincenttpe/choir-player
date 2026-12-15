@@ -133,6 +133,16 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
  /* soft singing: p against mf in these recordings is the same below 1 kHz and 3-4 dB less from 2 to 8 kHz (measured
     2026-12-15, median over every key), so a soft note goes through a high shelf instead of loading a third layer */
  CHOIR_SOFT={below:.8,span:.08,f:2000,db:-4};
+/* fast notes (2026-12-15, Vincent: "at a quicker tempo the voices need a different ADSR, or it turns to mush"): each
+   singer's own breath onset in these recordings takes 0.15-0.6 s to reach full voice (median 0.4 s to -3 dB, measured
+   over every key), and the 0.18 s release and 0.08 s legato overlap stack on top, so a run of eighth notes never
+   reached full voice before the next note came in over its tail. A choir section note shorter than `long` s now starts
+   further into its recording (up to the key's own `body`, where the voice is full), fades in in `atk` s, overlaps the
+   next note by at most `lap` of its length and lets go with a release of `rel` of its length (never under relMin);
+   notes of `short` s or less get all of it, longer ones less and less. Long notes keep the natural swell */
+const CHOIR_PACE={short:.25,long:.9,atk:.015,rel:.3,relMin:.05,lap:.12},
+ choirPace=(dur,body,env)=>{const f=Math.max(0,Math.min(1,(CHOIR_PACE.long-dur)/(CHOIR_PACE.long-CHOIR_PACE.short)));if(!f)return null;
+  return{skip:f*(body||0),atk:env.atk+(CHOIR_PACE.atk-env.atk)*f,rel:Math.min(env.rel,Math.max(CHOIR_PACE.relMin,env.rel+(dur*CHOIR_PACE.rel-env.rel)*f))}};
 /* held instruments: the 3.13-second recordings end abruptly, so they loop their steady part */
 const SUSTAIN=new Set([...CHOIR_SEC,'choir','oo','organ','organ_soft','organ_ped','contrabass','strings','violin','viola','cello','flute','oboe','clarinet','bassoon','sax','brass','horn','trumpet','trombone','tuba']);
 /* sampled notes: attack = linear fade-in (s), so a borrowed or pitch-shifted key never clicks; rel = time constant
@@ -303,7 +313,12 @@ function monoOf(b){if(b.numberOfChannels<2)return b.getChannelData(0);const l=b.
 function tuneSamples(bufs,sustain){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
  for(const[k,b]of Object.entries(bufs)){const d=monoOf(b);m[k]=T.measureSample(d,b.sampleRate);lv[k]=m[k].rms;
   if(sustain&&T.findLoop&&lv[k]>quiet){const L=T.findLoop(d,b.sampleRate);if(L){lp[k]=L;if(T.loopCrossfade)for(let ch=0;ch<b.numberOfChannels;ch++){const{at,tail}=T.loopCrossfade(b.getChannelData(ch),b.sampleRate,L);b.copyToChannel(tail,ch,at)}}}}
- const g=T.levelGains(lv),bank=T.bankGain?T.bankGain(lv):1,out={};for(const k of Object.keys(m))out[k]={offset:m[k].offset,gain:(g[k]??1)*bank,loop:lp[k]||null,silent:!(lv[k]>quiet)};return out}
+ const g=T.levelGains(lv),bank=T.bankGain?T.bankGain(lv):1,out={};for(const k of Object.keys(m))out[k]={offset:m[k].offset,gain:(g[k]??1)*bank,loop:lp[k]||null,silent:!(lv[k]>quiet),body:sustain?bodyAt(bufs[k],m[k].offset):0};return out}
+/* where a held recording reaches full voice: seconds after `offset` until the 10 ms level first gets to 70% of its
+   loudest in the first 1.2 s (see CHOIR_PACE) */
+function bodyAt(b,offset){const d=monoOf(b),sr=b.sampleRate,w=Math.max(1,Math.round(sr*.01)),a=Math.round(offset*sr),z=Math.min(d.length,a+Math.round(sr*1.2)),lv=[];
+ for(let i=a;i+w<=z;i+=w){let e=0;for(let j=i;j<i+w;j++)e+=d[j]*d[j];lv.push(e/w)}const top=Math.max(0,...lv);if(!top)return 0;
+ const i=lv.findIndex(e=>e>=top*.49);return i<0?0:i*w/sr}
 function getScore(s){if(!s)return null;if(!s.score&&s.midi){try{s.score=prepareScore(parseMidi(b64buf(s.midi)))}catch(e){s.midi=null;s.midiError=e.message}}return s.score||null}
 /* the score as engraved for this song's transpose: every pitch and every key signature moved together, so the
    auto staff shows the key that is played (it used to stay in the original key while the audio moved).
@@ -643,13 +658,14 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const k0=set[want]?want:ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),k=desk&&desk.other?deskKey(ks,want,k0):k0,b=set[k];if(!b)return 0;
   const c=this.ctx,src=c.createBufferSource(),tn=(this.sampleTune[lay]||{})[k]||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k)/12);
   src.buffer=b;src.offsetSec=tn.offset;src.playbackRate.value=rate;if(desk&&desk.cents)src.detune.value=desk.cents;oscs.push(src);
-  const env=SAMPLE_ENV[inst]||{atk:.005,rel:.1};
+  const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(end-when,tn.body,env0):null,env=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0;
+  if(pace)src.offsetSec=tn.offset+pace.skip;
   let head=src;if(STRING_TONE.sets.has(inst)&&STRING_TONE.db){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=STRING_TONE.f;h.gain.value=STRING_TONE.db;src.connect(h);head=h;if(STRING_TONE.lp){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=STRING_TONE.lp;h.connect(l);head=l}}
   const sf=SOFT_STANDIN[inst],L0=LAYERS[inst];if(sf&&L0&&lv<L0[0][1]&&l0!==L0[0][0]){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=sf.f;h.gain.value=sf.db;head.connect(h);head=h}
   if(env.bright&&vel<1){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=Math.min(20000,brightCut(vel,440*Math.pow(2,(p-69)/12)));head.connect(l);l.connect(g)}else head.connect(g);
   /* the attack never runs past half the note; playback lasts until the release has died away (5 time constants) */
   const top=when+Math.min(env.atk,(end-when)/2),tail=Math.max(.8,5*env.rel);
-  const out=tn.loop?Infinity:when+(b.duration-tn.offset)/rate,hEnd=Math.min(end,out-.15);
+  const out=tn.loop?Infinity:when+(b.duration-src.offsetSec)/rate,hEnd=Math.min(end,out-.15);
   const pk=.5*vel*tn.gain*instTrim(inst);g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(pk,top);
   /* sus/dec (bowed strings, 2026-11-21): the bow keeps swelling for most of a second even after the slow onset was
      trimmed (+7 dB median over a held note), so long notes grew louder. After the attack the gain settles to sus dB
@@ -694,7 +710,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.choirSec(inst0,n.part,p):inst0;
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
-  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?LEGATO.lap:0),v0=n.g??velGain(n.v??.8),vel=v0*hu.vg;
+  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=n.g??velGain(n.v??.8),vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):end;
   g.gain.setValueAtTime(0,when);let out=dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
