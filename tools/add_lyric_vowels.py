@@ -10,6 +10,7 @@
 - 讀聲部檔（vcanto/valto/vtenore/vbasso.ily，意大利音名、絕對音高），標出哪些音開始新音節：
   連結線（~）的後半、圓滑線（( )）、\\melisma…\\melismaEnd 與手動符桿（[ ]）下第一個之後的音都不換音節
   （和 LilyPond \\lyricsto 的規則一樣；這份譜的手動符桿也算花腔，21 首逐聲部數過，音節數完全相符）。
+- 歌詞事件寫成「音節|母音|記號」：記號 '-' 表示字還沒唱完，',' 與 '.' 表示這個音節後面有標點，播放器在那裡換氣。
 - 讀歌詞檔（lyrics1/2/3/4.ily）：-- 連成一個字，__ 忽略，_ 佔一個音不唱新字，"jah, Hal" 引號內算一個音節。
 - 依音高序列把譜上的音對到 catalog 的 MIDI 音（分部 divisi 的第二個音沒有對應，跟同一時間的音同一母音）。
 - 《Lift up your heads》女高二後段和女高一同唱，歌詞檔只寫了前段：之後的音借女高一同一時間的音節。
@@ -168,6 +169,9 @@ def parse_voice(text):
         notes.append(dict(p=p, syl=not (slur or mel or beam), grace=False))
     return notes
 
+# Mutopia 歌詞檔的錯字（2026-12-15 逐首對過 Jennens 歌詞）：第 1 首女高音 "shall se it" 應為 see。
+TYPO = {"se": "see"}
+
 def parse_lyrics(text):
     text = re.sub(r"%.*", "", text)
     while "\\repeat" in text:
@@ -178,6 +182,7 @@ def parse_lyrics(text):
         if tk == "__": continue
         if tk == "_": syl.append(None); continue
         s = tk.strip('"')
+        s = TYPO.get(s, s)
         if join and words:
             words[-1].append(s)
         else:
@@ -218,6 +223,16 @@ def word_vowels(sylls, cmu):
         raise SystemExit(f"查不到或音節數不同，請加進 EXTRA：{' -- '.join(sylls)}")
     return v
 
+def marks(word, si):
+    """第三欄：'-' 這個字還沒唱完；',' 逗號、分號、冒號後換氣；'.' 句號、驚嘆號、問號後換氣（較長）。"""
+    raw = word[si].rstrip("\"'")
+    out = "-" if si < len(word) - 1 else ""
+    if re.search(r"[.!?]$", raw):
+        out += "."
+    elif re.search(r"[,;:]$", raw):
+        out += ","
+    return out
+
 # ---------- 主程式 ----------
 def lyric_event(text):
     b = text.encode("utf-8")
@@ -249,7 +264,7 @@ def main(src: Path, cmu_path: Path):
                     s = syl[k] if k < len(syl) else None
                     if s:
                         wi, si = s
-                        n["lyr"] = f"{head(words[wi][si]) or words[wi][si]}|{wv[wi][si]}"
+                        n["lyr"] = f"{head(words[wi][si]) or words[wi][si]}|{wv[wi][si]}|{marks(words[wi], si)}"
                     n["need"] = k >= len(syl)
                     k += 1
             assert k >= len(syl), (chorus, nm, k, len(syl))

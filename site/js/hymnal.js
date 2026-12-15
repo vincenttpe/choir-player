@@ -466,6 +466,12 @@ function makeTime(m,tempo){
    上下限跟著放到 0.2～4.5 倍、絕對 4，902 的 ff 與 fff 才不會一起頂到上限。壓縮器也放鬆（見 COMP）  */
 const EXPR={ritBars:2,ritTo:.72,ritSteps:8,ritSkip:.92,hold:1.5,holdSkip:.6,breath:.12,breathMin:1.5,velPow:3.5,velMin:.2,velMax:4.5,gainMax:4,
  beatMid:-1.5,beatWeak:-3};
+/* phrases (2026-12-15, Vincent's plan step 2, breaths and phrase ends): a song whose lyric events carry punctuation
+   (third field: '-' the word goes on, ',' a comma, colon or semicolon, '.' a full stop, ! or ?) breathes where the
+   words do. The last note before a comma ends `comma` beats before the next note and before a full stop `stop` beats
+   (MIDI lengths that already leave less than that are cut further, never by more than `cap` of the note), and a last note of `fadeMin` s or longer fades over its second half to `fade` (comma) or `fadeStop`.
+   Nobody breathes inside a word or a melisma. Songs without lyric events keep the long-note breath of EXPR */
+const PHRASE={comma:.33,stop:.5,cap:.4,fade:.75,fadeStop:.6,fadeMin:.7};
 const velGain=v=>.55+.45*v;
 /* 最後 ritBars 小節逐步放慢到 ritTo；原檔在那一段已經自己慢下來的就不再疊一層。
    最後一個和弦再拉長到 hold 倍（司琴收尾的延長）；原檔在最後一個和弦已經自己大幅放慢（低於 holdSkip，
@@ -486,8 +492,14 @@ function exprTempo(m,end,last){
 function exprShape(notes,nParts){
  for(let pi=0;pi<nParts;pi++){const ns=notes.filter(n=>n.part===pi);if(!ns.length)continue;
   const mean=ns.reduce((a,n)=>a+n.v,0)/ns.length,ts=[...new Set(ns.map(n=>n.t))].sort((a,b)=>a-b),idx=new Map(ts.map((t,i)=>[t,i]));
-  for(const n of ns){const nx=ts[idx.get(n.t)+1];
-   if(n.d>=EXPR.breathMin&&nx!=null&&Math.abs(nx-(n.t+n.d))<.05)n.len=n.d-EXPR.breath;
+  /* with lyrics: at each onset, the marks of the syllable being sung and whether a new syllable starts there */
+  const syl=new Map();for(const n of ns)if(n.lb!=null&&!syl.has(n.t))syl.set(n.t,n.lb);
+  const at=new Map();if(syl.size){let cur='';for(const t of ts){const s=syl.get(t);if(s!=null)cur=s;at.set(t,{cur,start:s!=null})}}
+  for(const n of ns){const nx=ts[idx.get(n.t)+1],joined=nx!=null&&Math.abs(nx-(n.t+n.d))<.05;
+   if(at.size){const a=at.get(n.t),last=nx==null||at.get(nx).start,brk=last?(a.cur.includes('.')?2:a.cur.includes(',')?1:0):0;
+    if(brk){n.pf=brk;const end=nx==null?Infinity:nx-(brk>1?PHRASE.stop:PHRASE.comma);if(n.t+n.d>end)n.len=Math.max(n.d*(1-PHRASE.cap),end-n.t)}
+    else if(last&&!a.cur.includes('-')&&n.d>=EXPR.breathMin&&joined)n.len=n.d-EXPR.breath}
+   else if(n.d>=EXPR.breathMin&&joined)n.len=n.d-EXPR.breath;
    n.g=Math.min(EXPR.gainMax,velGain(mean)*Math.min(EXPR.velMax,Math.max(EXPR.velMin,mean>0?Math.pow(n.v/mean,EXPR.velPow):1)))}}}
 /* 強弱拍：四拍「強弱次強弱」、三拍「強弱弱」、兩拍「強弱」；六、九、十二拍三個一組，每組第一拍是次強（全小節第一拍是強）。
    回傳某一拍位置的等級：2 強、1 次強、0 弱（不在拍點上的音也算弱）。小節線的算法與五線譜相同（含弱起；時間同樣先對齊到 1/12 拍）。 */
@@ -515,11 +527,13 @@ function flatten(m,expr){
  const out=[];
  m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
-  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{})};out.push(prev)}});
+  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
  const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){exprShape(out,m.parts.length);exprBeats(m,out)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
-  const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}))}
+  const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
+  /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
+  else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
  out.sort((a,b)=>a.s-b.s);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
 }
 
@@ -888,7 +902,7 @@ function loop(){if(rafOn)return;rafOn=true;const f=()=>{UI.progress();Score.play
 function decodeText(bytes){for(const enc of ['utf-8','big5','gbk']){try{return new TextDecoder(enc,{fatal:true}).decode(bytes)}catch(e){}}return String.fromCharCode(...bytes)}
 /* the vowel each note sings, from the track's lyric events ("syllable|vowel" at the note's start); a note without one
    (inside a melisma) keeps the vowel before it. No lyric events: no vowels, the choir sings ah as before */
-function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){const x=lyr[n.t0];if(x!=null){const v=String(x).split('|')[1];cur=CHOIR_VOWELS.includes(v)||v==='ah'?v:cur}if(cur)n.vw=cur}return ns}
+function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){const x=lyr[n.t0];if(x!=null){const f=String(x).split('|'),v=f[1];n.lb=f[2]||'';cur=CHOIR_VOWELS.includes(v)||v==='ah'?v:cur}if(cur)n.vw=cur}return ns}
 function parseMidi(buf){
  const d=new DataView(buf),u8=new Uint8Array(buf);let p=0;
  const str=(at,n)=>String.fromCharCode(...u8.slice(at,at+n));
@@ -925,7 +939,7 @@ function parseMidi(buf){
  const parts=[];
  tracks.forEach(tr=>{const by={};tr.notes.forEach(n=>{if(n.ch!==9)(by[n.ch]=by[n.ch]||[]).push(n)});const chs=Object.keys(by);
   chs.forEach(c=>parts.push({name:tr.name?(chs.length>1?tr.name+' '+(+c+1):tr.name):'',
-   notes:withVowels(by[c].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{})})),
+   notes:withVowels(by[c].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{})})),
    ...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})}))});
  if(!parts.length)throw new Error('這個 MIDI 檔裡沒有音符');
  parts.forEach((pt,i)=>{if(!pt.name||/^(instrument|track)\s*\d*$/i.test(pt.name))pt.name='聲部 '+(i+1)});
