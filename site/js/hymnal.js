@@ -146,8 +146,11 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
    pitch glides to each note (time constant glide/4, centred on the note's start), with a small dip in level (dip dB
    over dipT s) marking each note. A run that moves more than `span` semitones, or lasts longer than `len` s, passes to
    the next nearest recording with an xf s crossfade, starting in its sustained part. The note that ends the run is
-   held by the same recording. on:false reverts to one sample per note */
-const MELISMA={on:true,max:.45,min:3,span:1,len:3,glide:.07,dip:-8,dipT:.045,xf:.05,jit:.012,
+   held by the same recording. on:false reverts to one sample per note.
+   2026-12-15 (Vincent: legato unnatural, level pumping): the dip was -8 dB, a "ya-ya-ya" on every note, now -2.5 dB;
+   at a crossfade both recordings sing the same pitch curve (the outgoing one glides to the next note, the incoming one
+   starts from the previous note and glides in), so the hand-over is not heard as a jump */
+const MELISMA={on:true,max:.45,min:3,span:1,len:3,glide:.05,dip:-2.5,dipT:.03,xf:.07,jit:.012,
  singers:[{w:.85},{w:.55,alt:true,cents:[5,10],lag:[.01,.025]}]},
  melNext=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
   let r=null;for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x===n||x.part!==n.part)continue;if(r)return null;r=x}return r};
@@ -176,9 +179,12 @@ const INST_TRIM_DB={epiano:-3,organ:-2.5,organ_soft:-1,harp:-2.5,choir:-2,string
  instTrim=k=>Math.pow(10,(INST_TRIM_DB[k]||0)/20);
 /* choir sections (2026-12-15): the recordings carry each singer's own breath onset, so the fade-in only covers the
    trimmed start; the release is a section letting go together. Levels by the same 0.6 s K-weighted measure against the
-   piano (keys in each section's own range): ah S +4.2, A +5.5, T +4.8, B +5.6 dB; oo S +1.6, A +2.1, T +1.9, B +3.8 */
+   piano (keys in each section's own range): ah S +4.2, A +5.5, T +4.8, B +5.6 dB; oo S +1.6, A +2.1, T +1.9, B +3.8.
+   2026-12-15: the recordings were levelled (full voice within 0.12 s, no slow swells), so the 0.3 s level the sample
+   tuner normalises on rose and every section came out 2-4 dB quieter (rendered per part: S -2.3, A -3.4, T -2.7,
+   B -3.9); the trims give it back. oo is estimated from the same change in its files */
 for(const s of CHOIR_SEC)SAMPLE_ENV[s]={atk:.03,rel:.18};
-Object.assign(INST_TRIM_DB,{choir_s:-4,choir_a:-5.5,choir_t:-5,choir_b:-5.5,oo_s:-1.5,oo_a:-2,oo_t:-2,oo_b:-4});
+Object.assign(INST_TRIM_DB,{choir_s:-1.5,choir_a:-2,choir_t:-2.5,choir_b:-1.5,oo_s:1,oo_a:1,oo_t:0,oo_b:-2.5});
 /* hold (piano only): dB per second the level is lifted while a key is held, up to HOLD_MAX_DB. Piano recordings
    die away fast (middle C about 12-15 dB/s), so a hymn's half or whole note went quiet before the singers let go. */
 const HOLD_MAX_DB=9;
@@ -276,8 +282,11 @@ const DESK={on:true,sets:new Set(['strings','violin','viola','cello']),main:.85,
 const LIMIT={threshold:-3,knee:3,ratio:20,attack:.003,release:.2,headroom:-3};
 /* the compressor before it (2026-11-21): -16 dB / 4:1 left accents 8-10 dB over the average, so the headroom that kept
    the limiter quiet cost 6.5 dB of loudness. A lower threshold with a soft knee and a slightly slower attack evens the
-   accents out (rendered: peaks 3-4 dB lower, same average), which let the headroom shrink from -6 to -3 dB */
-const COMP={threshold:-24,ratio:3,knee:12,attack:.005,release:.25};
+   accents out (rendered: peaks 3-4 dB lower, same average), which let the headroom shrink from -6 to -3 dB.
+   2026-12-15 (Vincent: "強弱維度差異不足"): -24 dB / 3:1 also took two thirds off the difference between a p and an f
+   passage. -20 dB / 2:1 with velPow 3.5 (below) widens the loudness range of 〈因有一嬰孩〉, 〈祂誠然擔當〉 and
+   〈哈利路亞〉 by 40-60% (LRA 5.7→9.1, 3.1→4.7, 4.0→5.8 LU) at the same integrated loudness (±1 dB) and peak */
+const COMP={threshold:-20,ratio:2,knee:12,attack:.005,release:.25};
 const PAN_WIDTH=.25,partPan=(i,n)=>n>1?-PAN_WIDTH+2*PAN_WIDTH*i/(n-1):0;
 /* piano: placed by pitch, as heard from the bench (low notes left, high notes right), instead of by voice; a piano
    voice's own part sits in the centre. The Salamander files are left/right balanced for this (salamander_to_samples.py) */
@@ -442,8 +451,10 @@ function makeTime(m,tempo){
    只改播放用的時間與音量：結尾漸慢、最後一個和弦延長、長音後換氣、依拍號的強弱拍、同一聲部裡的強弱拉開。
    MIDI 資料、五線譜（讀 m.parts）與聲部之間的平衡都不動，關掉就回到原樣。
    力度拉開的上下限（2026-12-06，101、902 照譜寫了 p～fff）：相對該聲部平均 0.25～3 倍、絕對 2.5（原本 0.54～1.63、1.18，
-   p 與 mp、f 與 ff 與 fff 分不出來）。其他歌的力度多半集中在平均 ±15% 內，不受影響；響的段落仍由壓縮器與限幅器收住。 */
-const EXPR={ritBars:2,ritTo:.72,ritSteps:8,ritSkip:.92,hold:1.5,holdSkip:.6,breath:.12,breathMin:1.5,velPow:2.64,velMin:.25,velMax:3,gainMax:2.5,
+   p 與 mp、f 與 ff 與 fff 分不出來）。其他歌的力度多半集中在平均 ±15% 內，不受影響；響的段落仍由壓縮器與限幅器收住。
+   2026-12-15（Vincent：「強弱維度差異不足」）：velPow 2.64→3.5，平均 ±15% 的力度從 +3.2／-3.7 dB 拉到 +4.2／-4.9 dB；
+   上下限跟著放到 0.2～4.5 倍、絕對 4，902 的 ff 與 fff 才不會一起頂到上限。壓縮器也放鬆（見 COMP）  */
+const EXPR={ritBars:2,ritTo:.72,ritSteps:8,ritSkip:.92,hold:1.5,holdSkip:.6,breath:.12,breathMin:1.5,velPow:3.5,velMin:.2,velMax:4.5,gainMax:4,
  beatMid:-1.5,beatWeak:-3};
 const velGain=v=>.55+.45*v;
 /* 最後 ritBars 小節逐步放慢到 ritTo；原檔在那一段已經自己慢下來的就不再疊一層。
@@ -744,8 +755,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
      k=sg0.key?(set[k1+(P[a]>=mid?-1:1)*sg0.key]?k1+(P[a]>=mid?-1:1)*sg0.key:set[k1-(P[a]>=mid?-1:1)*sg0.key]?k1-(P[a]>=mid?-1:1)*sg0.key:k1):k1,buf=set[k];if(!buf){a=b;continue}
     const tn=(this.sampleTune[lay]||{})[k]||{offset:0,gain:1},src=c.createBufferSource(),sg=c.createGain(),rt=q=>Math.pow(2,(q-k)/12),
      ts=a?T[a]-xf/2:T[a],off=tn.offset+(a?(tn.body||0):0),pk=i=>.5*G[i]*w*tn.gain*instTrim(inst);
-    src.buffer=buf;if(cents)src.detune.value=cents;src.playbackRate.setValueAtTime(rt(P[a]),ts);
-    for(let i=a+1;i<Math.min(b+1,run.length);i++)if(i<b||Math.abs(P[i]-k)<=MELISMA.span+1)src.playbackRate.setTargetAtTime(rt(P[i]),T[i]-gl/2,gl/4);
+    src.buffer=buf;if(cents)src.detune.value=cents;src.playbackRate.setValueAtTime(rt(P[a?a-1:a]),ts);if(a)src.playbackRate.setTargetAtTime(rt(P[a]),T[a]-gl/2,gl/4);
+    for(let i=a+1;i<=b&&i<run.length;i++)src.playbackRate.setTargetAtTime(rt(P[i]),T[i]-gl/2,gl/4);
     sg.gain.setValueAtTime(0,ts);sg.gain.linearRampToValueAtTime(pk(a),ts+(a?xf:Math.min(env.atk,(E[a]-T[a])/2)));
     for(let i=a+1;i<b;i++){sg.gain.setTargetAtTime(pk(i)*dipK,T[i]-MELISMA.dipT,MELISMA.dipT/3);sg.gain.setTargetAtTime(pk(i),T[i],MELISMA.dipT/2)}
     const out=ts+(buf.duration-off)/Math.max(...P.slice(a,b).map(rt));let end;

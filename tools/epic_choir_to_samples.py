@@ -18,10 +18,11 @@ p 層不帶：量過 p 和 mf 只差 2 kHz 以上約 3–4 dB，播放器用高�
 移調在基頻 FORMANT_MAX_HZ 以下保留共振峰（聲音不變細）；更高的女高音保留共振峰會把音高估錯（實測 G#5 低了 80 音分），
 那裡直接移調。
 """
-import re, subprocess, sys
+import re, subprocess, sys, tempfile, wave
 from pathlib import Path
 
 import numpy as np
+from scipy.signal import resample_poly
 
 LENGTH = 4.6
 FADE = 0.08
@@ -32,7 +33,22 @@ SETS = [("ah", "mf", "choir_{}"), ("ah", "f", "choir_{}_f"), ("oo", "mf", "oo_{}
 EXTEND = {"S": [58, 80, 82], "A": [54, 56, 58, 78], "T": [46, 68, 70], "B": [42, 44, 64]}
 MAX_SHIFT = 4
 TUNE_TOL = 10            # 音分
+# 起音滑音拉平（flatten_onset）：SCOOP_UNTIL 秒內最後一次偏離中心 SCOOP_TOL 音分以上之前都拉回；最多拉 SCOOP_MAX 音分
+SCOOP_TOL = 25
+SCOOP_UNTIL = 0.8
+SCOOP_RAMP = 0.08
+SCOOP_MAX = 450
+SCOOP_VOICED = 0.5
 FORMANT_MAX_HZ = 500
+# 音量拉平（flatten_level）：起音 LEVEL_ATTACK 秒內升到整段的中位數音量，之後慢的起伏壓掉 LEVEL_AMOUNT
+LEVEL_ATTACK = 0.12
+LEVEL_FLOOR_DB = 20
+LEVEL_AMOUNT = 0.8
+LEVEL_SLOW = 0.3
+LEVEL_FAST = 0.12
+LEVEL_SPLIT = (0.5, 0.8)
+LEVEL_MAX_UP = 12
+LEVEL_MAX_DOWN = 6
 
 
 def midi(name):
@@ -65,8 +81,113 @@ def centre_cents(src: Path, key: int, sr=48000):
     return float(np.median(est)) if est else 0.0
 
 
-def encode(src: Path, dst: Path, shift=0.0, target=60):
-    af = [f"atrim=start={OFFSET:.5f}", "asetpts=PTS-STARTPTS"]
+def onset_cents(d: np.ndarray, sr: int, key: int, centre: float, upto=1.0, hop=0.005, win=0.04):
+    """起音段每 hop 秒的音高（相對於錄音中心音高的音分）；不夠週期性的窗是 nan。"""
+    period = sr / (440 * 2 ** ((key - 69) / 12) * 2 ** (centre / 1200))
+    n = int(win * sr)
+    lags = np.arange(int(period / 1.2), int(period * 1.35) + 1)
+    out = []
+    for st in range(0, min(len(d) - n - lags[-1], int(upto * sr)), int(hop * sr)):
+        x = d[st:st + n] - d[st:st + n].mean()
+        if np.sqrt((x * x).mean()) < 1e-4:
+            out.append(np.nan); continue
+        r = np.array([np.dot(x[:n - l], x[l:]) / np.sqrt(np.dot(x[:n - l], x[:n - l]) * np.dot(x[l:], x[l:]) + 1e-12)
+                      for l in lags])
+        i = int(r.argmax())
+        if r[i] < SCOOP_VOICED or not 0 < i < len(r) - 1:
+            out.append(np.nan); continue
+        off = 0.5 * (r[i - 1] - r[i + 1]) / (r[i - 1] - 2 * r[i] + r[i + 1])
+        out.append(1200 * np.log2(period / (lags[i] + off)))
+    return np.array(out), hop
+
+
+def decode_stereo(src: Path, sr=48000):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-af", f"atrim=start={OFFSET:.5f}", "-f", "f32le",
+                          "-ac", "2", "-ar", str(sr), "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32).astype(float).reshape(-1, 2)
+
+
+def flatten_onset(st: np.ndarray, key: int, centre: float, sr=48000):
+    """把起音的滑音（從下面滑上來，男聲常到 2–3 個半音、0.3–0.5 秒）拉平到錄音的中心音高，母音與起音照舊。
+
+    Vincent 2026-12-15：「詩班低音音準滑音效果太多，像是走音」。每個音一開始都從低一兩個半音滑上來，
+    快一點的音還沒滑到就換下一個音。做法：量起音段的音高，滑到中心音高（±SCOOP_TOL 音分）
+    之前（SCOOP_UNTIL 秒內最後一次偏離），依每一刻差多少把播放速度反向調回；之後 SCOOP_RAMP 秒內回到原速，後段的抖音不動。
+    回傳拉平後的立體聲陣列；起音本來就準的回傳 None。"""
+    dev, hop = onset_cents(st.mean(axis=1), sr, key, centre)
+    ok = ~np.isnan(dev)
+    if ok.sum() < 5:
+        return None
+    # 唱穩：SCOOP_UNTIL 秒內最後一個偏離中心超過 SCOOP_TOL 的窗之後（有的錄音先滑上來、又掉下去再上來）
+    bad = np.where(ok & (np.abs(np.nan_to_num(dev)) > SCOOP_TOL))[0]
+    bad = bad[bad * hop < SCOOP_UNTIL]
+    if len(bad) == 0 or bad[-1] * hop < 0.03:
+        return None
+    settle = min(int(bad[-1]) + 1, len(dev) - 1)
+    t = np.arange(len(dev)) * hop
+    idx = np.where(ok[:settle + 1])[0]
+    if len(idx) == 0:
+        return None
+    pre = np.interp(t[:settle + 1], t[idx], dev[idx])          # 未量到的窗用前後補（起音前段沿用第一個量到的值）
+    corr = np.zeros(len(t) + int(SCOOP_RAMP / hop) + 2)
+    corr[:settle + 1] = -np.clip(pre, -SCOOP_MAX, SCOOP_MAX)
+    ramp = int(SCOOP_RAMP / hop)
+    corr[settle + 1:settle + 1 + ramp] = corr[settle] * np.linspace(1, 0, ramp + 1)[1:]
+    k = max(1, int(0.025 / hop))
+    corr = np.convolve(np.pad(corr, (k, k), mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), mode="same")[k:-k]
+    tc = np.arange(len(corr)) * hop + hop / 2
+    pos = np.arange(len(st), dtype=float)
+    for _ in range(4):  # 速度要照原錄音的時間點取（拉慢的地方輸出會落後），反覆幾次就收斂
+        rate = 2 ** (np.interp(pos / sr, tc, corr, right=0.0) / 1200)
+        pos = np.concatenate([[0.0], np.cumsum(rate)[:-1]])
+    pos = pos[pos <= len(st) - 1]
+    up = 4
+    hi = resample_poly(st, up, 1, axis=0)
+    return np.stack([np.interp(pos * up, np.arange(len(hi)), hi[:, c]) for c in range(2)], axis=1)
+
+
+def level_db(m: np.ndarray, sr: int, smooth: float, hop=0.01):
+    """每 hop 秒的音量（dB），先 30 ms 窗 RMS，再在 smooth 秒內平均。"""
+    h, n = int(hop * sr), int(0.03 * sr)
+    e = np.array([np.sqrt((m[i:i + n] ** 2).mean() + 1e-12) for i in range(0, max(1, len(m) - n), h)])
+    k = max(1, int(smooth / hop / 2))
+    d = 20 * np.log10(e)
+    return np.convolve(np.pad(d, (k, k), mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), mode="same")[k:-k], hop
+
+
+def flatten_level(st: np.ndarray, sr=48000):
+    """把音量的慢起伏拉平：起音 LEVEL_ATTACK 秒內升到整段的中位數音量，之後忽大忽小的起伏壓掉 LEVEL_AMOUNT。
+
+    Vincent 2026-12-15：「音量呼大呼小」。epic-choir 每個音要 0.3–0.6 秒才從 -15～-25 dB 慢慢漲到全音量，
+    唱到一半還會一陣大一陣小（±3 dB）；詩歌一拍一個音，每個音都在漲，聽起來就是一呼一吸。
+    抖音（每秒 5–6 次）比平滑窗快，不受影響。"""
+    m = st.mean(axis=1)
+    slow, hop = level_db(m, sr, LEVEL_SLOW)
+    fast, _ = level_db(m, sr, LEVEL_FAST)
+    t = np.arange(len(slow)) * hop
+    body = (t >= 0.6) & (t <= LENGTH - 0.2)
+    target = float(np.median(slow[body])) if body.any() else float(np.median(slow))
+    want = target - LEVEL_FLOOR_DB * np.clip(1 - t / LEVEL_ATTACK, 0, 1)
+    g_att = want - fast                                      # 起音：照「應有的上升曲線」補
+    g_body = LEVEL_AMOUNT * (target - slow)                  # 之後：壓掉慢起伏
+    a, b = LEVEL_SPLIT
+    w = np.clip((t - a) / (b - a), 0, 1)
+    g = np.clip((1 - w) * g_att + w * g_body, -LEVEL_MAX_DOWN, LEVEL_MAX_UP)
+    k = max(1, int(0.04 / hop))
+    g = np.convolve(np.pad(g, (k, k), mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), mode="same")[k:-k]
+    gs = 10 ** (np.interp(np.arange(len(st)) / sr, t + 0.015, g) / 20)
+    return st * gs[:, None]
+
+
+def write_wav(y: np.ndarray, tmp: Path, sr=48000):
+    pcm = (np.clip(y, -1, 1) * 32767).astype("<i2")
+    with wave.open(str(tmp), "wb") as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
+    return tmp
+
+
+def encode(src: Path, dst: Path, shift=0.0, target=60, offset=OFFSET):
+    af = [f"atrim=start={offset:.5f}", "asetpts=PTS-STARTPTS"]
     if abs(shift) > 1e-3:
         formant = ":formant=preserved" if 440 * 2 ** ((target - 69) / 12) < FORMANT_MAX_HZ else ""
         af.append(f"rubberband=pitch={2 ** (shift / 12):.6f}{formant}:pitchq=quality:transients=smooth")
@@ -78,6 +199,7 @@ def encode(src: Path, dst: Path, shift=0.0, target=60):
 
 def main(epic: Path, out: Path):
     n = 0
+    tmpdir = tempfile.mkdtemp(prefix="epic-choir-")
     for sec in "SATB":
         for vowel, layer, pattern in SETS:
             name = pattern.format(sec.lower())
@@ -85,20 +207,26 @@ def main(epic: Path, out: Path):
             for f in sorted((epic / "samples" / sec).glob(f"{sec}_{vowel}_{layer}_*.wav")):
                 have[midi(f.stem.rsplit("_", 1)[1])] = f
             assert len(have) >= 9, (sec, vowel, layer, len(have))
-            fix = {}
+            fix, src, flat = {}, {}, []
             for k, f in have.items():
                 c = centre_cents(f, k)
                 fix[k] = -c / 100 if abs(c) > TUNE_TOL else 0.0
-                encode(f, out / name / f"{k}.mp3", fix[k], k); n += 1
+                st = decode_stereo(f)
+                y = flatten_onset(st, k, c)
+                if y is not None:
+                    flat.append(k)
+                src[k] = (write_wav(flatten_level(st if y is None else y), Path(tmpdir) / f"{name}-{k}.wav"), 0.0)
+                encode(src[k][0], out / name / f"{k}.mp3", fix[k], k, src[k][1]); n += 1
             added = []
             for k in EXTEND[sec]:
                 if k in have:
                     continue
                 frm = min(have, key=lambda x: (abs(x - k), x))
                 if abs(k - frm) <= MAX_SHIFT:
-                    encode(have[frm], out / name / f"{k}.mp3", k - frm + fix[frm], k); n += 1; added.append(k)
+                    encode(src[frm][0], out / name / f"{k}.mp3", k - frm + fix[frm], k, src[frm][1]); n += 1
+                    added.append(k)
             tuned = {k: round(-v * 100) for k, v in fix.items() if v}
-            print(name, "原錄音", sorted(have), "補", added, "校音（音分）", tuned)
+            print(name, "原錄音", sorted(have), "補", added, "校音（音分）", tuned, "拉平起音滑音", sorted(flat), "（音量全部拉平）")
     print(f"ok: {n} 個檔")
 
 
