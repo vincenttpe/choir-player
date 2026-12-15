@@ -1,0 +1,92 @@
+# choir-player（合唱分部練唱：韓德爾《彌賽亞》）
+
+## 1. 專案是什麼
+
+一個純前端的合唱練唱播放器。使用者選一首《彌賽亞》合唱，可以聽全曲，也可以只聽自己的聲部（女高、女低、男高、男低）。其他聲部可以調小或靜音，伴奏可以選鋼琴、管風琴、弦樂、木管或銅管。播放時會顯示捲動的五線譜、英文歌詞與和合本經文。
+
+這個播放器的重點是表情：
+- 詮釋層（`interpretations/*.json`）依拍號強弱拍、聲部密度與樂譜力度記號決定 p／f，並處理樂句內的旋律起伏、句尾收、花腔放輕、終止前漸慢與延長記號。同一份譜可以換不同的詮釋檔。
+- 播放引擎使用取樣樂器，包含 ADSR 包絡、連奏、踏板、力度分層與殘響。
+
+程式碼依 MIT 授權。播放引擎改寫自作者的「和聲詩歌本」（Bible Study Generator）。
+
+## 2. 技術與環境
+
+- 網站是靜態頁面：HTML、CSS 與原生 JavaScript，沒有打包工具、沒有框架，也沒有 `package.json`。
+- 產生資料的工具在 `tools/`，用 Python 3 撰寫，依賴套件 `mido`。
+- 從樂譜重新轉出 MIDI 需要 LilyPond 2.24（含 `convert-ly`）。
+- 寫入歌詞母音需要 CMU Pronouncing Dictionary（`cmudict.dict`）。
+- 重新同步播放引擎需要 Bible Study Generator 的資料夾。
+- repo 裡沒有測試、lint 或型別檢查設定，也沒有 `.env` 或金鑰。
+- 沒有現成的 `CLAUDE.md`。
+
+## 3. 執行、重新產生與發布
+
+本機試用：
+
+```bash
+cd site && python3 -m http.server 8000
+# 開 http://localhost:8000
+```
+
+重新產生：
+
+```bash
+# 1. 取得 Mutopia 的《彌賽亞》LilyPond 原始檔（ftp/HandelGF/HWV56/Messiah/Messiah-lys/Haendel/Oratorio/Messiah）
+python3 tools/ly_to_midi.py <Messiah 資料夾> build/mid                     # 分部 MIDI
+python3 tools/interpret.py interpretations/default.json build/mid build/perf  # 加上詮釋
+python3 tools/build_site.py build/perf <取樣 mp3 資料夾>                      # 寫 site/catalog.js 與 site/samples/
+python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # 每個音節的母音寫進 MIDI
+python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
+```
+
+取樣 mp3 的檔名是 `{樂器}-{MIDI 音高}.mp3`。`site/samples/` 已經附上轉好的檔案，只改詮釋時不必重做取樣。
+
+同步播放引擎：
+
+```bash
+python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
+```
+
+發布：推到 `main` 之後，`.github/workflows/pages.yml` 會把 `site/` 發布到 GitHub Pages。
+
+## 4. 主要目錄
+
+| 路徑 | 內容 |
+|---|---|
+| `site/` | 發布到 GitHub Pages 的網站：`index.html`、`hymnal.css`、`catalog.js`、`js/`、`samples/`、殘響檔與字型 |
+| `site/js/boot.js` | 獨立版的啟動程式，設定曲目來源、版權說明與音色讀取 |
+| `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改 |
+| `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |
+| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`fix_messiah_parts.py`、`vendor_hymnal.py` |
+| `interpretations/` | 詮釋檔，目前只有 `default.json` |
+| `data/messiah.json` | 21 首合唱的曲名、調性、拍號、英文歌詞與和合本經文 |
+| `build/` | 重新產生時的中間檔，不進版控 |
+| `.github/workflows/pages.yml` | 推到 `main` 時發布 `site/` |
+| `NOTICE.md` | 樂譜、取樣、殘響與字型的出處與授權 |
+
+## 5. 程式與資料慣例
+
+- README、註解與文件用繁體中文。commit 訊息有中文也有英文，通常是一行摘要加條列說明。
+- Python 工具開頭的 docstring 說明用途與用法，格式是 `python3 <腳本> <參數>`。
+- 不要手改產生出來的檔案。`site/catalog.js` 開頭寫著「由 tools/build_site.py 產生，請勿手改」。`site/js/hymnal.js` 與一起複製過來的檔案由 `vendor_hymnal.py` 產生。
+- `vendor_hymnal.py` 的每一處修改都必須剛好找到一次，找不到就停下來，這樣上游改版時才知道要重新對。
+- 「譜」與「詮釋」分開：MIDI 只記錄譜上寫的東西，演奏上的處理放在詮釋檔。
+- 網站用相對路徑，因為 GitHub Pages 的網址不在網域根目錄。
+- 新增或更換素材時，同步更新 `NOTICE.md` 的出處與授權。
+
+## 6. 任務的驗收方式
+
+repo 裡沒有寫明驗收標準，也沒有自動測試。下面是依現有做法整理的建議，待 Vincent 確認：
+
+- 本機用 `python3 -m http.server` 開啟 `site/`，確認頁面能載入、能選曲、能播放，分部與伴奏切換正常。
+- 改到產生流程時，重新執行對應的工具，確認每一步都印出 `ok`，而且產生的檔案有一起提交。
+- 改到播放引擎時，說明修改是來自和聲詩歌本的哪一次同步，或是 `vendor_hymnal.py` 的哪一處修改。
+- 說明聽過哪些曲子，特別是力度、母音、換氣與速度的變化。
+- 沒有 Vincent 的同意，不合併到 `main`，因為推到 `main` 就會發布到 GitHub Pages。
+
+## 7. 貢獻與 main 的變更方式
+
+- 這個 repo 是公開 repo，歡迎外部貢獻。
+- 對 `main` 的任何變更都要先開 pull request，經 Vincent 審查後才能合併。
+- 不要直接 push 到 `main`。
