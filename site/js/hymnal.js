@@ -499,7 +499,11 @@ function makeTime(m,tempo){
    2026-12-15（Vincent：「強弱維度差異不足」）：velPow 2.64→3.5，平均 ±15% 的力度從 +3.2／-3.7 dB 拉到 +4.2／-4.9 dB；
    上下限跟著放到 0.2～4.5 倍、絕對 4，902 的 ff 與 fff 才不會一起頂到上限。壓縮器也放鬆（見 COMP）  */
 const EXPR={ritBars:2,ritTo:.72,ritSteps:8,ritSkip:.92,hold:1.5,holdSkip:.6,breath:.12,breathMin:1.5,velPow:3.5,velMin:.2,velMax:4.5,gainMax:4,
- beatMid:-1.5,beatWeak:-3};
+ beatMid:-1.5,beatWeak:-3,beatFull:.5,levelWin:1,jitter:1.5};
+/* 2026-12-15（Vincent：「17哈利路亞 強弱不自然」）：彌賽亞的 MIDI 每個音都有約 ±0.3 dB 的細部起伏（choir-player 的 interpret.py 依音高輪廓、重音、樂句漸強弱寫進力度，21 首都有），
+   velPow 把它放大 3.5 倍，個別音會突然小 3～6 dB。現在 velPow 只拉開「這一段的力度」：每個音取同一聲部前後 levelWin 拍
+   力度的平均（四個音以上去掉最大、最小各一個，重音不會拉高旁邊的音）當這一段的強弱；音自己和這一段差在 jitter dB 以內的照原樣（不放大），差更多的（真的寫了重音或突強）照舊放大。
+   強弱拍也看音有多長：beatFull 秒以上的音照舊（弱拍 -3 dB），比它短的按比例縮小，快的八分、十六分音符不再一大一小 */
 /* phrases (2026-12-15, Vincent's plan step 2, breaths and phrase ends): a song whose lyric events carry punctuation
    (third field: '-' the word goes on, ',' a comma, colon or semicolon, '.' a full stop, ! or ?) breathes where the
    words do. The last note before a comma ends `comma` beats before the next note and before a full stop `stop` beats
@@ -526,6 +530,8 @@ function exprTempo(m,end,last){
 function exprShape(notes,nParts){
  for(let pi=0;pi<nParts;pi++){const ns=notes.filter(n=>n.part===pi);if(!ns.length)continue;
   const mean=ns.reduce((a,n)=>a+n.v,0)/ns.length,ts=[...new Set(ns.map(n=>n.t))].sort((a,b)=>a-b),idx=new Map(ts.map((t,i)=>[t,i]));
+  const byT=[...ns].sort((a,b)=>a.t-b.t),localLevel=n=>{const w=[];for(const x of byT){if(x.t<n.t-EXPR.levelWin)continue;if(x.t>n.t+EXPR.levelWin)break;w.push(x.v)}
+   if(w.length>3){w.sort((a,b)=>a-b);w.pop();w.shift()}return w.reduce((a,v)=>a+v,0)/w.length};
   /* with lyrics: at each onset, the marks of the syllable being sung and whether a new syllable starts there */
   const syl=new Map();for(const n of ns)if(n.lb!=null&&!syl.has(n.t))syl.set(n.t,n.lb);
   const at=new Map();if(syl.size){let cur='';for(const t of ts){const s=syl.get(t);if(s!=null)cur=s;at.set(t,{cur,start:s!=null})}}
@@ -534,7 +540,8 @@ function exprShape(notes,nParts){
     if(brk){n.pf=brk;const end=nx==null?Infinity:nx-(brk>1?PHRASE.stop:PHRASE.comma);if(n.t+n.d>end)n.len=Math.max(n.d*(1-PHRASE.cap),end-n.t)}
     else if(last&&!a.cur.includes('-')&&n.d>=EXPR.breathMin&&joined)n.len=n.d-EXPR.breath}
    else if(n.d>=EXPR.breathMin&&joined)n.len=n.d-EXPR.breath;
-   n.g=Math.min(EXPR.gainMax,velGain(mean)*Math.min(EXPR.velMax,Math.max(EXPR.velMin,mean>0?Math.pow(n.v/mean,EXPR.velPow):1)))}}}
+   const L=localLevel(n),r=n.v/L,k=Math.abs(20*Math.log10(r))<=EXPR.jitter?Math.pow(L/mean,EXPR.velPow)*r:Math.pow(n.v/mean,EXPR.velPow);
+   n.g=Math.min(EXPR.gainMax,velGain(mean)*Math.min(EXPR.velMax,Math.max(EXPR.velMin,mean>0?k:1)))}}}
 /* 強弱拍：四拍「強弱次強弱」、三拍「強弱弱」、兩拍「強弱」；六、九、十二拍三個一組，每組第一拍是次強（全小節第一拍是強）。
    回傳某一拍位置的等級：2 強、1 次強、0 弱（不在拍點上的音也算弱）。小節線的算法與五線譜相同（含弱起；時間同樣先對齊到 1/12 拍）。 */
 function beatLevels(m){const q=v=>Math.round(v*12)/12;
@@ -548,9 +555,11 @@ function beatLevels(m){const q=v=>Math.round(v*12)/12;
   const k=Math.round(ph/unit);if(Math.abs(ph-k*unit)>1e-3)return 0;
   if(k===0)return 2;
   return (mt.top===4&&k===2)||(mt.top%3===0&&mt.top>3&&k%3===0)?1:0}}
-/* 同一拍上所有聲部乘同一個係數（n.ac），聲部之間的比例不變；強拍是 1，其餘往下減，不會比原本大聲 */
-function exprBeats(m,notes){const lv=beatLevels(m),f=[Math.pow(10,EXPR.beatWeak/20),Math.pow(10,EXPR.beatMid/20),1];
- for(const n of notes){n.lv=lv(n.t);n.ac=f[n.lv];n.g*=n.ac}}
+/* 同一拍上所有聲部乘同一個係數（n.ac），聲部之間的比例不變；強拍是 1，其餘往下減，不會比原本大聲。
+   減多少看這一拍上最長的音（beatFull 秒以上減足，短的按比例少減），同一拍上各聲部仍是同一個係數 */
+function exprBeats(m,notes,T){const lv=beatLevels(m),db=[EXPR.beatWeak,EXPR.beatMid,0],len=new Map();
+ for(const n of notes){const sec=T?T.toSec(n.t+n.d)-T.toSec(n.t):EXPR.beatFull;len.set(n.t,Math.max(len.get(n.t)||0,sec))}
+ for(const n of notes){n.lv=lv(n.t);n.ac=Math.pow(10,db[n.lv]*Math.min(1,len.get(n.t)/EXPR.beatFull)/20);n.g*=n.ac}}
 /* 表情控制器 CC11（2026-12-05，C04〈主雖然〉長音裡的漸強漸弱）：一個音發聲期間的音量變化。起音那一刻的 CC11 值當 1，
    之後每個新值換成倍數（MIDI 建議的 40·log10(v/127) dB 乘 db 倍：2026-12-05 使用者要效果放大一倍，C04 最大的漸強由約 3 dB 變約 6 dB），夾在 min–max；起音前、結束後的事件不算。
    回傳 [{b 拍, r 倍數}]。只讀 CC11：CC7 是整體音量，187 首都設成定值，不當表情。只用 CC11、不用力度做漸強的檔案，
@@ -563,7 +572,7 @@ function flatten(m,expr){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
   prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
- const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){exprShape(out,m.parts.length);exprBeats(m,out)}
+ const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){exprShape(out,m.parts.length);exprBeats(m,out,T)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
