@@ -117,6 +117,12 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
  isChoir=k=>!!CHOIR[k]&&CHOIR_ORDER.every(s=>SAMPLE_SETS[CHOIR[k][s]]),
  CHOIR_SEC=new Set(Object.values(CHOIR).flatMap(c=>Object.values(c))),
  choirSpan=set=>{const ks=(SAMPLE_SETS[set]||[]).map(Number);return ks.length?[Math.min(...ks),Math.max(...ks)]:null},
+ /* sung instruments and the orchestra (2026-12-15): with the choir picked for every part, Messiah's Violino I (up to E6)
+    went to the sopranos and the Bassi to the basses, so the choir sang the violin line, often an octave over the soprano
+    part and far above any choir (Vincent heard "sopranos an octave too high"). A part named as an instrument now plays on
+    the strings (else the light piano) when a sung instrument is picked for all parts; a part picked by hand keeps its pick */
+ INSTR_PART=/violin|violino|viola|cello|bassi\b|contrabass|continuo|organ|piano|orchestra|伴奏|小提琴|中提琴|大提琴|管風琴|鋼琴/i,
+ voiceBacking=()=>SAMPLE_SETS.strings?'strings':'piano_lite',
  /* a part's section: by its name, else by its place from the top (average pitch) */
  choirRanks=parts=>{const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:-Infinity,
   byPlace=ensembleInsts(parts,CHOIR_ORDER);
@@ -516,7 +522,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  weighMine(){this.mineW=this.fl?mineWeights(getScore(this.song).parts.map(p=>p.name),this.enabled,S.settings.mine):null},
  /* the instrument a part plays: its own choice, else the all-parts setting; an ensemble there gives each part its own
     instrument by pitch (cached per song) */
- defaultInst(i){const g=S.settings.inst,e=ensOf(g);if(!e)return typeof g==='string'&&g.startsWith(ENS)?'piano_lite':instKey(g)||'piano_lite';const c=this.ensCache;
+ defaultInst(i){const g=S.settings.inst,e=ensOf(g);if(!e){if(typeof g==='string'&&g.startsWith(ENS))return'piano_lite';const k=instKey(g)||'piano_lite';
+   if(CHOIR[k]){const sc=this.song&&hasScore(this.song)?getScore(this.song):null,pt=sc&&sc.parts[i];if(pt&&INSTR_PART.test(pt.name||''))return voiceBacking()}return k}const c=this.ensCache;
   if(!c||c.key!==g||c.song!==this.song){const sc=this.song&&hasScore(this.song)?getScore(this.song):null;this.ensCache={key:g,song:this.song,insts:sc?ensembleInsts(sc.parts,e.insts):[]}}
   return this.ensCache.insts[i]||e.insts[0]},
  partInst(i){return this.pinst[i]?instKey(this.pinst[i]):this.defaultInst(i)},
