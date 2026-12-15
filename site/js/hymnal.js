@@ -140,9 +140,20 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
    further into its recording (up to the key's own `body`, where the voice is full), fades in in `atk` s, overlaps the
    next note by at most `lap` of its length and lets go with a release of `rel` of its length (never under relMin);
    notes of `short` s or less get all of it, longer ones less and less. Long notes keep the natural swell */
-const CHOIR_PACE={short:.25,long:.9,atk:.015,rel:.3,relMin:.05,lap:.12},
+/* melisma (2026-12-15): epic-choir has only long notes, and a fast run sung by re-starting a long note on every
+   sixteenth sounded like a synthesizer (Vincent). Singers carry a run on one breath and one vowel and move the pitch.
+   So three or more connected short notes (each at most `max` s) in one choir part are sung by one recording whose
+   pitch glides to each note (time constant glide/4, centred on the note's start), with a small dip in level (dip dB
+   over dipT s) marking each note. A run that moves more than `span` semitones, or lasts longer than `len` s, passes to
+   the next nearest recording with an xf s crossfade, starting in its sustained part. The note that ends the run is
+   held by the same recording. on:false reverts to one sample per note */
+const MELISMA={on:true,max:.45,min:3,span:1,len:3,glide:.07,dip:-8,dipT:.045,xf:.05,jit:.012,
+ singers:[{w:.85},{w:.55,alt:true,cents:[5,10],lag:[.01,.025]}]},
+ melNext=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
+  let r=null;for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x===n||x.part!==n.part)continue;if(r)return null;r=x}return r};
+const CHOIR_PACE={short:.25,long:.9,depth:.6,rel:.45,relMin:.08,lap:.2,db:-1.5},
  choirPace=(dur,body,env)=>{const f=Math.max(0,Math.min(1,(CHOIR_PACE.long-dur)/(CHOIR_PACE.long-CHOIR_PACE.short)));if(!f)return null;
-  return{skip:f*(body||0),atk:env.atk+(CHOIR_PACE.atk-env.atk)*f,rel:Math.min(env.rel,Math.max(CHOIR_PACE.relMin,env.rel+(dur*CHOIR_PACE.rel-env.rel)*f))}};
+  return{skip:f*CHOIR_PACE.depth*(body||0),atk:env.atk,rel:Math.min(env.rel,Math.max(CHOIR_PACE.relMin,env.rel+(dur*CHOIR_PACE.rel-env.rel)*f)),gain:Math.pow(10,f*CHOIR_PACE.db/20)}};
 /* held instruments: the 3.13-second recordings end abruptly, so they loop their steady part */
 const SUSTAIN=new Set([...CHOIR_SEC,'choir','oo','organ','organ_soft','organ_ped','contrabass','strings','violin','viola','cello','flute','oboe','clarinet','bassoon','sax','brass','horn','trumpet','trombone','tuba']);
 /* sampled notes: attack = linear fade-in (s), so a borrowed or pitch-shifted key never clicks; rel = time constant
@@ -666,7 +677,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   /* the attack never runs past half the note; playback lasts until the release has died away (5 time constants) */
   const top=when+Math.min(env.atk,(end-when)/2),tail=Math.max(.8,5*env.rel);
   const out=tn.loop?Infinity:when+(b.duration-src.offsetSec)/rate,hEnd=Math.min(end,out-.15);
-  const pk=.5*vel*tn.gain*instTrim(inst);g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(pk,top);
+  const pk=.5*vel*tn.gain*instTrim(inst)*(pace?pace.gain:1);g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(pk,top);
   /* sus/dec (bowed strings, 2026-11-21): the bow keeps swelling for most of a second even after the slow onset was
      trimmed (+7 dB median over a held note), so long notes grew louder. After the attack the gain settles to sus dB
      with time constant dec, which cancels it (+1.6 dB left, mostly vibrato) */
@@ -706,10 +717,48 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    if(x.e>m.e)m.e=x.e;const gx=x.g??velGain(x.v??.8),gm=m.g??velGain(m.v??.8);if(gx>gm){m.g=x.g;m.v=x.v}
    if(this.gainFor(x.part)>this.gainFor(m.part))m.part=x.part}
   return m},
+ /* a run of short connected notes in a choir part, sung on one breath (see MELISMA). Returns true when the note is
+    taken care of: either it starts a run (the whole run is scheduled here) or an earlier note's run already sings it */
+ melisma(n,when,dur,inst,p,dest){
+  const cov=(this.melCov||(this.melCov={}))[n.part];if(cov&&cov.keys.has(n.s)&&when<cov.end+.05)return true;
+  if(dur>MELISMA.max)return false;
+  const c=this.ctx,ns=this.fl.notes,tp=S.settings.tempo,tr=p-n.p,L=this.loopSec(),lim=L?L.b:Infinity,run=[n];
+  for(let cur=n;;){const x=melNext(ns,cur);if(!x||x.s>=lim||(this.merged&&this.merged.has(x)))break;run.push(x);if((Math.min(x.e,lim)-x.s)/tp>MELISMA.max)break;cur=x}
+  if(run.length<MELISMA.min)return false;
+  const last=run[run.length-1],T0=run.map(x=>when+(x.s-n.s)/tp),T=T0,E=run.map((x,i)=>i<run.length-1?T[i+1]:T[i]+(Math.min(x.e,lim)-x.s)/tp),
+   env=SAMPLE_ENV[inst]||{atk:.03,rel:.2},tEnd=E[E.length-1]+(legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):0),
+   v0=n.g??velGain(n.v??.8),G=run.map(x=>x.g??velGain(x.v??.8)),g=c.createGain(),oscs=[];
+  g.gain.value=1;let sh=null;if(v0<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-v0)/CHOIR_SOFT.span);sh.connect(dest)}g.connect(sh||dest);
+  const l0=layerOf(inst,XFADE[inst]?0:v0,k=>!!this.samples[k]),xl=XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,v0):0,
+   layers=xw>0?[[l0,Math.cos(xw*Math.PI/2)],[xl,Math.sin(xw*Math.PI/2)]]:[[l0,1]],dipK=Math.pow(10,MELISMA.dip/20),gl=MELISMA.glide,xf=MELISMA.xf;
+  let stopAt=when;
+  for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,lag=rnd(sg0.lag),cents=rnd(sg0.cents)*(Math.random()<.5?-1:1),
+   T=T0.map((t,i)=>t+lag+(i?(Math.random()*2-1)*MELISMA.jit:0));
+  for(const[lay0,w0]of layers){const lay=sg0.alt?(this.samples[lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f']?(lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f'):lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
+   const P=run.map(x=>foldInto(x.p+tr,ks));
+   for(let a=0;a<run.length;){let lo=P[a],hi=P[a],b=a+1;
+    while(b<run.length&&Math.max(hi,P[b])-Math.min(lo,P[b])<=MELISMA.span&&E[b]-T[a]<=MELISMA.len){lo=Math.min(lo,P[b]);hi=Math.max(hi,P[b]);b++}
+    const mid=(lo+hi)/2,k1=set[Math.round(mid)]?Math.round(mid):ks.reduce((q,x)=>Math.abs(x-mid)<Math.abs(q-mid)?x:q,ks[0]),
+     k=sg0.key?(set[k1+(P[a]>=mid?-1:1)*sg0.key]?k1+(P[a]>=mid?-1:1)*sg0.key:set[k1-(P[a]>=mid?-1:1)*sg0.key]?k1-(P[a]>=mid?-1:1)*sg0.key:k1):k1,buf=set[k];if(!buf){a=b;continue}
+    const tn=(this.sampleTune[lay]||{})[k]||{offset:0,gain:1},src=c.createBufferSource(),sg=c.createGain(),rt=q=>Math.pow(2,(q-k)/12),
+     ts=a?T[a]-xf/2:T[a],off=tn.offset+(a?(tn.body||0):0),pk=i=>.5*G[i]*w*tn.gain*instTrim(inst);
+    src.buffer=buf;if(cents)src.detune.value=cents;src.playbackRate.setValueAtTime(rt(P[a]),ts);
+    for(let i=a+1;i<Math.min(b+1,run.length);i++)if(i<b||Math.abs(P[i]-k)<=MELISMA.span+1)src.playbackRate.setTargetAtTime(rt(P[i]),T[i]-gl/2,gl/4);
+    sg.gain.setValueAtTime(0,ts);sg.gain.linearRampToValueAtTime(pk(a),ts+(a?xf:Math.min(env.atk,(E[a]-T[a])/2)));
+    for(let i=a+1;i<b;i++){sg.gain.setTargetAtTime(pk(i)*dipK,T[i]-MELISMA.dipT,MELISMA.dipT/3);sg.gain.setTargetAtTime(pk(i),T[i],MELISMA.dipT/2)}
+    const out=ts+(buf.duration-off)/Math.max(...P.slice(a,b).map(rt));let end;
+    if(b<run.length){end=T[b]+xf;sg.gain.setTargetAtTime(0,T[b]-xf/2,xf/3)}else{sg.gain.setTargetAtTime(0,Math.min(tEnd,out-.15),env.rel);end=Math.min(tEnd+5*env.rel,out)}
+    src.connect(sg);sg.connect(g);src.start(ts,off);src.stop(end);oscs.push(src);stopAt=Math.max(stopAt,end);a=b}}}
+  if(!oscs.length){g.disconnect();if(sh)sh.disconnect();return false}
+  this.melCov[n.part]={keys:new Set(run.slice(1).map(x=>x.s)),end:tEnd};
+  const v={g,oscs,ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);
+  const lastSrc=oscs.reduce((q,o)=>o,null);lastSrc.onended=()=>{this.voices.delete(v);try{g.disconnect();if(sh)sh.disconnect()}catch(e){}};
+  return true},
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.choirSec(inst0,n.part,p):inst0;
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
+  if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest))return;
   const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=n.g??velGain(n.v??.8),vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):end;
   g.gain.setValueAtTime(0,when);let out=dest,sw=null;
@@ -761,7 +810,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    const s2=this.sampleVoice(dbl.set,p-12,vel*Math.pow(10,dbl.db/20)*instTrim(inst),when,end,ped,oscs,damp,v0);if(s2)stopAt=Math.max(stopAt,s2);else{ped.disconnect();ped=null}}
   const v={g,oscs,ped,xg,eg,eo,rel:sp&&se.pedal?this.releaseVoice(p,v0,when,damp,out):null};this.voices.add(v);
   oscs.forEach(o=>{if(o.offsetSec)o.start(when,o.offsetSec);else o.start(when);o.stop(stopAt)});oscs[0].onended=()=>{this.voices.delete(v);try{g.disconnect();if(ped)ped.disconnect();if(xg)xg.disconnect();if(sw)sw.disconnect();if(sh)sh.disconnect()}catch(e){}}},
- stopVoices(){if(!this.ctx)return;const t=this.ctx.currentTime;
+ stopVoices(){if(!this.ctx)return;this.melCov={};const t=this.ctx.currentTime;
   for(const v of this.voices){try{for(const a of [v.g.gain,v.ped&&v.ped.gain,v.xg&&v.xg.gain,v.eg&&v.eg.gain])if(a){if(a.cancelAndHoldAtTime)a.cancelAndHoldAtTime(t);else a.cancelScheduledValues(t);a.setTargetAtTime(0,t,.02)}v.oscs.concat(v.eo||[]).forEach(o=>{try{o.stop(t+.12)}catch(e){}});if(v.rel)try{v.rel.stop(t)}catch(e){}}catch(e){}}
   this.voices.clear()},
  ended(){this.halt();this.pos=0;const q=this.queue;
