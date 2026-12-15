@@ -688,9 +688,11 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(out<damp+tail)g.gain.setTargetAtTime(0,Math.max(top,out-.15),.04);
   return Math.max(when+.05,Math.min(damp+tail,out))},
  /* the key-up noise of one piano note, at the moment the damper falls (damp: key-up, or later while the pedal holds).
-    Borrows the nearest recorded key, pitch-shifted like the notes. null when the release set is not loaded yet */
+    Borrows the nearest recorded key, pitch-shifted like the notes. null when the release set is not loaded yet, or when
+    no recorded key is within 3 semitones: the Accurate-Salamander set (2026-12-15) has key-up noise only up to MIDI 87,
+    as a real grand has no dampers above about F6, so the top keys make none */
  releaseVoice(p,vel,when,damp,out){const set=this.samples.piano_rel,ks=this.sampleKeys.piano_rel;if(!set||!ks||!ks.length||!this.ctx)return null;
-  const want=Math.max(24,Math.min(108,p)),k=set[want]?want:ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),b=set[k];if(!b)return null;
+  const want=Math.max(24,Math.min(108,p)),k=set[want]?want:ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),b=set[k];if(!b||Math.abs(want-k)>3)return null;
   const c=this.ctx,src=c.createBufferSource(),g=c.createGain(),tn=(this.sampleTune.piano_rel||{})[k]||{offset:0,gain:1};
   src.buffer=b;src.playbackRate.value=Math.pow(2,(p-k)/12);g.gain.value=.5*tn.gain*releaseGain(vel,damp-when);src.connect(g);g.connect(out);
   src.start(damp,tn.offset);src.stop(damp+b.duration);src.onended=()=>{try{g.disconnect()}catch(e){}};return src},
