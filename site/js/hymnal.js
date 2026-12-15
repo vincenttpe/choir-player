@@ -304,6 +304,23 @@ const HUMAN={jitter:.018,bassLag:.012,bassBelow:55,vel:.12},humanize=(p,rnd)=>({
    The two are mixed at main/side so the sum keeps the old loudness (.85²+.53² ≈ 1). Not checked by ear yet; DESK.on=false
    brings back the single desk. A per-note drift of up to `drift` cents goes on both, so a held chord is never exactly
    in tune with itself, as a section never is */
+/* a choir section (2026-12-15, Vincent: keep improving the voices): each section was one recording, and the four
+   parts started on exactly the same sample, so a chord came in like one instrument. Real singers breathe in and come
+   in a few hundredths of a second apart and are never exactly in tune with each other. So each sung note (not a
+   melisma, which already has two singers) gets a small onset scatter (triangular, at most `jitter` s either way) and
+   level scatter (`vel`), a pitch drift of up to `drift` cents, and a second group of singers like the strings' second
+   desk: the neighbouring recording of the same section and vowel (keys are 2 semitones apart, so it is shifted at most
+   2), a few cents sharp or flat, coming in lag[0]-lag[1] s later, mixed main/side so the sum keeps the loudness. Where
+   the section has no neighbour loaded on the other side, the note stays one group (the same recording twice would
+   only comb-filter). CHOIR_ENS.on=false brings back the single group */
+const CHOIR_ENS={on:true,main:.85,side:.53,cents:[4,10],lag:[.008,.03],drift:4,jitter:.015,vel:.05,distinct:true},
+ choirHumanize=rnd=>({dt:(rnd()+rnd()-1)*CHOIR_ENS.jitter,vg:1+(rnd()+rnd()-1)*CHOIR_ENS.vel});
+/* long sung notes (2026-12-15): the recordings hold a steady level once the voice is full, so a held note of two or
+   three beats stayed flat, where singers let a long note grow a little and ease off towards its end (messa di voce).
+   A choir section note of at least `min` s, when expression is on and the note carries no CC11 swell of its own, starts
+   `start` dB, grows to `up` dB at `peak` of its length and eases to `end` dB at its end, all scaled by how long it is
+   (full at `full` s). Small on purpose: the song's own dynamics stay in charge */
+const CHOIR_SWELL={on:true,min:1.2,full:3,start:-1,up:1.5,peak:.45,end:-1.5};
 const DESK={on:true,sets:new Set(['strings','violin','viola','cello']),main:.85,side:.53,cents:[4,9],lag:.025,drift:3},deskKey=(ks,want,k0)=>{const o=ks.filter(x=>x!==k0&&(want===k0?true:Math.sign(x-want)!==Math.sign(k0-want)));return o.length?o.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,o[0]):k0};
 /* output limiter after the compressor: the compressor (threshold -16, ratio 4) only compresses, and loud accented
    piano chords still reached 1.34 after it (2026-11-21, iPhone and headphones: harsh highs on accents = clipping;
@@ -351,6 +368,10 @@ const MELODY_DB=2,melodyOf=parts=>{if(!parts||parts.length<2)return -1;const avg
 /* the piano does it too (2026-11-23): a church pianist plays the bass of a hymn in octaves with the left hand, so
    the congregation has something under it; as written, four parts on the piano sounded thin. 9 dB under the part (picked by ear over -4, 2026-11-23). Not below lo (MIDI 28,
    E1): lower octaves only blur the chord */
+/* with the choir picked, an oratorio's instrumental bass line (Bassi) plays on strings as continuo under the singers;
+   at the strings' own level it came out louder than Violino I and within 0-3 dB of the whole choir, so it sits 3 dB
+   lower (the contrabass double rides the same part gain); a part the user gave its own instrument is left alone */
+const BACKING_BASS_DB=-3;
 const BASS_DOUBLE={organ:{set:'organ_ped',db:-4},strings:{set:'contrabass',db:-5},cello:{set:'contrabass',db:-5},piano:{set:'piano',db:-9,lo:28}},bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:Infinity;return parts.reduce((b,pt,i)=>avg(pt)<avg(parts[b])?i:b,0)};
 /* room: a real church's impulse response (OpenAIR, St. George's Episcopal Church, public domain; 44 KB, made by
    scripts/bin/room_ir.py) replaced the generated noise tail, which sounded grainy (2026-11-21). Until it has loaded,
@@ -623,7 +644,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
    const a=document.createElement('audio');a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));a.loop=true;a.setAttribute('playsinline','');a.preload='auto';this.silentEl=a}
   if(on){const p=this.silentEl.play();if(p&&p.catch)p.catch(()=>{})}else this.silentEl.pause()}catch(e){}},
- gainFor(i){return (this.enabled[i]?1:(S.settings.soft?.16:0))*(this.vol[i]??1)*(this.mineW?this.mineW[i]:i===this.mel?Math.pow(10,MELODY_DB/20):1)},
+ gainFor(i){return (this.enabled[i]?1:(S.settings.soft?.16:0))*(this.vol[i]??1)*(this.mineW?this.mineW[i]:i===this.mel?Math.pow(10,MELODY_DB/20):1)*(this.backBass(i)?Math.pow(10,BACKING_BASS_DB/20):1)},
+ backBass(i){return i===this.bass&&!(this.pinst||[])[i]&&!!CHOIR[instKey(S.settings.inst)]&&voiceBacking()==='strings'&&this.defaultInst(i)==='strings'},
  weighMine(){this.mineW=this.fl?mineWeights(getScore(this.song).parts.map(p=>p.name),this.enabled,S.settings.mine):null},
  /* the instrument a part plays: its own choice, else the all-parts setting; an ensemble there gives each part its own
     instrument by pitch (cached per song) */
@@ -767,7 +789,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  sampleVoice(inst,p,vel,when,end,g,oscs,damp=end,lv=vel,desk=null){p=foldInto(p,this.sampleKeys[inst]);const want=Math.max(24,Math.min(108,p)),l0=layerOf(inst,lv,k=>!!this.samples[k]),
    alt=ALT[l0]&&this.samples[ALT[l0]]?ALT[l0]:null,rr=this.rr||(this.rr={}),turn=alt?(rr[l0+':'+want]=!rr[l0+':'+want]):false,
    lay=turn?alt:l0,set=this.samples[lay],ks=this.sampleKeys[lay]||[];
-  const k0=set[want]?want:ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),k=desk&&desk.other?deskKey(ks,want,k0):k0,b=set[k];if(!b)return 0;
+  const k0=set[want]?want:ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),k=desk&&desk.other?deskKey(ks,want,k0):k0,b=set[k];if(!b||desk&&desk.distinct&&k===k0)return 0;
   const c=this.ctx,src=c.createBufferSource(),tn=(this.sampleTune[lay]||{})[k]||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k)/12);
   src.buffer=b;src.offsetSec=tn.offset;src.playbackRate.value=rate;if(desk&&desk.cents)src.detune.value=desk.cents;oscs.push(src);
   const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(end-when,tn.body,env0):null,env=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0;
@@ -861,15 +883,17 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
-  const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
+  const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
   if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest))return;
   const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=n.g??velGain(n.v??.8),vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):end;
   g.gain.setValueAtTime(0,when);let out=dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
   if(n.sw){sw=c.createGain();sw.gain.setValueAtTime(1,when);const tp=S.settings.tempo;for(const x of n.sw){const at=when+x.s/tp;if(at<when+dur)sw.gain.setTargetAtTime(x.r,at,SWELL.tc)}sw.connect(dest);out=sw}
+  if(live&&CHOIR_SWELL.on&&CHOIR_SEC.has(inst)&&!n.sw&&S.settings.expr&&dur>=CHOIR_SWELL.min){const W=CHOIR_SWELL,f=Math.min(1,(dur-W.min)/(W.full-W.min)),db=x=>Math.pow(10,x*f/20),sg=c.createGain();
+   sg.gain.setValueAtTime(db(W.start),when);sg.gain.linearRampToValueAtTime(db(W.up),when+dur*W.peak);sg.gain.linearRampToValueAtTime(db(W.end),when+dur);sg.connect(out);out=sg}
   if(live&&inst==='piano'&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pitchPan(p);pn.connect(out);out=pn}
-  let sh=null;if(live&&CHOIR_SEC.has(inst)&&v0<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-v0)/CHOIR_SOFT.span);sh.connect(out)}g.connect(live&&inst0==='choir'?vowelTone(c,inst,vowelW(inst,v0),sh||out):sh||out);
+  let sh=null;if(live&&CHOIR_SEC.has(inst)&&v0<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-v0)/CHOIR_SOFT.span);sh.connect(out)}const tgt=live&&inst0==='choir'?vowelTone(c,inst,vowelW(inst,v0),sh||out):sh||out;g.connect(tgt);
   if(live&&se.pedal&&dest.res&&damp>end+.05)g.connect(dest.res);
   const osc=(type,freq,amp,det=0,target=g)=>{const o=c.createOscillator();o.type=type;o.frequency.value=freq;o.detune.value=det;
    if(amp!==1){const a=c.createGain();a.gain.value=amp;o.connect(a).connect(target)}else o.connect(target);oscs.push(o);return o};
@@ -881,11 +905,11 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const vib=(targets,rate,cents,delay=0)=>{const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=rate;lg.gain.setValueAtTime(0,when);lg.gain.linearRampToValueAtTime(cents,when+delay+.05);lfo.connect(lg);targets.forEach(t=>lg.connect(t.detune));oscs.push(lfo)};
   let stopAt=end+.5;
   const xl=live&&XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,v0):0;let xg=null,xStop=0;
-  const ens=live&&DESK.on&&DESK.sets.has(inst),drift=ens?{cents:(Math.random()*2-1)*DESK.drift}:null,vm=ens?vel*DESK.main:vel;
+  const dk=CHOIR_SEC.has(inst)?CHOIR_ENS:DESK,ens=live&&dk.on&&(dk===CHOIR_ENS||DESK.sets.has(inst)),drift=ens?{cents:(Math.random()*2-1)*dk.drift}:null,vm=ens?vel*dk.main:vel;
   const sp=live?(xw>0?this.sampleVoice(inst,p,vm*Math.cos(xw*Math.PI/2),when,end,g,oscs,damp,0,drift):this.sampleVoice(inst,p,vm,when,end,g,oscs,damp,XFADE[inst]?0:v0,drift)):0;
   if(sp&&xw>0){xg=c.createGain();xg.gain.setValueAtTime(0,when);xg.connect(out);xStop=this.sampleVoice(inst,p,vm*Math.sin(xw*Math.PI/2),when,end,xg,oscs,damp,1e9,drift);if(!xStop){xg.disconnect();xg=null}}
-  let eg=null,eStop=0,eo=[];if(sp&&ens){const lag=Math.random()*DESK.lag,ec=(DESK.cents[0]+Math.random()*(DESK.cents[1]-DESK.cents[0]))*(Math.random()<.5?-1:1);eg=c.createGain();eg.gain.setValueAtTime(0,when);eg.connect(sh||out);
-   eStop=this.sampleVoice(inst,p,vel*DESK.side,when+lag,end,eg,eo,damp,v0,{other:true,cents:ec});if(eStop)eo.forEach(o=>{o.start(when+lag,o.offsetSec||0);o.stop(eStop);o.onended=()=>{try{eg.disconnect()}catch(e){}}});else{eg.disconnect();eg=null}}
+  let eg=null,eStop=0,eo=[];if(sp&&ens){const lag=Array.isArray(dk.lag)?dk.lag[0]+Math.random()*(dk.lag[1]-dk.lag[0]):Math.random()*dk.lag,ec=(dk.cents[0]+Math.random()*(dk.cents[1]-dk.cents[0]))*(Math.random()<.5?-1:1);eg=c.createGain();eg.gain.setValueAtTime(0,when);eg.connect(tgt);
+   eStop=this.sampleVoice(inst,p,vel*dk.side,when+lag,end,eg,eo,damp,v0,{other:true,cents:ec,distinct:!!dk.distinct});if(eStop)eo.forEach(o=>{o.start(when+lag,o.offsetSec||0);o.stop(eStop);o.onended=()=>{try{eg.disconnect()}catch(e){}}});else{eg.disconnect();eg=null}}
   if(sp)stopAt=sp;else switch(inst0){
   case 'piano':{osc('triangle',f,1);osc('sine',f*2,.28);osc('sine',f*3,.08);const pk=.34*vel,dec=Math.max(.5,2.6-f/500);
    g.gain.linearRampToValueAtTime(pk,when+.006);g.gain.setTargetAtTime(0,when+.006,dec/3);g.gain.setTargetAtTime(0,end,.07);break}
