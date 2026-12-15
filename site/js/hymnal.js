@@ -141,6 +141,27 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
  /* soft singing: p against mf in these recordings is the same below 1 kHz and 3-4 dB less from 2 to 8 kHz (measured
     2026-12-15, median over every key), so a soft note goes through a high shelf instead of loading a third layer */
  CHOIR_SOFT={below:.8,span:.08,f:2000,db:-4};
+/* the sung vowels next to ah (review 2026-12-15, Vincent: rule out timbre problems in the voice changes).
+   Level: the same 0.6 s K-weighted note through this engine (ten keys a section, mf) put some vowel sets 1.5-3 dB off
+   the ah they alternate with (soprano ee -2, bass oh +2.7, bass oo -2.8, alto oo +2.3), so a word could jump out or
+   drop away on its vowel; VOWEL_LEVEL (dB) evens them (gaps under 1 dB left alone).
+   Forte: ah fades into its f recording from velocity gain .84 to .97 and the other vowels have no f layer, so in a loud
+   chorus every ee/eh/oh/oo note went duller than the ah beside it (about half the forte singing in these songs is on
+   other vowels). Loading f recordings of four more vowels would double the choir's memory, so a vowel note gets what its
+   own f recording changes instead: epic-choir's f against mf of the same vowel and key puts 1.5-9 dB more of the sound
+   above 2 kHz (ah 2.5-6), so a high shelf from 2 kHz sized to give that same rise through this engine (dB, at most 6, so
+   oo and oh keep their colour), then a level change that keeps a forte vowel as loud next to forte ah as it is at mf.
+   The cross-fade weight of ah scales both; in a melisma the second singer, who sings the other ah layer, gets the other
+   weight. VOWEL_F: [shelf dB, level dB] */
+const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,oh_b:-2.5,oo_b:3},
+ VOWEL_F={ee_s:[4,-.5],eh_s:[2.9,-.6],oh_s:[6,-.6],oo_s:[6,-.4],ee_a:[3.8,.1],eh_a:[5.6,-.2],oh_a:[6,.2],oo_a:[6,.6],
+  ee_t:[4.2,-1.1],eh_t:[4.6,-1],oh_t:[4,-.3],oo_t:[6,-.1],ee_b:[3.2,-1.6],eh_b:[2.5,-1.1],oh_b:[4.6,-.8],oo_b:[5.3,-.9]},
+ VOWEL_FQ={shelf:2000},
+ /* the node a sung-vowel note feeds (w = forte weight 0-1): level, then the forte shelf; `to` when nothing to do */
+ vowelTone=(c,set,w,to)=>{const q=VOWEL_F[set];if(!q)return to;const db=(VOWEL_LEVEL[set]||0)+(w>0?q[1]*w:0);let head=to;
+  if(db){const k=c.createGain();k.gain.value=Math.pow(10,db/20);k.connect(head);head=k}
+  if(w>0&&q[0]){const b=c.createBiquadFilter();b.type='highshelf';b.frequency.value=VOWEL_FQ.shelf;b.gain.value=q[0]*w;b.connect(head);head=b}
+  return head};
 /* fast notes (2026-12-15, Vincent: "at a quicker tempo the voices need a different ADSR, or it turns to mush"): each
    singer's own breath onset in these recordings takes 0.15-0.6 s to reach full voice (median 0.4 s to -3 dB, measured
    over every key), and the 0.18 s release and 0.08 s legato overlap stack on top, so a run of eighth notes never
@@ -251,6 +272,8 @@ const XFADE={strings:[1.1,1.4],epiano:[1.1,1.4],brass:[1,1.25],horn:[1,1.25],flu
    (a breath, the end of a phrase) and the last chord release normally; never held more than `max` past the key.
    Times are score seconds; ns is sorted by start */
 for(const s of CHOIR_SEC)if(LAYERS[s])XFADE[s]=[.84,.97];
+/* the forte weight of a sung vowel: its section's ah cross-fade at the same velocity gain */
+const vowelW=(set,v0)=>xfadeOf('choir_'+set.slice(-1),v0);
 const PEDAL={gap:.6,lap:.03,max:4},pedalUntil=(ns,n)=>{const t=Math.max(n.e-1e-3,n.s+1e-6);let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t)lo=m+1;else hi=m}const nx=lo<ns.length?ns[lo].s:Infinity;return nx-n.e<=PEDAL.gap?Math.min(nx+PEDAL.lap,n.e+PEDAL.max):n.e};
 /* sympathetic resonance: with the pedal down every string is free, so the held notes ring on in the others. Notes the
    pedal holds past their key-up also feed a short, dark diffuse tail (amt of the part's level), mixed in dry */
@@ -290,6 +313,17 @@ const DESK={on:true,sets:new Set(['strings','violin','viola','cello']),main:.85,
    squashing nearly every accent and its fast gain changes added the highs. headroom (dB) lowers the level between the
    compressor and the limiter so the limiter only catches rare peaks; it is also softer (knee, slower attack/release) */
 const LIMIT={threshold:-3,knee:3,ratio:20,attack:.003,release:.2,headroom:-3};
+/* dense songs (review 2026-12-15): with the choir, Messiah's Hallelujah and chorus 10 (six parts at forte, the strings
+   doubling) kept the limiter working on a quarter of all 50 ms blocks and still reached full scale (500-700 clipped
+   samples in their loudest 40 s, rendered offline), the harsh-highs problem of 2026-11-21 again. How loud a song gets
+   follows how many notes sound at once and how strongly: the mean of velocity gain squared over the busiest `win`
+   seconds (score time), in dB, tracked the rendered loudness of all 21 Messiah choruses (r = .96). A song above `cap`
+   has the level before the limiter lowered by the excess, at most `max` dB, for the whole song, so its loud passages
+   no longer hit the limiter while every lighter song plays as before */
+const DENSE={win:40,bin:.5,cap:6.5,max:3},denseTrim=fl=>{if(fl.dense!=null)return fl.dense;const ns=fl.notes||[],nb=Math.ceil((fl.dur||0)/DENSE.bin)+1,B=new Float64Array(nb+1);
+  for(const n of ns){const v=n.g??velGain(n.v??.8),e=v*v;for(let t=n.s;t<n.e;){const k=Math.floor(t/DENSE.bin),u=Math.min(n.e,(k+1)*DENSE.bin);if(k<nb)B[k]+=e*(u-t);t=u}}
+  const w=Math.round(DENSE.win/DENSE.bin);let run=0,best=0;for(let k=0;k<nb;k++){run+=B[k];if(k>=w)run-=B[k-w];best=Math.max(best,run)}
+  const d=10*Math.log10(best/Math.min(DENSE.win,Math.max(fl.dur||0,1))+1e-9);return fl.dense=Math.max(0,Math.min(DENSE.max,d-DENSE.cap))};
 /* the compressor before it (2026-11-21): -16 dB / 4:1 left accents 8-10 dB over the average, so the headroom that kept
    the limiter quiet cost 6.5 dB of loudness. A lower threshold with a soft knee and a slightly slower attack evens the
    accents out (rendered: peaks 3-4 dB lower, same average), which let the headroom shrink from -6 to -3 dB.
@@ -548,7 +582,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
    this.ctx=new AC();const comp=this.ctx.createDynamicsCompressor();for(const k of ['threshold','ratio','knee','attack','release'])comp[k].value=COMP[k];
    const lim=this.ctx.createDynamicsCompressor();lim.threshold.value=LIMIT.threshold;lim.knee.value=LIMIT.knee;lim.ratio.value=LIMIT.ratio;lim.attack.value=LIMIT.attack;lim.release.value=LIMIT.release;
-   this.master=this.ctx.createGain();this.master.gain.value=S.settings.volume??.85;const room=this.ctx.createGain();room.gain.value=Math.pow(10,LIMIT.headroom/20);this.master.connect(comp).connect(room).connect(lim).connect(this.ctx.destination);
+   this.master=this.ctx.createGain();this.master.gain.value=S.settings.volume??.85;const room=this.ctx.createGain();this.room=room;this.setRoom();this.master.connect(comp).connect(room).connect(lim).connect(this.ctx.destination);
    const cv=this.ctx.createConvolver(),wl=this.ctx.createBiquadFilter(),wet=this.ctx.createGain();cv.buffer=this.roomIRs[roomKey()]||makeImpulse(this.ctx,REVERB.sec,REVERB.decay);
    wl.type='lowpass';wl.frequency.value=REVERB.lpf;wet.gain.value=reverbWet(S.settings.reverb);const send=this.ctx.createGain();send.gain.value=this.master.gain.value;send.connect(cv);cv.connect(wl);wl.connect(wet);wet.connect(comp);this.send=send;this.wet=wet;this.cv=cv;this.wl=wl;
    const rs=this.ctx.createConvolver(),rl=this.ctx.createBiquadFilter();rs.buffer=makeImpulse(this.ctx,PEDAL_RES.sec,PEDAL_RES.decay);rl.type='lowpass';rl.frequency.value=PEDAL_RES.lpf;rs.connect(rl);rl.connect(this.master);this.res=rs;if(!this.roomIRs[roomKey()])this.loadRoom()}
@@ -623,14 +657,16 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    if(this.send){g.rv=c.createGain();g.rv.gain.value=this.sendFor(i);out.connect(g.rv);g.rv.connect(this.send)}
    if(this.res){g.res=c.createGain();g.res.gain.value=PEDAL_RES.amt*this.gainFor(i);g.res.connect(this.res)}return g})},
  applyGains(){this.weighMine();if(!this.ctx)return;const t=this.ctx.currentTime;this.gains.forEach((g,i)=>{g.gain.setTargetAtTime(this.gainFor(i),t,.015);if(g.res)g.res.gain.setTargetAtTime(PEDAL_RES.amt*this.gainFor(i),t,.015)})},
- load(song){this.halt();this.saveMix();this.song=song;if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.pos=0;
+ /* the level between the compressor and the limiter: the headroom, less what a dense song needs (DENSE) */
+ setRoom(){if(this.room)this.room.gain.value=Math.pow(10,(LIMIT.headroom-(this.fl?denseTrim(this.fl):0))/20)},
+ load(song){this.halt();this.saveMix();this.song=song;if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.setRoom();this.pos=0;
   const n=this.fl?sc.parts.length:0,m=this.mixes[song.id];this.mel=this.fl?melodyOf(sc.parts):-1;this.bass=this.fl?bassOf(sc.parts):-1;
   if(m&&m.enabled.length===n){this.enabled=m.enabled.slice();this.vol=m.vol.slice();this.pinst=m.pinst.slice()}
   else{this.enabled=Array(n).fill(true);this.vol=Array(n).fill(1);this.pinst=Array(n).fill('')}
   this.weighMine();this.gains=[];if(this.ctx)this.buildGains();UI.player()},
  /* 開關表情：重算這首的時間，停在同一拍上（秒數會因結尾漸慢而不同） */
  setExpr(on){S.settings.expr=!!on;S.settings.exprSet=true;save.st();const sc=this.song&&hasScore(this.song)?getScore(this.song):null;if(!sc||!this.fl)return;
-  const was=this.active(),tail=this.now()>=this.fl.dur,beat=this.fl.T.toBeat(this.now());this.halt();this.fl=flatten(sc,S.settings.expr);this.pos=Math.min(this.fl.dur,this.fl.T.toSec(beat));
+  const was=this.active(),tail=this.now()>=this.fl.dur,beat=this.fl.T.toBeat(this.now());this.halt();this.fl=flatten(sc,S.settings.expr);this.setRoom();this.pos=Math.min(this.fl.dur,this.fl.T.toSec(beat));
   /* 最後一個音已經結束、還在收尾的那一瞬間切換：照常結束（或換下一首），不要從頭再播 */
   if(was&&tail)this.ended();else if(was)this.play();else UI.player()},
  /* the voice mix (on/off, volume, instrument) survives repeats, playlist loops and stop; only resetMix() clears it
@@ -789,7 +825,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const l0=layerOf(inst,XFADE[inst]?0:v0,k=>!!this.samples[k]),xl=XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,v0):0,
    layers=xw>0?[[l0,Math.cos(xw*Math.PI/2)],[xl,Math.sin(xw*Math.PI/2)]]:[[l0,1]],dipK=Math.pow(10,MELISMA.dip/20),gl=MELISMA.glide,xf=MELISMA.xf;
   let stopAt=when;
-  for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,lag=rnd(sg0.lag),cents=rnd(sg0.cents)*(Math.random()<.5?-1:1),
+  const sungV=baseOf(this.partInst(n.part))==='choir'&&VOWEL_F[inst],fw=sungV?vowelW(inst,v0):0;
+  for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,lag=rnd(sg0.lag),cents=rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g,
    T=T0.map((t,i)=>t+lag+(i?(Math.random()*2-1)*MELISMA.jit:0));
   for(const[lay0,w0]of layers){const lay=sg0.alt?(this.samples[lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f']?(lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f'):lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
    const P=run.map(x=>foldInto(x.p+tr,ks));
@@ -805,7 +842,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     for(let i=a+1;i<b;i++){sg.gain.setTargetAtTime(pk(i)*dipK,T[i]-MELISMA.dipT,MELISMA.dipT/3);sg.gain.setTargetAtTime(pk(i),T[i],MELISMA.dipT/2)}
     const out=ts+(buf.duration-off)/Math.max(...P.slice(a,b).map(rt));let end;
     if(b<run.length){end=T[b]+xf;sg.gain.setTargetAtTime(0,T[b]-xf/2,xf/3)}else{sg.gain.setTargetAtTime(0,Math.min(tEnd,out-.15),env.rel);end=Math.min(tEnd+5*env.rel,out)}
-    src.connect(sg);sg.connect(g);src.start(ts,off);src.stop(end);oscs.push(src);stopAt=Math.max(stopAt,end);a=b}}}
+    src.connect(sg);sg.connect(tg);src.start(ts,off);src.stop(end);oscs.push(src);stopAt=Math.max(stopAt,end);a=b}}}
   if(!oscs.length){g.disconnect();if(sh)sh.disconnect();return false}
   this.melCov[n.part]={keys:new Set(run.slice(1).map(x=>x.s)),end:tEnd};
   const v={g,oscs,ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);
@@ -822,7 +859,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
   if(n.sw){sw=c.createGain();sw.gain.setValueAtTime(1,when);const tp=S.settings.tempo;for(const x of n.sw){const at=when+x.s/tp;if(at<when+dur)sw.gain.setTargetAtTime(x.r,at,SWELL.tc)}sw.connect(dest);out=sw}
   if(live&&inst==='piano'&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pitchPan(p);pn.connect(out);out=pn}
-  let sh=null;if(live&&CHOIR_SEC.has(inst)&&v0<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-v0)/CHOIR_SOFT.span);sh.connect(out)}g.connect(sh||out);
+  let sh=null;if(live&&CHOIR_SEC.has(inst)&&v0<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-v0)/CHOIR_SOFT.span);sh.connect(out)}g.connect(live&&inst0==='choir'?vowelTone(c,inst,vowelW(inst,v0),sh||out):sh||out);
   if(live&&se.pedal&&dest.res&&damp>end+.05)g.connect(dest.res);
   const osc=(type,freq,amp,det=0,target=g)=>{const o=c.createOscillator();o.type=type;o.frequency.value=freq;o.detune.value=det;
    if(amp!==1){const a=c.createGain();a.gain.value=amp;o.connect(a).connect(target)}else o.connect(target);oscs.push(o);return o};

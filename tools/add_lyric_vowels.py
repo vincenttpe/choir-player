@@ -198,7 +198,9 @@ EXTRA = {
     "burthen": ["eh", "ah"], "our": ["ah"], "ev'ry": ["eh", "ee"], "turned": ["eh", "eh"], "healed": ["ee", "eh"],
     "glory": ["oh"], "pow'r": ["ah"], "called": ["oh", "eh"], "sitteth": ["ee", "eh"], "revealed": ["ee", "ee", "eh"],
     "surely": ["oo", "ah", "ee"], "reigneth": ["eh", "eh"], "tellest": ["eh", "eh"], "griefs": ["ee"],
-    "redeemed": ["ee", "ee", "eh"], "hallelujahlelujah": ["ah", "eh", "oo", "ah", "eh", "oo", "ah"],
+    "redeemed": ["ee", "ee", "eh"],
+    # Hallelujah 唱作 Ha-le-lu-jah：A E U A（Vincent 2026-12-15）；CMUdict 給的是 eh-ah-oo-ah
+    "hallelujah": ["ah", "eh", "oo", "ah"], "hallelujahlelujah": ["ah", "eh", "oo", "ah", "eh", "oo", "ah"],
     "bruised": ["oo", "eh"], "iniquities": ["ee", "ee", "ah", "ee"], "chastisement": ["eh", "ah", "ah"], "e'en": ["ee"],
 }
 
