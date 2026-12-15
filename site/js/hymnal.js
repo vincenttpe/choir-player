@@ -556,10 +556,11 @@ function beatLevels(m){const q=v=>Math.round(v*12)/12;
   if(k===0)return 2;
   return (mt.top===4&&k===2)||(mt.top%3===0&&mt.top>3&&k%3===0)?1:0}}
 /* 同一拍上所有聲部乘同一個係數（n.ac），聲部之間的比例不變；強拍是 1，其餘往下減，不會比原本大聲。
-   減多少看這一拍上最長的音（beatFull 秒以上減足，短的按比例少減），同一拍上各聲部仍是同一個係數 */
-function exprBeats(m,notes,T){const lv=beatLevels(m),db=[EXPR.beatWeak,EXPR.beatMid,0],len=new Map();
- for(const n of notes){const sec=T?T.toSec(n.t+n.d)-T.toSec(n.t):EXPR.beatFull;len.set(n.t,Math.max(len.get(n.t)||0,sec))}
- for(const n of notes){n.lv=lv(n.t);n.ac=Math.pow(10,db[n.lv]*Math.min(1,len.get(n.t)/EXPR.beatFull)/20);n.g*=n.ac}}
+   減多少看這一拍上最長的音（beatFull 秒以上減足，短的按比例少減），同一拍上各聲部仍是同一個係數；
+   「同一拍」跟 beatLevels 一樣先對齊到 1/12 拍（有些 MIDI 是人彈的，各聲部起音差幾十分之一拍） */
+function exprBeats(m,notes,T){const lv=beatLevels(m),db=[EXPR.beatWeak,EXPR.beatMid,0],len=new Map(),q=v=>Math.round(v*12)/12;
+ for(const n of notes){const sec=T?T.toSec(n.t+n.d)-T.toSec(n.t):EXPR.beatFull,k=q(n.t);len.set(k,Math.max(len.get(k)||0,sec))}
+ for(const n of notes){n.lv=lv(n.t);n.ac=Math.pow(10,db[n.lv]*Math.min(1,len.get(q(n.t))/EXPR.beatFull)/20);n.g*=n.ac}}
 /* 表情控制器 CC11（2026-12-05，C04〈主雖然〉長音裡的漸強漸弱）：一個音發聲期間的音量變化。起音那一刻的 CC11 值當 1，
    之後每個新值換成倍數（MIDI 建議的 40·log10(v/127) dB 乘 db 倍：2026-12-05 使用者要效果放大一倍，C04 最大的漸強由約 3 dB 變約 6 dB），夾在 min–max；起音前、結束後的事件不算。
    回傳 [{b 拍, r 倍數}]。只讀 CC11：CC7 是整體音量，187 首都設成定值，不當表情。只用 CC11、不用力度做漸強的檔案，
