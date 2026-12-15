@@ -115,7 +115,15 @@ const SAMPLE_SETS=(()=>{const s=window.HYMNAL_SAMPLES;return s&&typeof s==='obje
    section sets (an older sample bundle with one `choir` set), `choir` and `oo` play as before */
 const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s',a:'oo_a',t:'oo_t',b:'oo_b'}},CHOIR_ORDER=['s','a','t','b'],
  isChoir=k=>!!CHOIR[k]&&CHOIR_ORDER.every(s=>SAMPLE_SETS[CHOIR[k][s]]),
- CHOIR_SEC=new Set(Object.values(CHOIR).flatMap(c=>Object.values(c))),
+ /* sung vowels (2026-12-15, Vincent: the choir sang every word on "ah"): a song whose MIDI carries lyric events
+    ("syllable|vowel", see tools/add_lyric_vowels.py) gives each note the vowel of its syllable, and `choir` sings it on
+    that vowel's recording of the same section: ee_s, eh_s, oh_s, oo_s (ah stays choir_s). The notes of a melisma keep
+    the vowel of their syllable. A vowel set that is missing or not loaded yet falls back to ah */
+ CHOIR_VOWELS=['ee','eh','oh','oo'],vowelSet=(sec,vw)=>vw&&vw!=='ah'&&CHOIR_VOWELS.includes(vw)?vw+'_'+sec.slice(-1):sec,
+ /* the keys of a vowel set that cover the pitches [lo,hi]: one recorded key at or below lo up to one at or above hi */
+ vowelKeys=(set,r)=>{const ks=(SAMPLE_SETS[set]||[]).map(Number).sort((a,b)=>a-b);if(!r||!ks.length)return ks;
+  let i=0,j=ks.length-1;while(i<j&&ks[i+1]<=r[0])i++;while(j>i&&ks[j-1]>=r[1])j--;return ks.slice(i,j+1)},
+ CHOIR_SEC=new Set([...Object.values(CHOIR).flatMap(c=>Object.values(c)),...CHOIR_VOWELS.flatMap(v=>CHOIR_ORDER.map(s=>v+'_'+s))].filter(k=>k.startsWith('choir_')||k.startsWith('oo_')||SAMPLE_SETS[k])),
  choirSpan=set=>{const ks=(SAMPLE_SETS[set]||[]).map(Number);return ks.length?[Math.min(...ks),Math.max(...ks)]:null},
  /* sung instruments and the orchestra (2026-12-15): with the choir picked for every part, Messiah's Violino I (up to E6)
     went to the sopranos and the Bassi to the basses, so the choir sang the violin line, often an octave over the soprano
@@ -185,6 +193,8 @@ const INST_TRIM_DB={epiano:-3,organ:-2.5,organ_soft:-1,harp:-2.5,choir:-2,string
    B -3.9); the trims give it back. oo is estimated from the same change in its files */
 for(const s of CHOIR_SEC)SAMPLE_ENV[s]={atk:.03,rel:.18};
 Object.assign(INST_TRIM_DB,{choir_s:-1.5,choir_a:-2,choir_t:-2.5,choir_b:-1.5,oo_s:1,oo_a:1,oo_t:0,oo_b:-2.5});
+/* the vowel sets start from their section's ah trim (each set is already levelled by sample-tune) */
+for(const v of ['ee','eh','oh'])for(const x of CHOIR_ORDER)if(INST_TRIM_DB[v+'_'+x]==null)INST_TRIM_DB[v+'_'+x]=INST_TRIM_DB['choir_'+x];
 /* hold (piano only): dB per second the level is lifted while a key is held, up to HOLD_MAX_DB. Piano recordings
    die away fast (middle C about 12-15 dB/s), so a hymn's half or whole note went quiet before the singers let go. */
 const HOLD_MAX_DB=9;
@@ -505,12 +515,12 @@ function flatten(m,expr){
  const out=[];
  m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
-  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi};out.push(prev)}});
+  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
  const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){exprShape(out,m.parts.length);exprBeats(m,out)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}))}
- out.sort((a,b)=>a.s-b.s);return{notes:out,dur,T};
+ out.sort((a,b)=>a.s-b.s);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
 }
 
 /* ---------- synthesizer + player ---------- */
@@ -571,7 +581,25 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    if(p>sp[1]+CHOIR_REACH&&r>0)r--;else if(p<sp[0]-CHOIR_REACH&&r<CHOIR_ORDER.length-1)r++;else break}
   return CHOIR[c][CHOIR_ORDER[r]]},
  /* what a note plays on for the unison check: the instrument, or for a choir the section (two sections are two recordings) */
- uniKey(i,p){const b=baseOf(this.partInst(i));return isChoir(b)?this.choirSec(b,i,p):b},
+ uniKey(i,p,vw){const b=baseOf(this.partInst(i));return isChoir(b)?this.sungSec(b,i,p,vw):b},
+ /* the set a choir note sings on: its section, on its vowel when that set is loaded (only `choir` follows the words;
+    `oo` sings oo throughout) */
+ sungSec(c,i,p,vw){const sec=this.choirSec(c,i,p);if(c!=='choir')return sec;const k=vowelSet(sec,vw),ks=this.sampleKeys[k];
+  if(!this.samples[k]||!ks||!ks.length)return sec;const q=foldInto(p,choirSpan(k));return q>=ks[0]-1&&q<=ks[ks.length-1]+1?k:sec},
+ /* the pitch range each vowel set sings in this song, as {set:[lo,hi]}. Vowel sets decode only those keys
+    (2026-12-15 measure, Messiah chorus 17 at 48 kHz: all twelve vowel sets in full took 625 MB against 267 MB on ah
+    alone, past what an iPhone keeps in a tab). A set another instrument plays in full (oo) is not limited */
+ vowelNeed(){const fl=this.fl;if(!fl||!fl.vowels||!fl.vowels.length)return{};const tr=trFor(this.song),sig=this.enabled.map((_,i)=>this.partInst(i)).join()+'|'+tr;
+  if(this.vNeed&&this.vNeed.fl===fl&&this.vNeed.sig===sig)return this.vNeed.r;const r={};
+  for(const n of fl.notes){if(!n.vw||n.vw==='ah')continue;const b=baseOf(this.partInst(n.part));if(b!=='choir'||!isChoir(b))continue;
+   const p=n.p+tr,sec=this.choirSec(b,n.part,p),k=vowelSet(sec,n.vw);if(k===sec||!SAMPLE_SETS[k])continue;const q=foldInto(p,choirSpan(k)),x=r[k]||(r[k]=[q,q]);
+   if(q<x[0])x[0]=q;if(q>x[1])x[1]=q}
+  this.vNeed={fl,sig,r};return r},
+ /* keys to decode of a set: all of them, or for a vowel set nobody plays in full only those this song sings */
+ /* a vowel set decoded for another song whose keys don't reach this one's notes: decode it again */
+ missingKeys(k){const kk=this.keysToLoad(k),lk=this.sampleKeys[k];return!!(kk&&kk.length&&lk&&lk.length&&(kk[0]<lk[0]||kk[kk.length-1]>lk[lk.length-1]))},
+ keysToLoad(inst){const ks=[...(ensOf(S.settings.inst)?[]:[instKey(S.settings.inst)]),...this.enabled.map((_,i)=>this.partInst(i))].filter(Boolean);
+  if(!/^(ee|eh|oh|oo)_[satb]$/.test(inst)||ks.flatMap(setsFor).includes(inst))return null;const r=this.vowelNeed()[inst];return r?vowelKeys(inst,r):null},
  panFor(i){return baseOf(this.partInst(i))==='piano'?0:partPan(i,this.enabled.length)},
  sendFor(i){return sendGain(baseOf(this.partInst(i)))},
  applyPans(){this.gains.forEach((g,i)=>{if(g.pan)g.pan.pan.value=this.panFor(i);if(g.rv)g.rv.gain.value=this.sendFor(i)})},
@@ -632,13 +660,15 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  restart(){if(this.playing&&this.fl&&this.now()<this.fl.dur)this.seek(this.now())},
 /* sample sets this playback needs (main instrument + per-voice overrides) that are not loaded yet */
  /* every set the current instruments use, loaded or not: their velocity layers, alternates and companions included */
- wantedSets(){return new Set([...(ensOf(S.settings.inst)?[]:[instKey(S.settings.inst)]),...this.enabled.map((_,i)=>this.partInst(i))].filter(Boolean).flatMap(setsFor).filter(k=>SAMPLE_SETS[k]))},
+ wantedSets(){const ks=[...(ensOf(S.settings.inst)?[]:[instKey(S.settings.inst)]),...this.enabled.map((_,i)=>this.partInst(i))].filter(Boolean),
+  vw=ks.some(k=>baseOf(k)==='choir'&&isChoir('choir'))&&this.fl&&this.fl.vowels||[];
+  return new Set([...ks.flatMap(setsFor),...vw.flatMap(v=>CHOIR_ORDER.map(s=>vowelSet(CHOIR.choir[s],v)))].filter(k=>SAMPLE_SETS[k]))},
  needsSamples(){return[...this.wantedSets()].filter(k=>!this.samples[k])},
  /* decoded sets were never let go (2026-11-22 measure, song 101 at 48 kHz: piano alone 304 MB, seven instruments in
     one visit 812 MB; an iPhone reloads a tab that holds too much). Before loading another instrument, drop the sets
     the current ones don't use. Notes already sounding keep their own buffers; switching back decodes again from the
     packs kept in IndexedDB, without downloading */
- releaseUnused(){const want=this.wantedSets();for(const k of Object.keys(this.samples))if(!want.has(k)){delete this.samples[k];delete this.sampleTune[k];delete this.sampleKeys[k]}},
+ releaseUnused(){const want=this.wantedSets();for(const k of Object.keys(this.samples))if(!want.has(k)||this.missingKeys(k)){delete this.samples[k];delete this.sampleTune[k];delete this.sampleKeys[k]}},
  /* one line for the player (2026-11-21): whether this song plays real recordings or the synth, so a report of an odd
     sound from a phone can tell the two apart from a screenshot */
  statusText(){if(!this.fl)return'';const main=k=>isChoir(k)?CHOIR_ORDER.map(s=>CHOIR[k][s]):[k],insts=[...new Set(this.enabled.map((_,i)=>baseOf(this.partInst(i))))].filter(k=>main(k).every(s=>SAMPLE_SETS[s]));
@@ -666,7 +696,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    try{let files=null;const kept=await SAMPLE_CACHE.get(inst,ver);
     if(kept){try{files=T.unpackSampleSet(kept)}catch(e){SAMPLE_CACHE.drop(inst)}}
     if(!files){const pack=await HymnalAPI.sampleSet(inst,ver);files=T.unpackSampleSet(pack);SAMPLE_CACHE.put(inst,ver,pack)}
-    await Promise.all(Object.entries(files).map(async([k,b])=>{try{out[k]=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej))}catch(e){}}))}catch(e){this.sampleFail[inst]=true;return}
+    const keep=this.keysToLoad(inst);await Promise.all(Object.entries(files).filter(([k])=>!keep||keep.includes(+k)).map(async([k,b])=>{try{out[k]=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej))}catch(e){}}))}catch(e){this.sampleFail[inst]=true;return}
    const tune=tuneSamples(out,heldSet(inst));for(const k of Object.keys(out))if(tune[k]&&tune[k].silent)delete out[k];
    if(!this.wantedSets().has(inst))return;
    if(Object.keys(out).length){this.sampleTune[inst]=tune;this.samples[inst]=out;this.sampleKeys[inst]=Object.keys(out).map(Number).sort((a,b)=>a-b);delete this.sampleFail[inst]}else this.sampleFail[inst]=true})().finally(()=>{delete this.samplesLoading[inst];UI.soundStatus()});
@@ -723,9 +753,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     simply 6 dB louder (2026-11-21, iPhone headphones; 14.8% of onsets, in 148 of 173 songs, 711 on a downbeat).
     One note plays: the longer of the lengths, the stronger gain, through the part that is loudest now (so muting or
     soloing a voice still sounds right). Different instruments in unison (an ensemble) both play */
- unisonOf(ns,i){const n=ns[i];if(this.merged&&this.merged.has(n))return null;const inst=this.uniKey(n.part,n.p);let m=n;
+ unisonOf(ns,i){const n=ns[i];if(this.merged&&this.merged.has(n))return null;const inst=this.uniKey(n.part,n.p,n.vw);let m=n;
   for(let j=i+1;j<ns.length&&ns[j].s-n.s<=UNISON.gap;j++){const x=ns[j];
-   if(x.p!==n.p||x.part===n.part||this.uniKey(x.part,x.p)!==inst||(this.merged&&this.merged.has(x)))continue;
+   if(x.p!==n.p||x.part===n.part||this.uniKey(x.part,x.p,x.vw)!==inst||(this.merged&&this.merged.has(x)))continue;
    (this.merged||(this.merged=new WeakSet())).add(x);if(m===n)m={...n};
    if(x.e>m.e)m.e=x.e;const gx=x.g??velGain(x.v??.8),gm=m.g??velGain(m.v??.8);if(gx>gm){m.g=x.g;m.v=x.v}
    if(this.gainFor(x.part)>this.gainFor(m.part))m.part=x.part}
@@ -736,7 +766,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const cov=(this.melCov||(this.melCov={}))[n.part];if(cov&&cov.keys.has(n.s)&&when<cov.end+.05)return true;
   if(dur>MELISMA.max)return false;
   const c=this.ctx,ns=this.fl.notes,tp=S.settings.tempo,tr=p-n.p,L=this.loopSec(),lim=L?L.b:Infinity,run=[n];
-  for(let cur=n;;){const x=melNext(ns,cur);if(!x||x.s>=lim||(this.merged&&this.merged.has(x)))break;run.push(x);if((Math.min(x.e,lim)-x.s)/tp>MELISMA.max)break;cur=x}
+  for(let cur=n;;){const x=melNext(ns,cur);if(!x||x.s>=lim||(this.merged&&this.merged.has(x))||(x.vw||'ah')!==(n.vw||'ah'))break;run.push(x);if((Math.min(x.e,lim)-x.s)/tp>MELISMA.max)break;cur=x}
   if(run.length<MELISMA.min)return false;
   const last=run[run.length-1],T0=run.map(x=>when+(x.s-n.s)/tp),T=T0,E=run.map((x,i)=>i<run.length-1?T[i+1]:T[i]+(Math.min(x.e,lim)-x.s)/tp),
    env=SAMPLE_ENV[inst]||{atk:.03,rel:.2},tEnd=E[E.length-1]+(legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):0),
@@ -769,7 +799,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   return true},
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;
-  const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.choirSec(inst0,n.part,p):inst0;
+  const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
   if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest))return;
   const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=n.g??velGain(n.v??.8),vel=v0*hu.vg;
@@ -856,6 +886,9 @@ function loop(){if(rafOn)return;rafOn=true;const f=()=>{UI.progress();Score.play
 
 /* ---------- MIDI file import ---------- */
 function decodeText(bytes){for(const enc of ['utf-8','big5','gbk']){try{return new TextDecoder(enc,{fatal:true}).decode(bytes)}catch(e){}}return String.fromCharCode(...bytes)}
+/* the vowel each note sings, from the track's lyric events ("syllable|vowel" at the note's start); a note without one
+   (inside a melisma) keeps the vowel before it. No lyric events: no vowels, the choir sings ah as before */
+function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){const x=lyr[n.t0];if(x!=null){const v=String(x).split('|')[1];cur=CHOIR_VOWELS.includes(v)||v==='ah'?v:cur}if(cur)n.vw=cur}return ns}
 function parseMidi(buf){
  const d=new DataView(buf),u8=new Uint8Array(buf);let p=0;
  const str=(at,n)=>String.fromCharCode(...u8.slice(at,at+n));
@@ -866,13 +899,14 @@ function parseMidi(buf){
  for(let ti=0;ti<ntr&&p+8<=u8.length;ti++){
   const id=str(p,4),len=d.getUint32(p+4);p+=8;const end=Math.min(p+len,u8.length);
   if(id!=='MTrk'){p=end;continue}
-  let tick=0,rs=0;const tr={name:'',notes:[],cc:{}},open={};
+  let tick=0,rs=0;const tr={name:'',notes:[],cc:{},lyr:null},open={};
   const vlq=()=>{let v=0,b;do{b=u8[p++];v=(v*128)+(b&0x7f)}while(b&0x80&&p<end);return v};
   while(p<end){
    tick+=vlq();let st=u8[p];
    if(st<0x80)st=rs;else{p++;if(st<0xF0)rs=st}
    if(st===0xFF){const type=u8[p++],l=vlq();
     if(type===3&&!tr.name)tr.name=decodeText(u8.slice(p,p+l)).trim();
+    else if(type===5)(tr.lyr||(tr.lyr={}))[tick]=decodeText(u8.slice(p,p+l));
     else if(type===0x51)tempos.push({tick,us:(u8[p]<<16)|(u8[p+1]<<8)|u8[p+2]});
     else if(type===0x58){tsl.push({tick,n:u8[p],dd:1<<u8[p+1]});if(!ts)ts={n:u8[p],dd:1<<u8[p+1]}}
     else if(type===0x59){ksl.push({tick,ks:d.getInt8(p)});if(ks==null)ks=d.getInt8(p)}
@@ -891,7 +925,7 @@ function parseMidi(buf){
  const parts=[];
  tracks.forEach(tr=>{const by={};tr.notes.forEach(n=>{if(n.ch!==9)(by[n.ch]=by[n.ch]||[]).push(n)});const chs=Object.keys(by);
   chs.forEach(c=>parts.push({name:tr.name?(chs.length>1?tr.name+' '+(+c+1):tr.name):'',
-   notes:by[c].sort((a,b)=>a.t0-b.t0||b.p-a.p).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127})),
+   notes:withVowels(by[c].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{})})),
    ...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})}))});
  if(!parts.length)throw new Error('這個 MIDI 檔裡沒有音符');
  parts.forEach((pt,i)=>{if(!pt.name||/^(instrument|track)\s*\d*$/i.test(pt.name))pt.name='聲部 '+(i+1)});

@@ -10,10 +10,11 @@
 - 中文經文：和合本（1919），公有領域。
 
 ## 樂器取樣 / Instrument samples（`site/samples/`）
-- 人聲 `choir_s`、`choir_a`、`choir_t`、`choir_b`（含 `_f` 強層）與 `oo_*`：Choir samples derived from VocalSet
+- 人聲 `choir_s`、`choir_a`、`choir_t`、`choir_b`（含 `_f` 強層）、`oo_*`，以及依歌詞換母音用的 `ee_*`、`eh_*`、`oh_*`：Choir samples derived from VocalSet
   (Wilkins, Seetharaman, Wahl, Pardo 2018), **CC BY 4.0**, https://doi.org/10.5281/zenodo.1442513 — epic-choir by thepok
   （https://github.com/thepok/epic-choir）。本專案由 `tools/epic_choir_to_samples.py` 改作：去掉開頭靜音、截短為 4.6 秒並淡出、
   偏離超過 10 音分的錄音校正音準、音域兩端用鄰近的錄音移調補上、轉成 MP3。
+- 歌詞母音：`site/catalog.js` 的 MIDI 裡每個音節的母音（lyric 事件），由 `tools/add_lyric_vowels.py` 從上述 Sceaux 的歌詞檔與 **CMU Pronouncing Dictionary**（Carnegie Mellon University，BSD 式授權，https://github.com/cmusphinx/cmudict）推出；本專案不附字典本身。
 - 鋼琴 `piano*`：Salamander Grand Piano V3，Alexander Holm，**CC BY 3.0**（https://github.com/sfzinstruments/SalamanderGrandPiano）。
 - 管風琴 `organ`、`organ_soft`、`organ_ped`：Versilian Community Sample Library（VCSL），Simon Dalzell／Ivy Audio 錄製，**CC0 1.0**（https://github.com/sgossner/VCSL）。
 - 弦樂、木管、銅管（`strings*`、`violin`、`viola`、`cello`、`contrabass`、`flute`、`oboe`、`clarinet*`、`bassoon`、`brass*`、`trumpet`、`horn*`、`trombone`、`tuba`）：

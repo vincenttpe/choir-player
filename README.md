@@ -24,6 +24,8 @@ cd site && python3 -m http.server 8000
 python3 tools/ly_to_midi.py <Messiah 資料夾> build/mid                     # 分部 MIDI
 python3 tools/interpret.py interpretations/default.json build/mid build/perf  # 加上詮釋
 python3 tools/build_site.py build/perf <取樣 mp3 資料夾>                      # 寫 site/catalog.js 與 site/samples/
+python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # 每個音節的母音寫進 MIDI（詩班依歌詞換母音）
+python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
 ```
 取樣 mp3 的檔名是 `{樂器}-{MIDI 音高}.mp3`；`site/samples/` 已附上轉好的檔案，只改詮釋時不必重做取樣。
 

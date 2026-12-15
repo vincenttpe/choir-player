@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """把 epic-choir（VocalSet 真人疊錄的 SATB 母音合唱，CC BY 4.0）轉成播放器的取樣檔。
 
-用法：python3 epic_choir_to_samples.py <epic-choir 解壓資料夾（含 samples/S…B）> <site/samples 資料夾>
+用法：python3 epic_choir_to_samples.py <epic-choir 解壓資料夾（含 samples/S…B）> <site/samples 資料夾> [母音,…]
+（最後一個參數可只重做某些母音，例如 ee,eh,oh）
 需要 ffmpeg（含 rubberband 濾鏡）。
 
 產生的音色組（每個聲部各一套，播放器依聲部自動挑）：
   choir_s／choir_a／choir_t／choir_b      詩班「啊」mf 層
   choir_s_f／… _f                         詩班「啊」f 層（強音時淡入，換成較亮的聲音）
   oo_s／oo_a／oo_t／oo_b                  詩班「嗚」mf 層
+  ee_…／eh_…／oh_…                        詩班「伊」「欸」「喔」mf 層：依歌詞母音換聲音時用（2026-12-15）
 p 層不帶：量過 p 和 mf 只差 2 kHz 以上約 3–4 dB，播放器用高頻架濾波代替，省下一整層的記憶體。
 
 每個音截掉 SFZ 指定的前 80 ms 空白，保留 LENGTH 秒（之後由播放器在後段循環），結尾 80 ms 淡出。
@@ -28,7 +30,8 @@ LENGTH = 4.6
 FADE = 0.08
 OFFSET = 3528 / 44100           # 原 SFZ 的 offset
 PC = {"C": 0, "Cs": 1, "D": 2, "Ds": 3, "E": 4, "F": 5, "Fs": 6, "G": 7, "Gs": 8, "A": 9, "As": 10, "B": 11}
-SETS = [("ah", "mf", "choir_{}"), ("ah", "f", "choir_{}_f"), ("oo", "mf", "oo_{}")]
+SETS = [("ah", "mf", "choir_{}"), ("ah", "f", "choir_{}_f"), ("oo", "mf", "oo_{}"),
+        ("ee", "mf", "ee_{}"), ("eh", "mf", "eh_{}"), ("oh", "mf", "oh_{}")]
 # 補音：每個聲部往外補的 MIDI 音高，從最近的原錄音移過去；相差超過 MAX_SHIFT 個半音就不補（交給播放器移調）
 EXTEND = {"S": [58, 80, 82], "A": [54, 56, 58, 78], "T": [46, 68, 70], "B": [42, 44, 64]}
 MAX_SHIFT = 4
@@ -197,11 +200,13 @@ def encode(src: Path, dst: Path, shift=0.0, target=60, offset=OFFSET):
                     "-c:a", "libmp3lame", "-q:a", "4", str(dst)], check=True)
 
 
-def main(epic: Path, out: Path):
+def main(epic: Path, out: Path, only=None):
     n = 0
     tmpdir = tempfile.mkdtemp(prefix="epic-choir-")
     for sec in "SATB":
         for vowel, layer, pattern in SETS:
+            if only and vowel not in only:
+                continue
             name = pattern.format(sec.lower())
             have = {}
             for f in sorted((epic / "samples" / sec).glob(f"{sec}_{vowel}_{layer}_*.wav")):
@@ -231,4 +236,4 @@ def main(epic: Path, out: Path):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None)
