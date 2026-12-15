@@ -372,6 +372,19 @@ const MELODY_DB=2,melodyOf=parts=>{if(!parts||parts.length<2)return -1;const avg
    at the strings' own level it came out louder than Violino I and within 0-3 dB of the whole choir, so it sits 3 dB
    lower (the contrabass double rides the same part gain); a part the user gave its own instrument is left alone */
 const BACKING_BASS_DB=-3;
+/* that bass also keeps the MIDI's own dynamics, and the expression curve can lift a passage 7 dB over its average while
+   only one voice sings (No. 6 opens with the sopranos alone and the bass 7-12 dB over them). So while the choir sings,
+   each bass note sits at least BASS_UNDER.db under the choir sounding around it (+-win s): the strings come out about
+   `inst` dB louder than a choir voice at the same gain (measured with the contrabass double), a cut stops at floor,
+   and with the choir silent (ritornellos) the bass plays as written. Applied only where backBass() holds. */
+const BASS_UNDER={db:-6,inst:2.6,win:1.5,floor:-12},instrBassOf=parts=>{const ix=(parts||[]).map((pt,i)=>INSTR_PART.test(pt.name||'')?i:-1).filter(i=>i>=0);
+ if(ix.length<2)return -1;const avg=i=>{const ns=parts[i].notes;return ns.length?ns.reduce((a,n)=>a+n.p,0)/ns.length:Infinity};return ix.reduce((b,i)=>avg(i)<avg(b)?i:b)};
+function bassUnder(notes,parts){const ib=instrBassOf(parts),voc=parts.map(pt=>!INSTR_PART.test(pt.name||''));if(ib<0||!voc.some(Boolean))return;
+ const mel=melodyOf(parts),w=BASS_UNDER.win,lim=Math.pow(10,(BASS_UNDER.db-BASS_UNDER.inst-BACKING_BASS_DB)/10),fl=Math.pow(10,BASS_UNDER.floor/20),
+  sum=(sel,a,b)=>{let e=0;for(const x of notes){if(!sel(x)||x.e<=a||x.s>=b)continue;const g=(x.g??velGain(x.v))*(x.part===mel?Math.pow(10,MELODY_DB/20):1);e+=g*g*(Math.min(b,x.e)-Math.max(a,x.s))}return e};
+ for(const n of notes){if(n.part!==ib)continue;const m=(n.s+n.e)/2;let a=Infinity,b=-Infinity;
+  for(const x of notes){if(!voc[x.part]||x.e<=m-w||x.s>=m+w)continue;a=Math.min(a,x.s);b=Math.max(b,x.e)}
+  if(b<=a)continue;a=Math.max(a,m-w);b=Math.min(b,m+w);const ec=sum(x=>voc[x.part],a,b),eb=sum(x=>x.part===ib,a,b);if(ec&&eb>ec*lim)n.bu=Math.max(fl,Math.sqrt(ec*lim/eb))}}
 const BASS_DOUBLE={organ:{set:'organ_ped',db:-4},strings:{set:'contrabass',db:-5},cello:{set:'contrabass',db:-5},piano:{set:'piano',db:-9,lo:28}},bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:Infinity;return parts.reduce((b,pt,i)=>avg(pt)<avg(parts[b])?i:b,0)};
 /* room: a real church's impulse response (OpenAIR, St. George's Episcopal Church, public domain; 44 KB, made by
    scripts/bin/room_ir.py) replaced the generated noise tail, which sounded grainy (2026-11-21). Until it has loaded,
@@ -599,7 +612,7 @@ function flatten(m,expr){
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
- out.sort((a,b)=>a.s-b.s);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
+ out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
 }
 
 /* ---------- synthesizer + player ---------- */
@@ -645,7 +658,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    const a=document.createElement('audio');a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));a.loop=true;a.setAttribute('playsinline','');a.preload='auto';this.silentEl=a}
   if(on){const p=this.silentEl.play();if(p&&p.catch)p.catch(()=>{})}else this.silentEl.pause()}catch(e){}},
  gainFor(i){return (this.enabled[i]?1:(S.settings.soft?.16:0))*(this.vol[i]??1)*(this.mineW?this.mineW[i]:i===this.mel?Math.pow(10,MELODY_DB/20):1)*(this.backBass(i)?Math.pow(10,BACKING_BASS_DB/20):1)},
- backBass(i){return i===this.bass&&!(this.pinst||[])[i]&&!!CHOIR[instKey(S.settings.inst)]&&voiceBacking()==='strings'&&this.defaultInst(i)==='strings'},
+ backBass(i){return i===this.ibass&&!(this.pinst||[])[i]&&!!CHOIR[instKey(S.settings.inst)]&&voiceBacking()==='strings'&&this.defaultInst(i)==='strings'},
  weighMine(){this.mineW=this.fl?mineWeights(getScore(this.song).parts.map(p=>p.name),this.enabled,S.settings.mine):null},
  /* the instrument a part plays: its own choice, else the all-parts setting; an ensemble there gives each part its own
     instrument by pitch (cached per song) */
@@ -692,7 +705,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  /* the level between the compressor and the limiter: the headroom, less what a dense song needs (DENSE) */
  setRoom(){if(this.room)this.room.gain.value=Math.pow(10,(LIMIT.headroom-(this.fl?denseTrim(this.fl):0))/20)},
  load(song){this.halt();this.saveMix();this.song=song;if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.setRoom();this.pos=0;
-  const n=this.fl?sc.parts.length:0,m=this.mixes[song.id];this.mel=this.fl?melodyOf(sc.parts):-1;this.bass=this.fl?bassOf(sc.parts):-1;
+  const n=this.fl?sc.parts.length:0,m=this.mixes[song.id];this.mel=this.fl?melodyOf(sc.parts):-1;this.bass=this.fl?bassOf(sc.parts):-1;this.ibass=this.fl?instrBassOf(sc.parts):-1;
   if(m&&m.enabled.length===n){this.enabled=m.enabled.slice();this.vol=m.vol.slice();this.pinst=m.pinst.slice()}
   else{this.enabled=Array(n).fill(true);this.vol=Array(n).fill(1);this.pinst=Array(n).fill('')}
   this.weighMine();this.gains=[];if(this.ctx)this.buildGains();UI.player()},
@@ -885,7 +898,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
   if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest))return;
-  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=n.g??velGain(n.v??.8),vel=v0*hu.vg;
+  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):end;
   g.gain.setValueAtTime(0,when);let out=dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
