@@ -116,14 +116,14 @@ const SAMPLE_SETS=(()=>{const s=window.HYMNAL_SAMPLES;return s&&typeof s==='obje
 const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s',a:'oo_a',t:'oo_t',b:'oo_b'}},CHOIR_ORDER=['s','a','t','b'],
  isChoir=k=>!!CHOIR[k]&&CHOIR_ORDER.every(s=>SAMPLE_SETS[CHOIR[k][s]]),
  /* sung vowels (2026-12-15, Vincent: the choir sang every word on "ah"): a song whose MIDI carries lyric events
-    ("syllable|vowel", see tools/add_lyric_vowels.py) gives each note the vowel of its syllable, and `choir` sings it on
+    ("syllable|vowel", written by tools/add_lyric_vowels.py in vincenttpe/choir-player) gives each note the vowel of its syllable, and `choir` sings it on
     that vowel's recording of the same section: ee_s, eh_s, oh_s, oo_s (ah stays choir_s). The notes of a melisma keep
     the vowel of their syllable. A vowel set that is missing or not loaded yet falls back to ah */
  CHOIR_VOWELS=['ee','eh','oh','oo'],vowelSet=(sec,vw)=>vw&&vw!=='ah'&&CHOIR_VOWELS.includes(vw)?vw+'_'+sec.slice(-1):sec,
  /* the keys of a vowel set that cover the pitches [lo,hi]: one recorded key at or below lo up to one at or above hi */
  vowelKeys=(set,r)=>{const ks=(SAMPLE_SETS[set]||[]).map(Number).sort((a,b)=>a-b);if(!r||!ks.length)return ks;
   let i=0,j=ks.length-1;while(i<j&&ks[i+1]<=r[0])i++;while(j>i&&ks[j-1]>=r[1])j--;return ks.slice(i,j+1)},
- CHOIR_SEC=new Set([...Object.values(CHOIR).flatMap(c=>Object.values(c)),...CHOIR_VOWELS.flatMap(v=>CHOIR_ORDER.map(s=>v+'_'+s))].filter(k=>k.startsWith('choir_')||k.startsWith('oo_')||SAMPLE_SETS[k])),
+ CHOIR_SEC=new Set([...Object.values(CHOIR).flatMap(c=>Object.values(c)),...CHOIR_VOWELS.flatMap(v=>CHOIR_ORDER.map(s=>v+'_'+s))]),
  choirSpan=set=>{const ks=(SAMPLE_SETS[set]||[]).map(Number);return ks.length?[Math.min(...ks),Math.max(...ks)]:null},
  /* sung instruments and the orchestra (2026-12-15): with the choir picked for every part, Messiah's Violino I (up to E6)
     went to the sopranos and the Bassi to the basses, so the choir sang the violin line, often an octave over the soprano
