@@ -37,7 +37,9 @@ EXTEND = {"S": [58, 80, 82], "A": [54, 56, 58, 78], "T": [46, 68, 70], "B": [42,
 MAX_SHIFT = 4
 # 不用的原錄音（2026-12-16，Vincent：「I的部分第一個音是兩個不一樣音高組成」）：疊錄裡有一位歌者唱低了約一個半音，
 # 基頻旁 70–250 音分的能量和正中的差不到 3 dB（其他 mf 原錄音都在 -9 dB 以下）。拿掉後由最近的原錄音移過去補。
-SKIP = {("A", "ee", "mf"): ["As3"], ("A", "oh", "mf"): ["As3"]}
+# 2026-12-16，Vincent：「女低音 啊 D的音色」「第二個音像是由兩個音高組成」：A_ah_mf_D4 開頭 0.6 秒裡有一組歌者
+# 低約一個半音再滑上來（277 Hz 對 296 Hz，-12 dB），基頻之間的雜音比旁邊的 C4、E4 高 4–8 dB。也拿掉，由 C4 移上去補。
+SKIP = {("A", "ee", "mf"): ["As3"], ("A", "oh", "mf"): ["As3"], ("A", "ah", "mf"): ["D4"]}
 TUNE_TOL = 10            # 音分
 # 起音滑音拉平（flatten_onset）：SCOOP_UNTIL 秒內最後一次偏離中心 SCOOP_TOL 音分以上之前都拉回；最多拉 SCOOP_MAX 音分
 SCOOP_TOL = 25
@@ -228,7 +230,8 @@ def main(epic: Path, out: Path, only=None):
                 src[k] = (write_wav(flatten_level(st if y is None else y), Path(tmpdir) / f"{name}-{k}.wav"), 0.0)
                 encode(src[k][0], out / name / f"{k}.mp3", fix[k], k, src[k][1]); n += 1
             added = []
-            for k in EXTEND[sec]:
+            # 補音：音域外加的鍵，和 SKIP 拿掉的原錄音（不補的話那個鍵就沒有檔）
+            for k in sorted(set(EXTEND[sec]) | {midi(nm) for nm in SKIP.get((sec, vowel, layer), [])}):
                 if k in have:
                     continue
                 frm = min(have, key=lambda x: (abs(x - k), x))
