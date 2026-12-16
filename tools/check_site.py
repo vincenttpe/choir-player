@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""發布前檢查 site/：GitHub Pages 部署前先跑，任何一項不對就不部署。
+
+1. catalog.js 的四個資料（曲目、音色清單、音色版本、可選音色）都讀得出來。
+2. 每首曲子的 MIDI 都能解析、有音符，詩班聲部都在。
+3. 音色清單的每個檔案都在 site/samples/，版本雜湊和檔案內容一致（換了 mp3 卻沒跑 update_catalog_samples.py 會被抓到）；
+   samples/ 裡也沒有清單外的音色。
+4. 可選音色都有對應的取樣（詩班依聲部、母音另有資料夾；_lite 用同一套取樣）。
+5. site/js/*.js 語法正確（node --check）。
+
+只用 Python 標準函式庫與 node；不需要 mido。
+用法：python3 tools/check_site.py
+"""
+import base64, json, re, shutil, subprocess, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from add_lyric_vowels import CATALOG, smf_read, track_name  # noqa: E402
+from update_catalog_samples import SITE, version  # noqa: E402
+
+VOICES = {"Soprano", "Soprano 1", "Soprano 2", "Alto", "Tenor", "Bass"}
+errors = []
+
+
+def fail(msg):
+    errors.append(msg)
+    print("✗", msg)
+
+
+def catalog():
+    js = CATALOG.read_text(encoding="utf-8")
+    out = {}
+    for name in ("HYMNAL_CATALOG", "HYMNAL_SAMPLES", "HYMNAL_SAMPLES_VERSION", "HYMNAL_INSTS"):
+        m = re.search(rf"^window\.{name}=(.*);$", js, flags=re.M)
+        if not m:
+            fail(f"catalog.js 缺少 {name}")
+            continue
+        out[name] = json.loads(m.group(1))
+    return out
+
+
+def check_songs(songs):
+    for s in songs:
+        no = s.get("no", "?")
+        try:
+            _, _, tracks = smf_read(base64.b64decode(s["midi"]))
+        except Exception as e:  # noqa: BLE001
+            fail(f"第 {no} 首 MIDI 讀不出來：{e}")
+            continue
+        names = [track_name(ev) for ev in tracks]
+        notes = sum(1 for ev in tracks for _, e in ev if e[0] < 0xF0 and e[0] & 0xF0 == 0x90 and e[2] > 0)
+        if not notes:
+            fail(f"第 {no} 首沒有音符")
+        if not VOICES & set(names):
+            fail(f"第 {no} 首沒有詩班聲部（軌名：{names}）")
+    print(f"✓ {len(songs)} 首曲子的 MIDI")
+
+
+def check_samples(samples, versions):
+    root = SITE / "samples"
+    on_disk = {p.name for p in root.iterdir() if p.is_dir()}
+    for extra in sorted(on_disk - set(samples)):
+        fail(f"samples/{extra} 不在音色清單（要跑 update_catalog_samples.py）")
+    files = 0
+    for inst, keys in samples.items():
+        d = root / inst
+        missing = [k for k in keys if not (d / f"{k}.mp3").is_file()]
+        if missing:
+            fail(f"音色 {inst} 少了 {len(missing)} 個檔案：{missing[:5]}")
+            continue
+        got_keys, v = version(d)
+        if got_keys != keys:
+            fail(f"音色 {inst} 的音高清單和資料夾不同（要跑 update_catalog_samples.py）")
+        if versions.get(inst) != v:
+            fail(f"音色 {inst} 的版本雜湊不符（目錄 {versions.get(inst)}，檔案 {v}；要跑 update_catalog_samples.py）")
+        files += len(keys)
+    print(f"✓ {len(samples)} 套音色、{files} 個取樣檔")
+
+
+def check_insts(insts, samples):
+    for inst in insts:
+        base = inst.removesuffix("_lite")  # 輕量版（piano_lite）用同一套取樣的部分音高
+        if base in samples or any(k.startswith(base + "_") for k in samples):
+            continue
+        fail(f"可選音色 {inst} 沒有取樣")
+    print(f"✓ {len(insts)} 種可選音色")
+
+
+def check_js():
+    node = shutil.which("node")
+    if not node:
+        fail("找不到 node，無法檢查 JavaScript 語法")
+        return
+    js = sorted((SITE / "js").glob("*.js")) + [CATALOG]
+    for f in js:
+        r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
+        if r.returncode:
+            fail(f"{f.relative_to(SITE)} 語法錯誤：{r.stderr.strip().splitlines()[-1] if r.stderr.strip() else ''}")
+    print(f"✓ {len(js)} 個 JavaScript 檔語法")
+
+
+def main():
+    c = catalog()
+    if "HYMNAL_CATALOG" in c:
+        check_songs(c["HYMNAL_CATALOG"])
+    if "HYMNAL_SAMPLES" in c and "HYMNAL_SAMPLES_VERSION" in c:
+        check_samples(c["HYMNAL_SAMPLES"], c["HYMNAL_SAMPLES_VERSION"])
+        if "HYMNAL_INSTS" in c:
+            check_insts(c["HYMNAL_INSTS"], c["HYMNAL_SAMPLES"])
+    check_js()
+    if errors:
+        print(f"\n{len(errors)} 個問題，不部署")
+        sys.exit(1)
+    print("\n全部通過")
+
+
+if __name__ == "__main__":
+    main()
