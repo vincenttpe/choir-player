@@ -27,6 +27,7 @@ python3 tools/build_site.py build/perf <取樣 mp3 資料夾>                   
 python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # 每個音節的母音寫進 MIDI（詩班依歌詞換母音）
 python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
 python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
+python3 tools/build_interpretations.py build/mid <Messiah 資料夾> <cmudict.dict>  # 預設以外的詮釋：site/interp/（畫面右上角的選單）
 python3 tools/make_ppt_template.py                                           # 歌單輸出投影片的內建範本（需要 python-pptx）
 python3 tools/check_site.py                                                  # 發布前檢查（GitHub 部署前也會跑）
 ```

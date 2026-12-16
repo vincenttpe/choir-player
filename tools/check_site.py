@@ -9,6 +9,7 @@
 5. site/js/*.js 語法正確（node --check）。
 6. 投影片範本 site/templates/ppt-template.pptx 是 PowerPoint 能開的檔案（有簡報、母片與版面配置，16:9）。
 7. site/fonts/ 的每個字型旁邊都有授權全文（OFL.txt 等），授權要求和字型一起散布。
+8. 詮釋清單 site/interp/index.json 和 interpretations/*.json 一致，每套詮釋都有每首曲子的 MIDI，而且讀得出來。
 
 只用 Python 標準函式庫與 node；不需要 mido。
 用法：python3 tools/check_site.py
@@ -132,10 +133,53 @@ def check_font_licenses():
     print(f"✓ {len(fonts)} 個字型的授權")
 
 
+def check_interp(songs):
+    """詮釋：清單和 interpretations/ 一致；預設以外每套各有一個 JSON，裡面每首的 MIDI 都能讀、有音符、有詩班聲部。"""
+    folder = SITE / "interp"
+    root = SITE.parent / "interpretations"
+    want = sorted(p.stem for p in root.glob("*.json"))
+    try:
+        index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        fail(f"site/interp/index.json 讀不出來：{e}（跑 tools/build_interpretations.py）")
+        return
+    ids = [i.get("id") for i in index]
+    if sorted(ids) != want:
+        fail(f"詮釋清單 {ids} 和 interpretations/ {want} 不一致（重跑 tools/build_interpretations.py）")
+    extra = sorted(p.stem for p in folder.glob("*.json") if p.stem != "index" and p.stem not in ids)
+    if extra:
+        fail(f"site/interp/ 有清單外的詮釋：{extra}")
+    for i in index:
+        if i.get("id") == "default":
+            continue
+        if not i.get("name"):
+            fail(f"詮釋 {i.get('id')} 沒有名稱")
+        try:
+            data = json.loads((folder / f"{i['id']}.json").read_text(encoding="utf-8"))
+        except Exception as e:  # noqa: BLE001
+            fail(f"詮釋 {i['id']} 讀不出來：{e}")
+            continue
+        midi = data.get("midi", {})
+        for s in songs:
+            if s["id"] not in midi:
+                fail(f"詮釋 {i['id']} 缺第 {s['no']} 首")
+                continue
+            try:
+                _, _, tracks = smf_read(base64.b64decode(midi[s["id"]]))
+            except Exception as e:  # noqa: BLE001
+                fail(f"詮釋 {i['id']} 第 {s['no']} 首 MIDI 讀不出來：{e}")
+                continue
+            names = {track_name(ev) for ev in tracks}
+            if not VOICES & names or not any(e[0] < 0xF0 and e[0] & 0xF0 == 0x90 and e[2] > 0 for ev in tracks for _, e in ev):
+                fail(f"詮釋 {i['id']} 第 {s['no']} 首沒有音符或詩班聲部")
+    print(f"✓ {len(index)} 套詮釋")
+
+
 def main():
     c = catalog()
     if "HYMNAL_CATALOG" in c:
         check_songs(c["HYMNAL_CATALOG"])
+        check_interp(c["HYMNAL_CATALOG"])
     if "HYMNAL_SAMPLES" in c and "HYMNAL_SAMPLES_VERSION" in c:
         check_samples(c["HYMNAL_SAMPLES"], c["HYMNAL_SAMPLES_VERSION"])
         if "HYMNAL_INSTS" in c:

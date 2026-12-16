@@ -8,7 +8,8 @@ const base = new URL('..', import.meta.url).href;   // 網站根目錄（GitHub 
 
 window.HYMNAL_BASE = base;
 window.HYMNAL_ACCESS = { export: true, print: true, home: false };
-window.HYMNAL_ABOUT = '韓德爾《彌賽亞》合唱曲的分部練唱：每個聲部可以單獨聽、把自己的聲部放大，播放時帶有力度起伏、樂句與速度的表情。';
+window.HYMNAL_ABOUT = '韓德爾《彌賽亞》合唱曲的分部練唱：每個聲部可以單獨聽、把自己的聲部放大，播放時帶有力度起伏、樂句與速度的表情。'
+    + '畫面右上角可以換詮釋（預設、練唱版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了會重新載入頁面，記在這台裝置。';
 window.HYMNAL_CREDIT_SHORT = '樂譜：Nicolas Sceaux 依 Chrysander 版（1902）打譜，Mutopia Project，CC BY 4.0。';
 window.HYMNAL_CREDIT = '樂譜取自 Mutopia Project 的《彌賽亞》（Nicolas Sceaux 依 Friedrich Chrysander 的德國韓德爾協會版第 45 冊〔1902〕打譜），'
     + '授權 CC BY 4.0；本站把它轉成分部 MIDI，並加上表情（力度、樂句、速度）。歌詞為 Charles Jennens 的原文（1741，公共領域）。'
@@ -47,7 +48,57 @@ window.HymnalAPI = {
     },
 };
 
+/* 詮釋（2026-12-16）：預設詮釋的 MIDI 在 catalog.js；其他詮釋是 interp/{id}.json（tools/build_interpretations.py 產生），
+ * 使用者在畫面右上角選了才下載，啟動前換掉每首的 MIDI。hymnal.js 只在啟動時讀一次曲目，所以換詮釋就重新載入頁面。 */
+const INTERP_KEY = 'choir-interp';
+const storedInterp = () => { try { return localStorage.getItem(INTERP_KEY) || 'default'; } catch (_e) { return 'default'; } };
+const saveInterp = id => { try { if (id === 'default') localStorage.removeItem(INTERP_KEY); else localStorage.setItem(INTERP_KEY, id); } catch (_e) { /* 無痕模式：只這次有效 */ } };
+const interpURL = name => `${base}interp/${encodeURIComponent(name)}.json?v=${encodeURIComponent(VERSION)}`;
+
+async function applyInterp(id) {
+    if (id === 'default') return 'default';
+    try {
+        const r = await fetch(interpURL(id));
+        if (!r.ok) throw new Error(String(r.status));
+        const data = await r.json();
+        const midi = data.midi || {};
+        const songs = window.HYMNAL_CATALOG || [];
+        if (!songs.every(s => typeof midi[s.id] === 'string')) throw new Error('缺曲目');
+        for (const s of songs) s.midi = midi[s.id];
+        return id;
+    } catch (_e) {
+        saveInterp('default');   // 讀不到（離線、檔案換了名字）就用預設，不擋播放器
+        return 'default';
+    }
+}
+
+function interpPicker(list, current) {
+    const wrap = document.querySelector('.top .wrap');
+    if (!wrap || list.length < 2) return;
+    const lab = document.createElement('label');
+    lab.className = 'interp';
+    const sel = document.createElement('select');
+    sel.id = 'interpSel';
+    sel.setAttribute('aria-label', '詮釋');
+    for (const it of list) {
+        const o = document.createElement('option');
+        o.value = it.id;
+        o.textContent = it.id === 'default' ? '預設詮釋' : it.name;
+        o.title = it.description || '';
+        o.selected = it.id === current;
+        sel.appendChild(o);
+    }
+    const cur = list.find(it => it.id === current);
+    sel.title = cur ? cur.description || '' : '';
+    sel.onchange = () => { saveInterp(sel.value); location.reload(); };
+    lab.appendChild(sel);
+    wrap.appendChild(lab);
+}
+
 async function start() {
+    const index = fetch(`${base}interp/index.json?v=${encodeURIComponent(VERSION)}`).then(r => (r.ok ? r.json() : [])).catch(() => []);
+    const current = await applyInterp(storedInterp());
+    index.then(list => interpPicker(Array.isArray(list) ? list : [], current));
     try {
         window.HymnalSampleTune = await import(`./sample-tune.js?v=${encodeURIComponent(VERSION)}`);
     } catch (_e) {
