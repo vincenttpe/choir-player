@@ -38,9 +38,11 @@ python3 tools/interpret.py interpretations/default.json build/mid build/perf  # 
 python3 tools/build_site.py build/perf <取樣 mp3 資料夾>                      # 寫 site/catalog.js 與 site/samples/
 python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # 每個音節的母音寫進 MIDI
 python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
+python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
+python3 tools/check_site.py                                                  # 發布前檢查（GitHub 部署前也會跑）
 ```
 
-取樣 mp3 的檔名是 `{樂器}-{MIDI 音高}.mp3`。`site/samples/` 已經附上轉好的檔案，只改詮釋時不必重做取樣。
+取樣 mp3 的檔名是 `{樂器}-{MIDI 音高}.mp3`。`site/samples/` 已經附上轉好的檔案，只改詮釋時不必重做取樣。`tools/fix_hallelujah_kingdom.py` 只是把已產生的第 17 首改成新的詮釋檔會產生的力度，整個重跑時不需要。
 
 同步播放引擎：
 
@@ -48,7 +50,7 @@ python3 tools/update_catalog_samples.py                                      # �
 python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 ```
 
-發布：推到 `main` 之後，`.github/workflows/pages.yml` 會把 `site/` 發布到 GitHub Pages。
+發布：推到 `main` 之後，`.github/workflows/pages.yml` 先跑 `tools/check_site.py`，通過才把 `site/` 發布到 GitHub Pages；PR 也會跑同樣的檢查。
 
 ## 4. 主要目錄
 
@@ -58,11 +60,11 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/js/boot.js` | 獨立版的啟動程式，設定曲目來源、版權說明與音色讀取 |
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改 |
 | `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |
-| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`fix_messiah_parts.py`、`vendor_hymnal.py` |
+| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`check_site.py`、`vendor_hymnal.py` |
 | `interpretations/` | 詮釋檔，目前只有 `default.json` |
 | `data/messiah.json` | 21 首合唱的曲名、調性、拍號、英文歌詞與和合本經文 |
 | `build/` | 重新產生時的中間檔，不進版控 |
-| `.github/workflows/pages.yml` | 推到 `main` 時發布 `site/` |
+| `.github/workflows/pages.yml` | PR 與推到 `main` 時跑 `tools/check_site.py`；推到 `main` 時通過才發布 `site/` |
 | `NOTICE.md` | 樂譜、取樣、殘響與字型的出處與授權 |
 
 ## 5. 程式與資料慣例

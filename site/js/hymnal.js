@@ -178,11 +178,16 @@ const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,
    held by the same recording. on:false reverts to one sample per note.
    2026-12-15 (Vincent: legato unnatural, level pumping): the dip was -8 dB, a "ya-ya-ya" on every note, now -2.5 dB;
    at a crossfade both recordings sing the same pitch curve (the outgoing one glides to the next note, the incoming one
-   starts from the previous note and glides in), so the hand-over is not heard as a jump */
+   starts from the previous note and glides in), so the hand-over is not heard as a jump.
+   2026-12-16: a run is one syllable. With lyrics, a note that starts a new syllable (it has a lyric mark, n.lb) ends
+   the run even when its vowel is the same, so fast repeated syllables ("Hal-le-lu-jah" on quick notes) are each
+   started again instead of being slurred into one breath */
 const MELISMA={on:true,max:.45,min:3,span:1,len:3,glide:.05,dip:-2.5,dipT:.03,xf:.07,jit:.012,
  singers:[{w:.85},{w:.55,alt:true,cents:[5,10],lag:[.01,.025]}]},
  melNext=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
   let r=null;for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x===n||x.part!==n.part)continue;if(r)return null;r=x}return r};
+/* the next note x ends a melisma run that started at n: it starts a new syllable, or sings another vowel */
+const melStop=(x,n)=>x.lb!=null||(x.vw||'ah')!==(n.vw||'ah');
 const CHOIR_PACE={short:.25,long:.9,depth:.6,rel:.45,relMin:.08,lap:.2,db:-1.5},
  choirPace=(dur,body,env)=>{const f=Math.max(0,Math.min(1,(CHOIR_PACE.long-dur)/(CHOIR_PACE.long-CHOIR_PACE.short)));if(!f)return null;
   return{skip:f*CHOIR_PACE.depth*(body||0),atk:env.atk,rel:Math.min(env.rel,Math.max(CHOIR_PACE.relMin,env.rel+(dur*CHOIR_PACE.rel-env.rel)*f)),gain:Math.pow(10,f*CHOIR_PACE.db/20)}};
@@ -866,7 +871,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const cov=(this.melCov||(this.melCov={}))[n.part];if(cov&&cov.keys.has(n.s)&&when<cov.end+.05)return true;
   if(dur>MELISMA.max)return false;
   const c=this.ctx,ns=this.fl.notes,tp=S.settings.tempo,tr=p-n.p,L=this.loopSec(),lim=L?L.b:Infinity,run=[n];
-  for(let cur=n;;){const x=melNext(ns,cur);if(!x||x.s>=lim||(this.merged&&this.merged.has(x))||(x.vw||'ah')!==(n.vw||'ah'))break;run.push(x);if((Math.min(x.e,lim)-x.s)/tp>MELISMA.max)break;cur=x}
+  for(let cur=n;;){const x=melNext(ns,cur);if(!x||x.s>=lim||(this.merged&&this.merged.has(x))||melStop(x,n))break;run.push(x);if((Math.min(x.e,lim)-x.s)/tp>MELISMA.max)break;cur=x}
   if(run.length<MELISMA.min)return false;
   const last=run[run.length-1],T0=run.map(x=>when+(x.s-n.s)/tp),T=T0,E=run.map((x,i)=>i<run.length-1?T[i+1]:T[i]+(Math.min(x.e,lim)-x.s)/tp),
    env=SAMPLE_ENV[inst]||{atk:.03,rel:.2},tEnd=E[E.length-1]+(legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):0),

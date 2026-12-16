@@ -13,7 +13,7 @@
 cd site && python3 -m http.server 8000
 # 開 http://localhost:8000
 ```
-線上版：推到 main 之後，`.github/workflows/pages.yml` 會把 `site/` 發布到 GitHub Pages。
+線上版：推到 main 之後，`.github/workflows/pages.yml` 先跑 `tools/check_site.py`，通過才把 `site/` 發布到 GitHub Pages；PR 也會跑同樣的檢查。
 
 程式碼依 MIT 授權；播放引擎改寫自作者的「和聲詩歌本」。
 
@@ -26,8 +26,11 @@ python3 tools/interpret.py interpretations/default.json build/mid build/perf  # 
 python3 tools/build_site.py build/perf <取樣 mp3 資料夾>                      # 寫 site/catalog.js 與 site/samples/
 python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # 每個音節的母音寫進 MIDI（詩班依歌詞換母音）
 python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
+python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
+python3 tools/check_site.py                                                  # 發布前檢查（GitHub 部署前也會跑）
 ```
 取樣 mp3 的檔名是 `{樂器}-{MIDI 音高}.mp3`；`site/samples/` 已附上轉好的檔案，只改詮釋時不必重做取樣。
+`tools/fix_hallelujah_kingdom.py` 只是把已產生的第 17 首改成新的詮釋檔會產生的力度，整個重跑時不需要。
 
 ## 出處
 樂譜、取樣、殘響、字型的出處與授權見 `NOTICE.md`。樂譜為 Nicolas Sceaux 依 Chrysander 版排版（Mutopia，CC BY 4.0）。
