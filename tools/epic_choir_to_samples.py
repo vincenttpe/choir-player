@@ -35,6 +35,9 @@ SETS = [("ah", "mf", "choir_{}"), ("ah", "f", "choir_{}_f"), ("oo", "mf", "oo_{}
 # 補音：每個聲部往外補的 MIDI 音高，從最近的原錄音移過去；相差超過 MAX_SHIFT 個半音就不補（交給播放器移調）
 EXTEND = {"S": [58, 80, 82], "A": [54, 56, 58, 78], "T": [46, 68, 70], "B": [42, 44, 64]}
 MAX_SHIFT = 4
+# 不用的原錄音（2026-12-16，Vincent：「I的部分第一個音是兩個不一樣音高組成」）：疊錄裡有一位歌者唱低了約一個半音，
+# 基頻旁 70–250 音分的能量和正中的差不到 3 dB（其他 mf 原錄音都在 -9 dB 以下）。拿掉後由最近的原錄音移過去補。
+SKIP = {("A", "ee", "mf"): ["As3"], ("A", "oh", "mf"): ["As3"]}
 TUNE_TOL = 10            # 音分
 # 起音滑音拉平（flatten_onset）：SCOOP_UNTIL 秒內最後一次偏離中心 SCOOP_TOL 音分以上之前都拉回；最多拉 SCOOP_MAX 音分
 SCOOP_TOL = 25
@@ -211,6 +214,8 @@ def main(epic: Path, out: Path, only=None):
             have = {}
             for f in sorted((epic / "samples" / sec).glob(f"{sec}_{vowel}_{layer}_*.wav")):
                 have[midi(f.stem.rsplit("_", 1)[1])] = f
+            for nm in SKIP.get((sec, vowel, layer), []):
+                have.pop(midi(nm), None)
             assert len(have) >= 9, (sec, vowel, layer, len(have))
             fix, src, flat = {}, {}, []
             for k, f in have.items():
