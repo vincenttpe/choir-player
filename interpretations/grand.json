@@ -1,0 +1,48 @@
+{
+  "extends": "default",
+  "id": "grand",
+  "name": "大型合唱版",
+  "order": 4,
+  "description": "寬廣、厚實、力度對比大：速度稍慢，字和字連得較緊，長音的漸強漸弱較明顯，終止前放慢較多，延長記號停得較久。",
+  "tempoScale": 0.9,
+  "levels": {
+    "ppp": 32,
+    "pp": 40,
+    "p": 50,
+    "mp": 62,
+    "mf": 76,
+    "f": 92,
+    "ff": 106,
+    "fff": 118
+  },
+  "density": {
+    "voices": {
+      "0": "f",
+      "1": "mp",
+      "2": "mf",
+      "3": "f",
+      "4": "ff"
+    },
+    "orchestraAlone": "f"
+  },
+  "phrase": {
+    "contourPerSemitone": 0.01,
+    "contourMax": 0.1,
+    "taper": 0.1
+  },
+  "swell": {
+    "minBeats": 2.5,
+    "peak": 112,
+    "at": 0.6
+  },
+  "articulation": {
+    "syllabic": 0.95,
+    "instrument": 0.98,
+    "melismaSoften": 0.04
+  },
+  "cadenceRit": {
+    "beats": 3,
+    "to": 0.78
+  },
+  "fermataScale": 1.4
+}

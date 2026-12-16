@@ -1,0 +1,28 @@
+{
+  "extends": "default",
+  "id": "lyrical",
+  "name": "抒情版",
+  "order": 5,
+  "description": "樂句連貫、呼吸與速度較自由：速度稍慢，字和字連著唱，樂句隨旋律起伏較大，長音漸強漸弱明顯，終止前放慢較多。",
+  "tempoScale": 0.94,
+  "phrase": {
+    "contourPerSemitone": 0.013,
+    "contourMax": 0.12,
+    "taper": 0.12
+  },
+  "swell": {
+    "minBeats": 2,
+    "peak": 111,
+    "at": 0.5
+  },
+  "articulation": {
+    "syllabic": 0.97,
+    "instrument": 0.98,
+    "melismaSoften": 0.03
+  },
+  "cadenceRit": {
+    "beats": 3,
+    "to": 0.8
+  },
+  "fermataScale": 1.2
+}

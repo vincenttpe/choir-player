@@ -22,12 +22,13 @@
 用法：python3 add_lyric_vowels.py <Messiah-lys/Haendel/Oratorio/Messiah 資料夾> <cmudict.dict>
 （cmudict.dict：https://github.com/cmusphinx/cmudict ）
 """
-import base64, difflib, json, re, struct, sys
+import base64, difflib, json, os, re, struct, sys
 from fractions import Fraction as F
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CATALOG = ROOT / "site" / "catalog.js"
+# CHOIR_CATALOG 可以改成別的 catalog.js（tools/build_interpretations.py 用來處理其他詮釋）
+CATALOG = Path(os.environ.get("CHOIR_CATALOG") or ROOT / "site" / "catalog.js")
 CHORUSES = ["ADchorus", "AGchorus", "AJchorus", "AMchorus", "ASchorus", "AWchorus", "BAchorus",
             "BCchorus", "BDchorus", "BEchorus", "BGchorus", "BLchorus", "BNchorus", "BPchorus",
             "BRchorus", "BTchorus", "BWchorus", "CBchorus", "CGchorus", "CIchorus", "CJchorus"]
