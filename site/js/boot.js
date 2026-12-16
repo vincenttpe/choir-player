@@ -49,27 +49,40 @@ window.HymnalAPI = {
 };
 
 /* 詮釋（2026-12-16）：預設詮釋的 MIDI 在 catalog.js；其他詮釋是 interp/{id}.json（tools/build_interpretations.py 產生），
- * 使用者在畫面右上角選了才下載，啟動前換掉每首的 MIDI。hymnal.js 只在啟動時讀一次曲目，所以換詮釋就重新載入頁面。 */
+ * 使用者在畫面右上角選了才下載。啟動時在 hymnal.js 讀曲目之前換掉每首的 MIDI；之後換詮釋（2026-12-16 外部評估 P4、
+ * Vincent「P4+P1」）不重新載入頁面，交給播放引擎換 MIDI（HymnalPlayer.swapMidi），正在播的歌從同一拍接著播，
+ * 聲部開關、音量、移調、速度都不動。每套詮釋同時換播放器同名的那一套表情參數（HymnalPlayer.setInterp）：
+ * 練唱版速度不變、收尾不漸慢；預設詮釋用播放器的預設。 */
 const INTERP_KEY = 'choir-interp';
 const storedInterp = () => { try { return localStorage.getItem(INTERP_KEY) || 'default'; } catch (_e) { return 'default'; } };
 const saveInterp = id => { try { if (id === 'default') localStorage.removeItem(INTERP_KEY); else localStorage.setItem(INTERP_KEY, id); } catch (_e) { /* 無痕模式：只這次有效 */ } };
 const interpURL = name => `${base}interp/${encodeURIComponent(name)}.json?v=${encodeURIComponent(VERSION)}`;
 
-async function applyInterp(id) {
-    if (id === 'default') return 'default';
+const DEFAULT_MIDI = Object.fromEntries((window.HYMNAL_CATALOG || []).map(s => [s.id, s.midi]));
+const engineInterp = id => (id === 'default' ? '' : id);
+
+/* 一套詮釋每首的 MIDI；讀不到或缺曲目回傳 null */
+async function interpMidi(id) {
+    if (id === 'default') return DEFAULT_MIDI;
     try {
         const r = await fetch(interpURL(id));
         if (!r.ok) throw new Error(String(r.status));
-        const data = await r.json();
-        const midi = data.midi || {};
+        const midi = (await r.json()).midi || {};
         const songs = window.HYMNAL_CATALOG || [];
-        if (!songs.every(s => typeof midi[s.id] === 'string')) throw new Error('缺曲目');
-        for (const s of songs) s.midi = midi[s.id];
-        return id;
+        return songs.every(s => typeof midi[s.id] === 'string') ? midi : null;
     } catch (_e) {
+        return null;
+    }
+}
+
+async function applyInterp(id) {
+    const midi = await interpMidi(id);
+    if (!midi) {
         saveInterp('default');   // 讀不到（離線、檔案換了名字）就用預設，不擋播放器
         return 'default';
     }
+    for (const s of window.HYMNAL_CATALOG || []) s.midi = midi[s.id];
+    return id;
 }
 
 function interpPicker(list, current) {
@@ -90,7 +103,21 @@ function interpPicker(list, current) {
     }
     const cur = list.find(it => it.id === current);
     sel.title = cur ? cur.description || '' : '';
-    sel.onchange = () => { saveInterp(sel.value); location.reload(); };
+    let shown = current;
+    sel.onchange = async () => {
+        const id = sel.value, P = window.HymnalPlayer;
+        if (!P) { saveInterp(id); location.reload(); return; }   // 播放引擎還沒準備好：照舊重新載入
+        sel.disabled = true;
+        const midi = await interpMidi(id);
+        sel.disabled = false;
+        if (!midi) { sel.value = shown; return; }   // 下載失敗（離線）：留在原來那一套
+        shown = id;
+        saveInterp(id);
+        P.swapMidi(midi);
+        P.setInterp(engineInterp(id));
+        const it = list.find(x => x.id === id);
+        sel.title = it ? it.description || '' : '';
+    };
     lab.appendChild(sel);
     wrap.appendChild(lab);
 }
@@ -98,6 +125,8 @@ function interpPicker(list, current) {
 async function start() {
     const index = fetch(`${base}interp/index.json?v=${encodeURIComponent(VERSION)}`).then(r => (r.ok ? r.json() : [])).catch(() => []);
     const current = await applyInterp(storedInterp());
+    // 播放引擎準備好之後套上這套詮釋的表情參數（引擎自己記的那一套可能是別的）
+    window.addEventListener('hymnal-ready', () => window.HymnalPlayer.setInterp(engineInterp(current)), { once: true });
     index.then(list => interpPicker(Array.isArray(list) ? list : [], current));
     try {
         window.HymnalSampleTune = await import(`./sample-tune.js?v=${encodeURIComponent(VERSION)}`);
