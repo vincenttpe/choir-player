@@ -533,7 +533,12 @@ function makeTime(m,tempo){
    2026-12-15（Vincent：「強弱維度差異不足」）：velPow 2.64→3.5，平均 ±15% 的力度從 +3.2／-3.7 dB 拉到 +4.2／-4.9 dB；
    上下限跟著放到 0.2～4.5 倍、絕對 4，902 的 ff 與 fff 才不會一起頂到上限。壓縮器也放鬆（見 COMP）  */
 const EXPR={ritBars:2,ritTo:.72,ritSteps:8,ritSkip:.92,hold:1.5,holdSkip:.6,breath:.12,breathMin:1.5,velPow:3.5,velMin:.2,velMax:4.5,gainMax:4,
- beatMid:-1.5,beatWeak:-3,beatFull:.5,levelWin:1,jitter:1.5};
+ beatMid:-1.5,beatWeak:-3,beatFull:.5,levelWin:1,jitter:1.5,knee:6,kneeRatio:.5};
+/* 2026-12-16（Vincent：「No.17 30-34小節音量變化不自然」）：velPow 3.5 把 MIDI 的 f→p（力度 .69→.44）放大成 -13.7 dB，
+   第 17 首 31 小節第 4 拍一下掉 10～14 dB，35 小節又一下跳回來。比整首平均小超過 knee dB 的部分只算 kneeRatio，
+   這段播出來從小 10～14 dB 變成小 6～10 dB；
+   一般的強弱（小 6 dB 以內）和大聲的一邊（gainMax 已經擋住）不變。 */
+const exprKnee=k=>{const d=-20*Math.log10(k);return d<=EXPR.knee?k:Math.pow(10,-(EXPR.knee+(d-EXPR.knee)*EXPR.kneeRatio)/20)};
 /* 2026-12-15（Vincent：「17哈利路亞 強弱不自然」）：彌賽亞的 MIDI 每個音都有約 ±0.3 dB 的細部起伏（choir-player 的 interpret.py 依音高輪廓、重音、樂句漸強弱寫進力度，21 首都有），
    velPow 把它放大 3.5 倍，個別音會突然小 3～6 dB。現在 velPow 只拉開「這一段的力度」：每個音取同一聲部前後 levelWin 拍
    力度的平均（四個音以上去掉最大、最小各一個，重音不會拉高旁邊的音）當這一段的強弱；音自己和這一段差在 jitter dB 以內的照原樣（不放大），差更多的（真的寫了重音或突強）照舊放大。
@@ -575,7 +580,7 @@ function exprShape(notes,nParts){
     else if(last&&!a.cur.includes('-')&&n.d>=EXPR.breathMin&&joined)n.len=n.d-EXPR.breath}
    else if(n.d>=EXPR.breathMin&&joined)n.len=n.d-EXPR.breath;
    const L=localLevel(n),r=n.v/L,k=Math.abs(20*Math.log10(r))<=EXPR.jitter?Math.pow(L/mean,EXPR.velPow)*r:Math.pow(n.v/mean,EXPR.velPow);
-   n.g=Math.min(EXPR.gainMax,velGain(mean)*Math.min(EXPR.velMax,Math.max(EXPR.velMin,mean>0?k:1)))}}}
+   n.g=Math.min(EXPR.gainMax,velGain(mean)*Math.min(EXPR.velMax,Math.max(EXPR.velMin,mean>0?exprKnee(k):1)))}}}
 /* 強弱拍：四拍「強弱次強弱」、三拍「強弱弱」、兩拍「強弱」；六、九、十二拍三個一組，每組第一拍是次強（全小節第一拍是強）。
    回傳某一拍位置的等級：2 強、1 次強、0 弱（不在拍點上的音也算弱）。小節線的算法與五線譜相同（含弱起；時間同樣先對齊到 1/12 拍）。 */
 function beatLevels(m){const q=v=>Math.round(v*12)/12;
