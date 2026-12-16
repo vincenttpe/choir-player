@@ -652,6 +652,38 @@ function ccSwell(cc,t0,t1){if(!cc||!cc.length)return[];const f=v=>Math.pow(Math.
 /* phrase number per part (CHOIR_CAST, 2026-12-16): a rest of CHOIR_CAST.gap s or more, or a breath mark (n.pf), starts
    the next phrase */
 function phraseNums(ns){const last={};for(const n of [...ns].sort((a,b)=>a.s-b.s)){const L=last[n.part];n.ph=!L?0:L.ph+(n.s-L.e>=CHOIR_CAST.gap||L.pf?1:0);if(!L||n.e>=L.e||n.ph>L.ph)last[n.part]=n}return ns}
+/* fugue entries (2026-12-16): the density rule gives every singing part the same level, so in a fugue the subject coming
+   in against two or three parts already singing was covered by them. A sung part (not an instrument by name) that comes
+   in after a rest of `rest` beats or more (an entry, not a breath inside a line), alone (no other sung part comes in
+   within `sim` beats) while another sung part is singing (a note of its own from a beat before to `busy` beats after), with a head of
+   `k` notes whose intervals and rhythm match another sung part's entry (`tol` misses; an interval one or two semitones
+   off in the same direction, as in a tonal answer, counts half), sings that matching run
+   (at most `max` beats) `lift` dB louder wherever another sung part sounds with it; the other sung parts' notes under it (those that began at most `busy` beats
+   before, and not themselves an entry) give way just enough that the sung total stays as loud as before (four parts: about 1.3 dB), never more than
+   `duck` dB, the lift shrinking when even that is not enough (two parts, or a part holding an older note). Score beats; expression only (n.g), so the plain practice playback stays even */
+const SUBJECT={on:true,rest:3,sim:.5,busy:3,k:6,tol:1,max:8,lift:2.5,duck:-3};
+function subjectLift(notes,parts){if(!SUBJECT.on)return;const Q=SUBJECT,voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),by={};
+ for(const n of notes)if(voc[n.part]&&n.g!=null)(by[n.part]||(by[n.part]=[])).push(n);
+ const L={},E=[];for(const k of Object.keys(by)){const a=by[k].sort((x,y)=>x.t-y.t||y.p-x.p),m=[];for(const n of a)if(!m.length||n.t-m[m.length-1].t>1e-6)m.push(n);L[k]=m;
+  for(let i=0;i+Q.k<m.length;i++){const n=m[i],pv=m[i-1];if(pv&&n.t-(pv.t+pv.d)<Q.rest)continue;E.push({part:+k,i,t:n.t,m})}}
+ const iv=(e,j)=>e.m[e.i+j+1].p-e.m[e.i+j].p,du=(e,j)=>e.m[e.i+j+1].t-e.m[e.i+j].t,
+  step=(a,b,j,sc)=>{if(j+1+a.i>=a.m.length||j+1+b.i>=b.m.length)return 9;const x=iv(a,j),y=iv(b,j),r=du(a,j)/(du(b,j)*sc);
+   return(x===y?0:Math.abs(x-y)<=2&&Math.sign(x)===Math.sign(y)?.5:1)+(Math.abs(r-1)>.12?1:0)},
+  run=(a,b)=>{const sc=du(a,0)/du(b,0);if(!(sc>.45&&sc<2.2))return-1;let miss=0;for(let j=0;j<Q.k;j++)miss+=step(a,b,j,sc);if(miss>Q.tol)return-1;
+   let j=Q.k;while(a.i+j+1<a.m.length&&a.m[a.i+j+1].t-a.t<Q.max&&step(a,b,j,sc)<=.5)j++;return j};
+ const up=new Map(),win=[];E.sort((x,y)=>x.t-y.t);
+ for(const a of E){if(E.some(b=>b.part!==a.part&&Math.abs(b.t-a.t)<Q.sim))continue;
+  if(!Object.keys(L).some(k=>+k!==a.part&&L[k].some(n=>n.t<a.t+Q.busy&&n.t+n.d>a.t-1)))continue;
+  let len=-1;for(const b of E)if(b.part!==a.part)len=Math.max(len,run(a,b));if(len<0)continue;
+  const sub=a.m.slice(a.i,a.i+len+1),end=Math.min(a.t+Q.max,sub[sub.length-1].t+sub[sub.length-1].d);
+  const inW=n=>n.t>=a.t-1e-6&&n.t<end-1e-6,over=n=>n.t<end-1e-6&&n.t+n.d>a.t+1e-6,give=n=>over(n)&&n.t>=a.t-Q.busy-1e-6&&!up.has(n),
+   oth=Object.keys(by).filter(k=>+k!==a.part&&by[k].some(over)),nd=oth.filter(k=>by[k].some(give)).length,free=oth.length-nd,N=1+oth.length,
+   L2=Math.pow(10,Q.lift/10),D2=nd?Math.max(Math.pow(10,Q.duck/10),(N-free-L2)/nd):1,lift=Math.sqrt(Math.min(L2,N-free-nd*D2));
+  if(lift<1.05)continue;
+  for(const n of by[a.part])if(inW(n)&&!up.has(n)&&oth.some(k=>by[k].some(x=>x.t<n.t+n.d-1e-6&&x.t+x.d>n.t+1e-6)))up.set(n,lift);win.push({part:a.part,t:a.t,end,lift,duck:Math.sqrt(D2),give})}
+ for(const[n,l]of up){n.g*=l;n.sj=1}
+ for(const w of win)for(const k of Object.keys(by))if(+k!==w.part)for(const n of by[k])if(!n.sj&&w.give(n)){n.g*=w.duck;n.sj=-1}
+ return win}
 function flatten(m,expr){
  const out=[];
  m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
@@ -663,7 +695,7 @@ function flatten(m,expr){
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
- phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
+ if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
 }
 
 /* ---------- synthesizer + player ---------- */
