@@ -39,6 +39,7 @@ python3 tools/build_site.py build/perf <取樣 mp3 資料夾>                   
 python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # 每個音節的母音寫進 MIDI
 python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
 python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
+python3 tools/make_ppt_template.py                                           # 歌單輸出投影片的內建範本（需要 python-pptx）
 python3 tools/check_site.py                                                  # 發布前檢查（GitHub 部署前也會跑）
 ```
 
@@ -56,16 +57,16 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 
 | 路徑 | 內容 |
 |---|---|
-| `site/` | 發布到 GitHub Pages 的網站：`index.html`、`hymnal.css`、`catalog.js`、`js/`、`samples/`、殘響檔與字型 |
-| `site/js/boot.js` | 獨立版的啟動程式，設定曲目來源、版權說明與音色讀取 |
+| `site/` | 發布到 GitHub Pages 的網站：`index.html`、`hymnal.css`、`catalog.js`、`js/`、`samples/`、`templates/`（投影片範本）、殘響檔與字型（附 OFL 全文） |
+| `site/js/boot.js` | 獨立版的啟動程式，設定曲目來源、版權說明、音色與投影片範本的讀取 |
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改 |
 | `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |
-| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`check_site.py`、`vendor_hymnal.py` |
+| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`make_ppt_template.py`、`check_site.py`、`vendor_hymnal.py` |
 | `interpretations/` | 詮釋檔，目前只有 `default.json` |
 | `data/messiah.json` | 21 首合唱的曲名、調性、拍號、英文歌詞與和合本經文 |
 | `build/` | 重新產生時的中間檔，不進版控 |
 | `.github/workflows/pages.yml` | PR 與推到 `main` 時跑 `tools/check_site.py`；推到 `main` 時通過才發布 `site/` |
-| `NOTICE.md` | 樂譜、取樣、殘響與字型的出處與授權 |
+| `NOTICE.md` | 樂譜、取樣、殘響、字型與投影片範本的出處與授權 |
 
 ## 5. 程式與資料慣例
 

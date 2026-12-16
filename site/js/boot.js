@@ -34,8 +34,13 @@ window.HymnalAPI = {
         for (const b of blobs) { out.set(b, at); at += b.length; }
         return out.buffer;
     },
-    async media(kind, name) {
-        throw new Error(`這個版本沒有附 ${kind}/${name}`);
+    // 只有投影片範本放在網站裡（site/templates/，tools/make_ppt_template.py 產生）；其他媒體這個版本沒有附
+    async media(kind, name, version = '') {
+        if (kind !== 'templates') throw new Error(`這個版本沒有附 ${kind}/${name}`);
+        const q = version ? `?v=${encodeURIComponent(version)}` : '';
+        const r = await fetch(`${base}templates/${encodeURIComponent(name)}${q}`);
+        if (!r.ok) throw new Error(`範本讀取失敗（${r.status}）`);
+        return r.arrayBuffer();
     },
     sheetURL() {
         return Promise.reject(new Error('這個版本沒有附歌譜圖片'));

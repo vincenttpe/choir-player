@@ -27,4 +27,7 @@
 - `site/room-chapel.mp3`：OpenAIR，Saint Lawrence Church（Molenbeek-Wersbeek），Public Domain（www.openairlib.net）。
 
 ## 字型 / Font
-- `site/fonts/NotoMusic-Regular.ttf`：Noto Music，Google，**SIL Open Font License 1.1**。
+- `site/fonts/NotoMusic-Regular.ttf`：Noto Music，Copyright 2022 The Noto Project Authors（https://github.com/notofonts/music），**SIL Open Font License 1.1**，授權全文與著作權聲明見 `site/fonts/OFL.txt`。
+
+## 投影片範本 / Slide template
+- `site/templates/ppt-template.pptx`：由 `tools/make_ppt_template.py` 以 python-pptx 產生（淺米色背景、16:9），沒有取用其他作品，依本專案的 MIT 授權。
