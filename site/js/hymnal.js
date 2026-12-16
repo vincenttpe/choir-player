@@ -609,7 +609,22 @@ function exprTempo(m,end,last){
  const v=bpmAt(out,last);
  return [...out.map(t=>t.b>=last?{b:t.b,bpm:t.bpm/EXPR.hold}:t),{b:last,bpm:v/EXPR.hold}].sort((a,b)=>a.b-b.b)}
 /* 每個聲部各算各的：長音緊接下一個音時留一口氣（n.len）；音量以該聲部自己的平均力度為中心拉開（n.g） */
-function exprShape(notes,nParts){
+/* songs with no dynamics (2026-12-16, Vincent:「一般無強弱記號的曲目，人聲強弱差異可以減少較為自然？」→「先縮小強弱」): a hymn
+   exported from notation software writes only the beat into the velocity (343: 77 on the downbeat, 73 and 75 on the
+   others, the same in every bar), and exprShape then spread it with velPow while exprBeats took the weak beats down again,
+   so the meter was counted twice and a line went 0, -5, -5, -1, -6 dB note by note. A song is plain when no part carries
+   lyric marks and in every sung part the level over `win` beats around each note (trimmed mean, as localLevel) moves
+   less than `db` dB over the whole song (181 of the 214 hymns; Messiah, whose interpreted dynamics move 0.55-7 dB, all
+   carry lyrics). Then a sung note keeps its part's level (only a real accent, more than EXPR.jitter dB above the notes
+   around it, is kept, unamplified) and the beat is counted once, `weak`/`mid` dB instead of EXPR.beatWeak/beatMid */
+const PLAIN={db:1,win:4,weak:-1.8,mid:-.9};
+function plainDyn(m){if(m.parts.some(pt=>pt.notes.some(n=>n.lb!=null)))return false;
+ for(const pt of m.parts){if(INSTR_PART.test(pt.name||''))continue;const ns=[...pt.notes].sort((a,b)=>a.t-b.t);if(ns.length<8)continue;
+  let lo=Infinity,hi=-Infinity,a=0;for(const n of ns){while(ns[a].t<n.t-PLAIN.win)a++;const w=[];for(let j=a;j<ns.length&&ns[j].t<=n.t+PLAIN.win;j++)w.push(ns[j].v);
+   if(w.length>3){w.sort((x,y)=>x-y);w.pop();w.shift()}const l=w.reduce((x,v)=>x+v,0)/w.length;lo=Math.min(lo,l);hi=Math.max(hi,l)}
+  if(lo>0&&20*Math.log10(hi/lo)>=PLAIN.db)return false}
+ return true}
+function exprShape(notes,nParts,plain){
  for(let pi=0;pi<nParts;pi++){const ns=notes.filter(n=>n.part===pi);if(!ns.length)continue;
   const mean=ns.reduce((a,n)=>a+n.v,0)/ns.length,ts=[...new Set(ns.map(n=>n.t))].sort((a,b)=>a-b),idx=new Map(ts.map((t,i)=>[t,i]));
   const byT=[...ns].sort((a,b)=>a.t-b.t),localLevel=n=>{const w=[];for(const x of byT){if(x.t<n.t-EXPR.levelWin)continue;if(x.t>n.t+EXPR.levelWin)break;w.push(x.v)}
@@ -622,7 +637,7 @@ function exprShape(notes,nParts){
     if(brk){n.pf=brk;const end=nx==null?Infinity:nx-(brk>1?PHRASE.stop:PHRASE.comma);if(n.t+n.d>end)n.len=Math.max(n.d*(1-PHRASE.cap),end-n.t)}
     else if(last&&!a.cur.includes('-')&&n.d>=EXPR.breathMin&&joined)n.len=n.d-EXPR.breath}
    else if(n.d>=EXPR.breathMin&&joined)n.len=n.d-EXPR.breath;
-   const L=localLevel(n),r=n.v/L,k=Math.abs(20*Math.log10(r))<=EXPR.jitter?Math.pow(L/mean,EXPR.velPow)*r:Math.pow(n.v/mean,EXPR.velPow);
+   const L=localLevel(n),r=n.v/L,k=plain?(20*Math.log10(r)>EXPR.jitter?r:1):Math.abs(20*Math.log10(r))<=EXPR.jitter?Math.pow(L/mean,EXPR.velPow)*r:Math.pow(n.v/mean,EXPR.velPow);
    n.g=Math.min(EXPR.gainMax,velGain(mean)*Math.min(EXPR.velMax,Math.max(EXPR.velMin,mean>0?exprKnee(k):1)))}}}
 /* 強弱拍：四拍「強弱次強弱」、三拍「強弱弱」、兩拍「強弱」；六、九、十二拍三個一組，每組第一拍是次強（全小節第一拍是強）。
    回傳某一拍位置的等級：2 強、1 次強、0 弱（不在拍點上的音也算弱）。小節線的算法與五線譜相同（含弱起；時間同樣先對齊到 1/12 拍）。 */
@@ -640,7 +655,7 @@ function beatLevels(m){const q=v=>Math.round(v*12)/12;
 /* 同一拍上所有聲部乘同一個係數（n.ac），聲部之間的比例不變；強拍是 1，其餘往下減，不會比原本大聲。
    減多少看這一拍上最長的音（beatFull 秒以上減足，短的按比例少減），同一拍上各聲部仍是同一個係數；
    「同一拍」跟 beatLevels 一樣先對齊到 1/12 拍（有些 MIDI 是人彈的，各聲部起音差幾十分之一拍） */
-function exprBeats(m,notes,T){const lv=beatLevels(m),db=[EXPR.beatWeak,EXPR.beatMid,0],len=new Map(),q=v=>Math.round(v*12)/12;
+function exprBeats(m,notes,T,plain){const lv=beatLevels(m),db=plain?[PLAIN.weak,PLAIN.mid,0]:[EXPR.beatWeak,EXPR.beatMid,0],len=new Map(),q=v=>Math.round(v*12)/12;
  for(const n of notes){const sec=T?T.toSec(n.t+n.d)-T.toSec(n.t):EXPR.beatFull,k=q(n.t);len.set(k,Math.max(len.get(k)||0,sec))}
  for(const n of notes){n.lv=lv(n.t);n.ac=Math.pow(10,db[n.lv]*Math.min(1,len.get(q(n.t))/EXPR.beatFull)/20);n.g*=n.ac}}
 /* 表情控制器 CC11（2026-12-05，C04〈主雖然〉長音裡的漸強漸弱）：一個音發聲期間的音量變化。起音那一刻的 CC11 值當 1，
@@ -709,19 +724,68 @@ function harmonyLean(notes,parts){if(!LEAN.on)return[];const Q=LEAN,voc=parts.ma
    for(const o of os)if(held(bad(n.p,o+1e-3,k))){hit.push([n,nx,o]);break}}}
  for(const[n,nx,o]of hit){if(o==null)n.g*=up;else n.lean={b:o,r:up};nx.g*=dn;n.hl=1;nx.hl=-1}
  return hit}
+/* phrase shape (2026-12-16): inside a phrase every note kept the level the score and the beat gave it, where singers
+   grow towards the high point of a line and ease off after it. In each sung phrase (phraseNums: per part, broken by a
+   rest or a breath) of `minN` notes or more, `minS`–`maxS` s long and spanning `range` semitones or more, the highest
+   note (the longest of them if it comes more than once) is the high point: the level rises evenly from the start of the
+   phrase to it and falls evenly to the end, `db` dB from the edges to the top, then the whole phrase is shifted so it
+   carries the same energy as before (so the start and end sit a little under, the top a little over, n.ar in dB).
+   Seconds; expression only (n.g) */
+const ARCH={on:true,minN:4,minS:2,maxS:12,range:3,db:2.5,cut:1.5,cutB:1};
+/* a phrase longer than maxS (a hymn whose MIDI has no rest between lines, so the whole verse reads as one phrase) is cut
+   after each held note (at least `cut` times the phrase's middle note length and `cutB` beats, the next note starting
+   only when it ends): the end of a line. Pieces shorter than minS s or minN notes join the piece before them */
+function lineCuts(a,se){const Q=ARCH;if(a.length<2*Q.minN)return[a];const ds=a.map(n=>n.d).sort((x,y)=>x-y),
+  md=ds[ds.length>>1],lim=Math.max(Q.cut*md,Q.cutB),out=[];let cur=[];
+ a.forEach((n,i)=>{cur.push(n);const nx=a[i+1];if(nx&&n.d>=lim-1e-6&&nx.t>=n.t+n.d-1e-6){out.push(cur);cur=[]}});if(cur.length)out.push(cur);
+ const span=p=>se(p[p.length-1])[1]-se(p[0])[0],small=p=>p.length<Q.minN||span(p)<Q.minS,m=[];
+ for(const p of out){if(m.length&&(small(p)||small(m[m.length-1])))m[m.length-1].push(...p);else m.push(p)}return m}
+function archLines(ns){return lineCuts([...ns].sort((x,y)=>x.s-y.s),n=>[n.s,n.e])}
+/* breaths between lines (2026-12-16, Vincent: 詩歌本換氣): a hymn MIDI has no rest and no lyric events between its lines, so
+   a sung part only took the short EXPR breath and never ended a phrase. In a sung part with no lyric marks, a run longer
+   than ARCH.maxS s (notes closer than CHOIR_CAST.gap s) is cut into lines as phraseArch does (lineCuts); the held note
+   that ends each line, and the notes of its chord, take a comma breath (PHRASE.comma beats before the next line, at most
+   PHRASE.cap of the note) and the phrase-end fade, and phraseNums starts the next phrase there. Expression only */
+const LINE={near:.3};
+function lineBreaths(notes,parts,T){const voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),by={},cuts=[],
+  se=n=>[T.toSec(n.t),T.toSec(n.t+(n.len??n.d))];
+ for(const n of notes)if(voc[n.part])(by[n.part]||(by[n.part]=[])).push(n);
+ for(const k of Object.keys(by)){const a=by[k].sort((x,y)=>x.t-y.t||y.p-x.p);if(a.some(n=>n.lb!=null||n.pf))continue;
+  const runs=[];let cur=[],end=-Infinity;
+  a.forEach((n,i)=>{cur.push(n);end=Math.max(end,se(n)[1]);const nx=a[i+1];if(!nx||se(nx)[0]-end>=CHOIR_CAST.gap){runs.push([cur,end]);cur=[];end=-Infinity}});
+  for(const[r,e0]of runs){if(e0-se(r[0])[0]<=ARCH.maxS)continue;const ps=lineCuts(r,se);
+   for(let i=0;i+1<ps.length;i++){const p=ps[i],l=p[p.length-1];cuts.push({part:+k,p,t0:l.t,x:l.t+l.d,nt:ps[i+1][0].t})}}}
+ /* the choir breathes together: a line end is kept where at least half of the sung parts singing across it end a line
+    within `near` beats too (a part holding on while the tune breathes does not breathe alone) */
+ const sing=(k,x)=>by[k].some(n=>n.t<x-1e-6&&n.t+n.d>x-1e-6||Math.abs(n.t+n.d-x)<LINE.near),
+  ends=k=>cuts.filter(c=>c.part===+k).map(c=>c.x);
+ for(const c of cuts){const act=Object.keys(by).filter(k=>sing(k,c.x)),agr=act.filter(k=>ends(k).some(x=>Math.abs(x-c.x)<LINE.near));
+  if(agr.length*2<act.length)continue;const e=c.nt-PHRASE.comma;
+  for(const n of c.p)if(Math.abs(n.t-c.t0)<1e-6){n.pf=1;if(n.t+(n.len??n.d)>e)n.len=Math.max(n.d*(1-PHRASE.cap),e-n.t)}}}
+function phraseArch(notes,parts){if(!ARCH.on)return;const Q=ARCH,voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),by=new Map();
+ for(const n of notes)if(voc[n.part]&&n.g!=null){const k=n.part+':'+(n.ph||0);if(!by.has(k))by.set(k,[]);by.get(k).push(n)}
+ const groups=[];for(const ns of by.values()){const sp=Math.max(...ns.map(n=>n.e))-Math.min(...ns.map(n=>n.s));if(sp>Q.maxS)groups.push(...archLines(ns));else groups.push(ns)}
+ for(const ns of groups){if(ns.length<Q.minN)continue;let s0=Infinity,e0=-Infinity,hi=-Infinity,lo=Infinity,pk=null;
+  for(const n of ns){s0=Math.min(s0,n.s);e0=Math.max(e0,n.e);hi=Math.max(hi,n.p);lo=Math.min(lo,n.p)}
+  if(e0-s0<Q.minS||e0-s0>Q.maxS||hi-lo<Q.range)continue;
+  for(const n of ns)if(n.p===hi&&(!pk||n.e-n.s>pk.e-pk.s+1e-6))pk=n;
+  const tp=pk.s,x=t=>t<=tp?(tp-s0>1e-6?(t-s0)/(tp-s0):1):(e0-tp>1e-6?(e0-t)/(e0-tp):1),
+   db=ns.map(n=>Q.db*Math.max(0,Math.min(1,n===pk?1:x((n.s+n.e)/2)))),w=ns.map(n=>n.g*n.g*Math.max(1e-3,n.e-n.s)),
+   W=w.reduce((a,v)=>a+v,0),off=-10*Math.log10(ns.reduce((a,n,i)=>a+w[i]*Math.pow(10,db[i]/10),0)/W);
+  ns.forEach((n,i)=>{n.ar=db[i]+off;n.g*=Math.pow(10,n.ar/20)})}}
 function flatten(m,expr){
  const out=[];
  m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
   prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
- const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){exprShape(out,m.parts.length);exprBeats(m,out,T);harmonyLean(out,m.parts)}
+ const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){const plain=plainDyn(m);exprShape(out,m.parts.length,plain);exprBeats(m,out,T,plain);harmonyLean(out,m.parts);lineBreaths(out,m.parts,T)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
   if(n.lean)n.lean={s:T.toSec(n.lean.b)-n.s,r:n.lean.r};
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
- if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
+ if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
 }
 
 /* ---------- synthesizer + player ---------- */
