@@ -320,6 +320,44 @@ const HUMAN={jitter:.018,bassLag:.012,bassBelow:55,vel:.12},humanize=(p,rnd)=>({
    only comb-filter). CHOIR_ENS.on=false brings back the single group */
 const CHOIR_ENS={on:true,main:.85,side:.53,cents:[4,10],lag:[.008,.03],drift:4,jitter:.015,vel:.05,distinct:true},
  choirHumanize=rnd=>({dt:(rnd()+rnd()-1)*CHOIR_ENS.jitter,vg:1+(rnd()+rnd()-1)*CHOIR_ENS.vel});
+/* the same singers through a phrase (2026-12-16, Vincent: make the voices sound more like a group of people): the
+   scatter above was drawn again for every note, so within one phrase a section was early, then late, then sharp, then
+   flat, which no singer does: each one comes in a little early or late, a little sharp or flat, brighter or darker, and
+   keeps it until the next breath. Now each part's two groups of singers get their character from a seed (the song,
+   the part and the phrase; a phrase ends at a rest of at least `gap` s or a breath mark, see n.ph in flatten) and keep
+   it for the whole phrase: the main group comes in up to `lead` s early or late, sings up to `cents` sharp or flat and
+   up to `vel` louder or softer; the second group comes in `lag` later and is `side` cents off, both drawn once per
+   phrase inside CHOIR_ENS's ranges; which way its pitch leans and how bright it sounds (a high shelf of up to `bright`
+   dB at `f` Hz) belong to the part, so the same people stand there all song. On top, each note keeps a little scatter
+   of its own (`note` s, `wob` cents, `velNote`, `lagNote` s) so repeated notes are not identical copies. Same song,
+   same character every time it plays. CHOIR_CAST.on=false brings back the per-note scatter */
+const CHOIR_CAST={on:true,gap:.6,lead:.012,cents:3,vel:.04,bright:2,f:2500,note:.005,wob:1.5,velNote:.02,lagNote:.004},
+ castRng=key=>{let h=2166136261;for(let i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619)}
+  return()=>{h=(h+0x6D2B79F5)|0;let t=Math.imul(h^(h>>>15),1|h);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}},
+ /* one part's singers for one phrase: dt, cents and vg of the main group, lag, cents and brightness (dB) of the second */
+ choirCast=(song,part,ph)=>{const C=CHOIR_CAST,E=CHOIR_ENS,r=castRng(song+'|'+part+'|'+ph),q=castRng(song+'|'+part),tri=()=>r()+r()-1,
+  lean=q()<.5?-1:1,bright=(q()*2-1)*C.bright;
+  return{dt:tri()*C.lead,cents:tri()*C.cents,vg:1+tri()*C.vel,lag:E.lag[0]+r()*(E.lag[1]-E.lag[0]),side:lean*(E.cents[0]+r()*(E.cents[1]-E.cents[0])),bright}},
+ castHumanize=(cast,rnd)=>({dt:cast.dt+(rnd()+rnd()-1)*CHOIR_CAST.note,vg:cast.vg*(1+(rnd()+rnd()-1)*CHOIR_CAST.velNote)});
+/* consonants (2026-12-16, same ask): every syllable was joined to the next by the same 80 ms cross-fade, so "Hal-le-lu-
+   jah" and "King of Kings" were both smeared vowel to vowel. Singers stop the vowel for a closed consonant (p t k b d g,
+   ch j) and start the next syllable together and clearly; they hiss through s f sh th h without a hole; and they carry
+   the sound through l r m n w y and into a vowel. The lyric events give each syllable's first letters (n.cs from
+   withVowels: 'p' stop, 'f' fricative, 'l' liquid, nasal or glide, 'v' vowel). Before a stop the sung vowel ends `cut`
+   s early (never more than `max` of the note) and dies in `rel`; the stop's own note comes in with attack `atk`;
+   before a fricative the cut is shorter and there is no overlap; before a liquid or a vowel the legato overlap stays
+   and the new syllable swells in over `atk`. Songs without lyric events, and notes inside a melisma, are unchanged */
+const DICTION={on:true,p:{cut:.04,rel:.04,atk:.012},f:{cut:.015,rel:.08,atk:.025},l:{atk:.05},v:{atk:.055},max:.2},
+ onsetOf=sy=>{const w=String(sy||'').toLowerCase().replace(/[^a-z]/g,'');if(!w)return null;
+  if(/^(hour|hon|heir)/.test(w))return'v';if(/^(kn|gn|wr|wh(?!o))/.test(w))return'l';if(/^(sh|th|ph|who|[sfvzh]|c[eiy])/.test(w))return'f';
+  if(/^(ch|j|q|x|[ptkbdgc])/.test(w))return'p';if(/^[lrmnwy]/.test(w))return'l';return'v'},
+ /* the same part's next note starting where n ends (score seconds), any pitch */
+ nextSung=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
+  for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x!==n&&x.part===n.part)return x}return null},
+ /* how a sung note n starts (its own consonant) and how the note `last` (n itself, or the end of n's melisma, lasting
+    dur s) ends before the next syllable: {atk}, {cut, rel}, both or null */
+ dictionOf=(ns,n,last,dur)=>{if(!DICTION.on)return null;const D=DICTION,x=nextSung(ns,last),o={};if(n.cs&&D[n.cs])o.atk=D[n.cs].atk;
+  if(x&&x.cs&&D[x.cs]&&D[x.cs].cut!=null){o.cut=Math.min(D[x.cs].cut,dur*D.max);o.rel=D[x.cs].rel}return o.atk==null&&o.cut==null?null:o};
 /* long sung notes (2026-12-15): the recordings hold a steady level once the voice is full, so a held note of two or
    three beats stayed flat, where singers let a long note grow a little and ease off towards its end (messa di voce).
    A choir section note of at least `min` s, when expression is on and the note carries no CC11 swell of its own, starts
@@ -611,18 +649,21 @@ function exprBeats(m,notes,T){const lv=beatLevels(m),db=[EXPR.beatWeak,EXPR.beat
    每個新音會從當下的 CC11 重新算起，所以長音之間不會累加；目前歌本裡只有 C04 用 CC11 */
 const SWELL={min:.25,max:4,tc:.04,db:2};
 function ccSwell(cc,t0,t1){if(!cc||!cc.length)return[];const f=v=>Math.pow(Math.max(1,v)/127,2*SWELL.db);let base=127;for(const e of cc){if(e.t<=t0+1e-6)base=e.v;else break}const out=[];let last=base;for(const e of cc){if(e.t<=t0+1e-6)continue;if(e.t>=t1-1e-6)break;if(e.v===last)continue;last=e.v;out.push({b:e.t,r:Math.min(SWELL.max,Math.max(SWELL.min,f(e.v)/f(base)))})}return out}
+/* phrase number per part (CHOIR_CAST, 2026-12-16): a rest of CHOIR_CAST.gap s or more, or a breath mark (n.pf), starts
+   the next phrase */
+function phraseNums(ns){const last={};for(const n of [...ns].sort((a,b)=>a.s-b.s)){const L=last[n.part];n.ph=!L?0:L.ph+(n.s-L.e>=CHOIR_CAST.gap||L.pf?1:0);if(!L||n.e>=L.e||n.ph>L.ph)last[n.part]=n}return ns}
 function flatten(m,expr){
  const out=[];
  m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
-  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{})};out.push(prev)}});
+  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
  const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){exprShape(out,m.parts.length);exprBeats(m,out,T)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
- out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
+ phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
 }
 
 /* ---------- synthesizer + player ---------- */
@@ -815,7 +856,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const k0=set[want]?want:ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),k=desk&&desk.other?deskKey(ks,want,k0):k0,b=set[k];if(!b||desk&&desk.distinct&&k===k0)return 0;
   const c=this.ctx,src=c.createBufferSource(),tn=(this.sampleTune[lay]||{})[k]||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k)/12);
   src.buffer=b;src.offsetSec=tn.offset;src.playbackRate.value=rate;if(desk&&desk.cents)src.detune.value=desk.cents;oscs.push(src);
-  const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(end-when,tn.body,env0):null,env=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0;
+  const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(end-when,tn.body,env0):null,env1=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0,
+   env=desk&&(desk.atk||desk.rel)?{...env1,...(desk.atk?{atk:desk.atk}:{}),...(desk.rel?{rel:Math.min(env1.rel,desk.rel)}:{})}:env1;
   if(pace)src.offsetSec=tn.offset+pace.skip;
   let head=src;if(STRING_TONE.sets.has(inst)&&STRING_TONE.db){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=STRING_TONE.f;h.gain.value=STRING_TONE.db;src.connect(h);head=h;if(STRING_TONE.lp){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=STRING_TONE.lp;h.connect(l);head=l}}
   const sf=SOFT_STANDIN[inst],L0=LAYERS[inst];if(sf&&L0&&lv<L0[0][1]&&l0!==L0[0][0]){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=sf.f;h.gain.value=sf.db;head.connect(h);head=h}
@@ -867,21 +909,24 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   return m},
  /* a run of short connected notes in a choir part, sung on one breath (see MELISMA). Returns true when the note is
     taken care of: either it starts a run (the whole run is scheduled here) or an earlier note's run already sings it */
- melisma(n,when,dur,inst,p,dest){
+ melisma(n,when,dur,inst,p,dest,cast=null){
   const cov=(this.melCov||(this.melCov={}))[n.part];if(cov&&cov.keys.has(n.s)&&when<cov.end+.05)return true;
   if(dur>MELISMA.max)return false;
   const c=this.ctx,ns=this.fl.notes,tp=S.settings.tempo,tr=p-n.p,L=this.loopSec(),lim=L?L.b:Infinity,run=[n];
   for(let cur=n;;){const x=melNext(ns,cur);if(!x||x.s>=lim||(this.merged&&this.merged.has(x))||melStop(x,n))break;run.push(x);if((Math.min(x.e,lim)-x.s)/tp>MELISMA.max)break;cur=x}
   if(run.length<MELISMA.min)return false;
   const last=run[run.length-1],T0=run.map(x=>when+(x.s-n.s)/tp),T=T0,E=run.map((x,i)=>i<run.length-1?T[i+1]:T[i]+(Math.min(x.e,lim)-x.s)/tp),
-   env=SAMPLE_ENV[inst]||{atk:.03,rel:.2},tEnd=E[E.length-1]+(legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):0),
+   dc=dictionOf(ns,n,last,E[E.length-1]-T[T.length-1]),env0=SAMPLE_ENV[inst]||{atk:.03,rel:.2},
+   env=dc?{...env0,...(dc.atk?{atk:dc.atk}:{}),...(dc.rel?{rel:Math.min(env0.rel,dc.rel)}:{})}:env0,tEnd=E[E.length-1]+(dc&&dc.cut!=null?-dc.cut:legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):0),
    v0=n.g??velGain(n.v??.8),G=run.map(x=>x.g??velGain(x.v??.8)),g=c.createGain(),oscs=[];
   g.gain.value=1;let sh=null;if(v0<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-v0)/CHOIR_SOFT.span);sh.connect(dest)}g.connect(sh||dest);
   const l0=layerOf(inst,XFADE[inst]?0:v0,k=>!!this.samples[k]),xl=XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,v0):0,
    layers=xw>0?[[l0,Math.cos(xw*Math.PI/2)],[xl,Math.sin(xw*Math.PI/2)]]:[[l0,1]],dipK=Math.pow(10,MELISMA.dip/20),gl=MELISMA.glide,xf=MELISMA.xf;
   let stopAt=when;
   const sungV=baseOf(this.partInst(n.part))==='choir'&&VOWEL_F[inst],fw=sungV?vowelW(inst,v0):0;
-  for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,lag=rnd(sg0.lag),cents=rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g,
+  for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,cl=(x,r)=>Math.min(r[1],Math.max(r[0],x)),
+   /* the same two groups of singers as the plain notes (CHOIR_CAST): the second takes the part's lag and pitch lean */
+   lag=cast&&sg0.lag?cl(cast.lag,sg0.lag):rnd(sg0.lag),cents=cast?(sg0.cents?Math.sign(cast.side)*cl(Math.abs(cast.side),sg0.cents):cast.cents):rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g,
    T=T0.map((t,i)=>t+lag+(i?(Math.random()*2-1)*MELISMA.jit:0));
   for(const[lay0,w0]of layers){const lay=sg0.alt?(this.samples[lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f']?(lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f'):lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
    const P=run.map(x=>foldInto(x.p+tr,ks));
@@ -906,9 +951,10 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
-  const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
-  if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest))return;
-  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),vel=v0*hu.vg;
+  const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
+  if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest,cast))return;
+  const dic=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,dur):null,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{})}:{};
+  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):end;
   g.gain.setValueAtTime(0,when);let out=dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
@@ -928,11 +974,14 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const vib=(targets,rate,cents,delay=0)=>{const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=rate;lg.gain.setValueAtTime(0,when);lg.gain.linearRampToValueAtTime(cents,when+delay+.05);lfo.connect(lg);targets.forEach(t=>lg.connect(t.detune));oscs.push(lfo)};
   let stopAt=end+.5;
   const xl=live&&XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,v0):0;let xg=null,xStop=0;
-  const dk=CHOIR_SEC.has(inst)?CHOIR_ENS:DESK,ens=live&&dk.on&&(dk===CHOIR_ENS||DESK.sets.has(inst)),drift=ens?{cents:(Math.random()*2-1)*dk.drift}:null,vm=ens?vel*dk.main:vel;
+  const dk=CHOIR_SEC.has(inst)?CHOIR_ENS:DESK,ens=live&&dk.on&&(dk===CHOIR_ENS||DESK.sets.has(inst)),drift=ens||dic?{...(ens?{cents:cast?cast.cents+(Math.random()*2-1)*CHOIR_CAST.wob:(Math.random()*2-1)*dk.drift}:{}),...art}:null,vm=ens?vel*dk.main:vel;
   const sp=live?(xw>0?this.sampleVoice(inst,p,vm*Math.cos(xw*Math.PI/2),when,end,g,oscs,damp,0,drift):this.sampleVoice(inst,p,vm,when,end,g,oscs,damp,XFADE[inst]?0:v0,drift)):0;
   if(sp&&xw>0){xg=c.createGain();xg.gain.setValueAtTime(0,when);xg.connect(out);xStop=this.sampleVoice(inst,p,vm*Math.sin(xw*Math.PI/2),when,end,xg,oscs,damp,1e9,drift);if(!xStop){xg.disconnect();xg=null}}
-  let eg=null,eStop=0,eo=[];if(sp&&ens){const lag=Array.isArray(dk.lag)?dk.lag[0]+Math.random()*(dk.lag[1]-dk.lag[0]):Math.random()*dk.lag,ec=(dk.cents[0]+Math.random()*(dk.cents[1]-dk.cents[0]))*(Math.random()<.5?-1:1);eg=c.createGain();eg.gain.setValueAtTime(0,when);eg.connect(tgt);
-   eStop=this.sampleVoice(inst,p,vel*dk.side,when+lag,end,eg,eo,damp,v0,{other:true,cents:ec,distinct:!!dk.distinct});if(eStop)eo.forEach(o=>{o.start(when+lag,o.offsetSec||0);o.stop(eStop);o.onended=()=>{try{eg.disconnect()}catch(e){}}});else{eg.disconnect();eg=null}}
+  let eg=null,eStop=0,eo=[];if(sp&&ens){const C=CHOIR_CAST,lag=cast?Math.max(.004,cast.lag+(Math.random()+Math.random()-1)*C.lagNote):Array.isArray(dk.lag)?dk.lag[0]+Math.random()*(dk.lag[1]-dk.lag[0]):Math.random()*dk.lag,
+    ec=cast?cast.side+(Math.random()*2-1)*C.wob:(dk.cents[0]+Math.random()*(dk.cents[1]-dk.cents[0]))*(Math.random()<.5?-1:1);eg=c.createGain();eg.gain.setValueAtTime(0,when);
+   /* the second group's own colour (CHOIR_CAST.bright), then the vowel tone like the first group */
+   let bs=null;if(cast&&Math.abs(cast.bright)>.05){bs=c.createBiquadFilter();bs.type='highshelf';bs.frequency.value=C.f;bs.gain.value=cast.bright;bs.connect(tgt);eg.connect(bs)}else eg.connect(tgt);
+   eStop=this.sampleVoice(inst,p,vel*dk.side,when+lag,end,eg,eo,damp,v0,{other:true,cents:ec,distinct:!!dk.distinct,...art});if(eStop)eo.forEach(o=>{o.start(when+lag,o.offsetSec||0);o.stop(eStop);o.onended=()=>{try{eg.disconnect();if(bs)bs.disconnect()}catch(e){}}});else{eg.disconnect();if(bs)bs.disconnect();eg=null}}
   if(sp)stopAt=sp;else switch(inst0){
   case 'piano':{osc('triangle',f,1);osc('sine',f*2,.28);osc('sine',f*3,.08);const pk=.34*vel,dec=Math.max(.5,2.6-f/500);
    g.gain.linearRampToValueAtTime(pk,when+.006);g.gain.setTargetAtTime(0,when+.006,dec/3);g.gain.setTargetAtTime(0,end,.07);break}
@@ -996,7 +1045,7 @@ function loop(){if(rafOn)return;rafOn=true;const f=()=>{UI.progress();Score.play
 function decodeText(bytes){for(const enc of ['utf-8','big5','gbk']){try{return new TextDecoder(enc,{fatal:true}).decode(bytes)}catch(e){}}return String.fromCharCode(...bytes)}
 /* the vowel each note sings, from the track's lyric events ("syllable|vowel" at the note's start); a note without one
    (inside a melisma) keeps the vowel before it. No lyric events: no vowels, the choir sings ah as before */
-function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){const x=lyr[n.t0];if(x!=null){const f=String(x).split('|'),v=f[1];n.lb=f[2]||'';cur=CHOIR_VOWELS.includes(v)||v==='ah'?v:cur}if(cur)n.vw=cur}return ns}
+function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){const x=lyr[n.t0];if(x!=null){const f=String(x).split('|'),v=f[1];n.lb=f[2]||'';const cs=onsetOf(f[0]);if(cs)n.cs=cs;cur=CHOIR_VOWELS.includes(v)||v==='ah'?v:cur}if(cur)n.vw=cur}return ns}
 function parseMidi(buf){
  const d=new DataView(buf),u8=new Uint8Array(buf);let p=0;
  const str=(at,n)=>String.fromCharCode(...u8.slice(at,at+n));
@@ -1033,7 +1082,7 @@ function parseMidi(buf){
  const parts=[];
  tracks.forEach(tr=>{const by={};tr.notes.forEach(n=>{if(n.ch!==9)(by[n.ch]=by[n.ch]||[]).push(n)});const chs=Object.keys(by);
   chs.forEach(c=>parts.push({name:tr.name?(chs.length>1?tr.name+' '+(+c+1):tr.name):'',
-   notes:withVowels(by[c].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{})})),
+   notes:withVowels(by[c].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{})})),
    ...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})}))});
  if(!parts.length)throw new Error('這個 MIDI 檔裡沒有音符');
  parts.forEach((pt,i)=>{if(!pt.name||/^(instrument|track)\s*\d*$/i.test(pt.name))pt.name='聲部 '+(i+1)});
