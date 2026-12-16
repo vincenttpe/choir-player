@@ -684,14 +684,40 @@ function subjectLift(notes,parts){if(!SUBJECT.on)return;const Q=SUBJECT,voc=part
  for(const[n,l]of up){n.g*=l;n.sj=1}
  for(const w of win)for(const k of Object.keys(by))if(+k!==w.part)for(const n of by[k])if(!n.sj&&w.give(n)){n.g*=w.duck;n.sj=-1}
  return win}
+/* leaning on a dissonance (2026-12-16): a held sung note that clashes with the harmony (a second, a seventh, or a fourth
+   above the lowest sounding note) and then steps to a note that fits was sung as loud as its resolution, so a 4-3 or
+   7-6 suspension or an appoggiatura passed without the small push singers give it. A sung note of `minD` beats or more
+   whose next note follows straight on, a step away (down one or two semitones, or up one) and consonant, leans `up` dB
+   when it clashes from its own start on a beat (an appoggiatura, or a suspension sung again), the clash held by a note
+   of another part until the resolution; the resolution is sung `down` dB softer. A note that only starts to clash
+   later (a tied-over suspension: another part moves on a beat at least `prep` beats in) grows by `up` dB at that beat
+   (n.lean, played as a gain inside the note on sustaining sounds). Only notes of `part` beats or more count as the
+   harmony, so a passing quaver does not make a clash. Score beats; expression only (n.g) */
+const LEAN={on:true,minD:1,part:.5,prep:.5,up:1.5,down:-1.5,tc:.1};
+function harmonyLean(notes,parts){if(!LEAN.on)return[];const Q=LEAN,voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),D=new Set([1,2,10,11]),
+  S=notes.filter(n=>n.d>=Q.part-1e-6),onBeat=t=>Math.abs(t-Math.round(t))<1e-3,
+  bad=(p,t,k)=>{const s=S.filter(x=>x.part!==k&&x.t<=t+1e-6&&x.t+x.d>t+1e-6);if(!s.length)return[];let lo=Infinity;for(const x of s)lo=Math.min(lo,x.p);
+   return s.filter(x=>D.has(Math.abs(p-x.p)%12)||(p>lo&&(p-lo)%12===5&&x.p===lo))},
+  up=Math.pow(10,Q.up/20),dn=Math.pow(10,Q.down/20),by={},hit=[];
+ for(const n of notes)if(voc[n.part]&&n.g!=null)(by[n.part]||(by[n.part]=[])).push(n);
+ for(const key of Object.keys(by)){const k=+key,a=by[key].sort((x,y)=>x.t-y.t||y.p-x.p),m=[];for(const n of a)if(!m.length||n.t-m[m.length-1].t>1e-6)m.push(n);
+  for(let i=0;i+1<m.length;i++){const n=m[i],nx=m[i+1],st=nx.p-n.p,held=b=>b.some(x=>x.t+x.d>nx.t+1e-3);
+   if(n.d<Q.minD-1e-6||Math.abs(n.t+n.d-nx.t)>.05||!(st===-2||st===-1||st===1)||bad(nx.p,nx.t+1e-3,k).length)continue;
+   if(onBeat(n.t)&&held(bad(n.p,n.t+1e-3,k))){hit.push([n,nx,null]);continue}
+   if(st>0)continue;
+   const os=[...new Set(S.filter(x=>x.part!==k&&x.t>=n.t+Q.prep-1e-6&&x.t<n.t+n.d-1e-6&&onBeat(x.t)).map(x=>x.t))].sort((x,y)=>x-y);
+   for(const o of os)if(held(bad(n.p,o+1e-3,k))){hit.push([n,nx,o]);break}}}
+ for(const[n,nx,o]of hit){if(o==null)n.g*=up;else n.lean={b:o,r:up};nx.g*=dn;n.hl=1;nx.hl=-1}
+ return hit}
 function flatten(m,expr){
  const out=[];
  m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
   prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
- const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){exprShape(out,m.parts.length);exprBeats(m,out,T)}
+ const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){exprShape(out,m.parts.length);exprBeats(m,out,T);harmonyLean(out,m.parts)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
+  if(n.lean)n.lean={s:T.toSec(n.lean.b)-n.s,r:n.lean.r};
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
@@ -991,6 +1017,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   g.gain.setValueAtTime(0,when);let out=dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
   if(n.sw){sw=c.createGain();sw.gain.setValueAtTime(1,when);const tp=S.settings.tempo;for(const x of n.sw){const at=when+x.s/tp;if(at<when+dur)sw.gain.setTargetAtTime(x.r,at,SWELL.tc)}sw.connect(dest);out=sw}
+  /* a tied-over suspension leans in when it starts to clash (n.lean from harmonyLean) */
+  if(n.lean&&SUSTAIN.has(inst)){const lg=c.createGain(),at=when+n.lean.s/S.settings.tempo;lg.gain.setValueAtTime(1,when);if(at<when+dur)lg.gain.setTargetAtTime(n.lean.r,Math.max(when,at-LEAN.tc),LEAN.tc);lg.connect(out);out=lg}
   if(live&&CHOIR_SWELL.on&&CHOIR_SEC.has(inst)&&!n.sw&&S.settings.expr&&dur>=CHOIR_SWELL.min){const W=CHOIR_SWELL,f=Math.min(1,(dur-W.min)/(W.full-W.min)),db=x=>Math.pow(10,x*f/20),sg=c.createGain();
    sg.gain.setValueAtTime(db(W.start),when);sg.gain.linearRampToValueAtTime(db(W.up),when+dur*W.peak);sg.gain.linearRampToValueAtTime(db(W.end),when+dur);sg.connect(out);out=sg}
   if(live&&inst==='piano'&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pitchPan(p);pn.connect(out);out=pn}
