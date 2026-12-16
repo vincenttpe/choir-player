@@ -1,0 +1,41 @@
+{
+  "extends": "default",
+  "id": "chamber",
+  "name": "室內合唱版",
+  "order": 3,
+  "description": "透明、細緻、聲部清楚：整體力度較輕，層次細，樂句內的起伏較明顯，長音輕輕帶過。",
+  "levels": {
+    "ppp": 34,
+    "pp": 40,
+    "p": 48,
+    "mp": 57,
+    "mf": 66,
+    "f": 76,
+    "ff": 86,
+    "fff": 94
+  },
+  "density": {
+    "voices": {
+      "0": "mf",
+      "1": "mp",
+      "2": "mp",
+      "3": "mf",
+      "4": "mf"
+    },
+    "orchestraAlone": "mf"
+  },
+  "phrase": {
+    "contourPerSemitone": 0.011,
+    "contourMax": 0.1,
+    "taper": 0.1
+  },
+  "swell": {
+    "minBeats": 3,
+    "peak": 105
+  },
+  "articulation": {
+    "syllabic": 0.88,
+    "instrument": 0.92,
+    "melismaSoften": 0.07
+  }
+}

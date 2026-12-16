@@ -1,0 +1,32 @@
+{
+  "extends": "default",
+  "id": "rehearsal",
+  "name": "練唱版",
+  "order": 1,
+  "description": "穩定的拍速、清楚的起音、力度對比小：適合跟著唱、數拍子。不在終止前漸慢，延長記號只停一點點。",
+  "levels": {
+    "ppp": 52,
+    "pp": 56,
+    "p": 62,
+    "mp": 68,
+    "mf": 74,
+    "f": 82,
+    "ff": 88,
+    "fff": 94
+  },
+  "phrase": {
+    "contourPerSemitone": 0.004,
+    "contourMax": 0.04,
+    "taper": 0.04
+  },
+  "swell": {
+    "peak": 102
+  },
+  "articulation": {
+    "syllabic": 0.86,
+    "melismaSoften": 0.02
+  },
+  "accent": 1.05,
+  "cadenceRit": null,
+  "fermataScale": 0.4
+}

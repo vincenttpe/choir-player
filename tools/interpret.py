@@ -9,6 +9,16 @@ velocity）。詮釋檔（interpretations/*.json）記錄演奏者自己加上�
 拍子的強弱（四拍強弱次強弱、三拍強弱弱、六拍強弱弱次強弱弱、兩拍強弱）、長音後的換氣、結尾漸慢
 由播放器的「表情」開關即時處理，這裡不重複加。
 
+詮釋檔可以用 "extends": "default" 接在另一份詮釋上，只寫不一樣的地方（字典逐層合併，其他整個換掉；
+寫 null 表示拿掉，例如 "cadenceRit": null 不漸慢）。整份的 tempoScale 把譜上所有速度乘上一個比例，
+fermataScale 把延長記號多停的時間乘上一個比例（0 就是不停）。
+
+每首曲子可以逐句指定（pieces.<曲名>.phrases），自動規則管一般的地方，重要的樂句由詮釋者決定：
+  {"startBar": 5, "endBar": 8, "peakBar": 7, "dynamics": ["mp", "f", "mp"], "breath": 0.5}
+小節號從 1 開始，依拍號從曲首算（有弱起的曲子，弱起那一小節是第 1 小節）。這一句裡人聲與樂團的力度
+從 dynamics[0] 走到 peakBar 中間的 dynamics[1]，再收到句尾的 dynamics[2]（只寫兩個就是一路漸強或漸弱，
+一個就是整句同一個力度）；breath 是句尾留給換氣的拍數，從這一句最後的音扣掉（最多扣一半）。
+
 用法：python3 interpret.py <詮釋檔.json> <譜 MIDI 資料夾> <輸出資料夾>
 """
 import json, sys, bisect
@@ -90,12 +100,48 @@ def shift(mark, k):
     return ORDER[max(0, min(len(ORDER) - 1, ORDER.index(mark) + k))]
 
 
+def merge(base, over):
+    """詮釋檔的 extends：字典逐層合併，其他（數字、清單、null）整個換掉。"""
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def load_interp(path: Path):
+    interp = json.loads(path.read_text(encoding="utf-8"))
+    parent = interp.pop("extends", None)
+    if parent:
+        interp = merge(load_interp(path.with_name(f"{parent}.json")), interp)
+    return interp
+
+
+def phrase_curves(phrases, bars, end):
+    """逐句指定的力度：[(起拍, 終拍, f(拍) → 力度名稱或兩個力度間的比例)]，見檔頭說明。"""
+    out = []
+    edge = lambda k: bars[k - 1] if k - 1 < len(bars) else end      # 第 k 小節的起點（拍）
+    for ph in phrases:
+        b0, b1 = edge(ph["startBar"]), edge(ph["endBar"] + 1)
+        dyn = ph["dynamics"] if isinstance(ph["dynamics"], list) else [ph["dynamics"]]
+        if len(dyn) == 1:
+            pts = [(b0, dyn[0]), (b1, dyn[0])]
+        elif len(dyn) == 2:
+            pts = [(b0, dyn[0]), (b1, dyn[1])]
+        else:
+            pk = ph.get("peakBar", (ph["startBar"] + ph["endBar"]) // 2)
+            mid = (edge(pk) + edge(pk + 1)) / 2
+            pts = [(b0, dyn[0]), (min(max(mid, b0), b1), dyn[1]), (b1, dyn[2])]
+        out.append((b0, b1, pts, ph.get("breath", 0)))
+    return out
+
+
 def render(interp, src: Path, dst: Path):
     name = src.stem
     piece = interp.get("pieces", {}).get(name, {})
     mf, tpb, tracks, tempos, meters = load(src)
     end = max(n["t"] + n["d"] for tr in tracks for n in tr["notes"])
     bars = bar_lines(meters, end)
+    curves = phrase_curves(piece.get("phrases", []), bars, end)
     voices = [tr for tr in tracks if tr["name"] in VOICES]
     orch = [tr for tr in tracks if tr["name"] not in VOICES]
 
@@ -132,6 +178,17 @@ def render(interp, src: Path, dst: Path):
         return lv
 
     L = interp["levels"]
+
+    def phrase_vel(b):
+        """逐句指定的力度（velocity），這一拍不在指定的句子裡就是 None。"""
+        for b0, b1, pts, _ in curves:
+            if b0 - 1e-6 <= b < b1 - 1e-6:
+                for (x0, m0), (x1, m1) in zip(pts, pts[1:]):
+                    if b < x1 - 1e-6 or (x1, m1) == pts[-1]:
+                        f = 0 if x1 <= x0 else min(1, max(0, (b - x0) / (x1 - x0)))
+                        return L[m0] + (L[m1] - L[m0]) * f
+        return None
+
     ph = interp["phrase"]
     sw = interp["swell"]
     acc = interp.get("accent", 1.08)
@@ -154,6 +211,9 @@ def render(interp, src: Path, dst: Path):
                 if n["mark"] and not is_voice:
                     lv = n["mark"]
                 v = L[lv]
+                pv = phrase_vel(n["t"])
+                if pv is not None:
+                    v = pv
                 # 旋律往高處走稍強、往低處稍弱（樂句內相對）
                 c = max(-ph["contourMax"], min(ph["contourMax"], (n["p"] - mean) * ph["contourPerSemitone"]))
                 v *= 1 + c
@@ -182,14 +242,24 @@ def render(interp, src: Path, dst: Path):
             elif not is_voice:
                 a["len"] = a["d"] * art["instrument"]
         ns[-1]["len"] = ns[-1]["d"]
+        # 逐句指定的換氣：句尾最後一個音扣掉 breath 拍（最多扣一半）
+        for b0, b1, _, br in curves:
+            if not br:
+                continue
+            last = [n for n in ns if b0 - 1e-6 <= n["t"] < b1 - 1e-6]
+            if last:
+                n = last[-1]
+                n["len"] = max(n["len"] / 2, min(n["len"], b1 - n["t"] - br))
 
     # 3. 速度：譜上的速度記號（詮釋檔可改），加上進入較慢段落前的漸慢、延長記號
     base = {round(b, 3): v for b, v in sorted(tempos) or [(0, 120)]}
     for b, bpm in piece.get("tempo", []):
         base[round(b, 3)] = bpm
-    base_l = sorted(base.items())
+    ts = interp.get("tempoScale", 1) * piece.get("tempoScale", 1)
+    base_l = sorted((b, v * ts) for b, v in base.items())
     fb = piece.get("fermataBeats", 4)
-    holds = [(b, b + fb, h) for b, h in piece.get("fermata", [])]
+    fs = interp.get("fermataScale", 1)
+    holds = [(b, b + fb, 1 + (h - 1) * fs) for b, h in piece.get("fermata", []) if 1 + (h - 1) * fs > 1.001]
     in_hold = lambda x: any(h0 - 1e-6 <= x < h1 - 1e-6 for h0, h1, _ in holds)
     pts = {k: (2, v) for k, v in base_l}                 # (優先順序, bpm)
     def put(b, v, pri):
@@ -256,7 +326,7 @@ def emit(track, events):
 
 
 if __name__ == "__main__":
-    interp = json.loads(Path(sys.argv[1]).read_text())
+    interp = load_interp(Path(sys.argv[1]))
     src, out = Path(sys.argv[2]), Path(sys.argv[3])
     out.mkdir(parents=True, exist_ok=True)
     for f in sorted(src.glob("*.mid")):
