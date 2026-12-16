@@ -745,8 +745,10 @@ function archLines(ns){return lineCuts([...ns].sort((x,y)=>x.s-y.s),n=>[n.s,n.e]
    a sung part only took the short EXPR breath and never ended a phrase. In a sung part with no lyric marks, a run longer
    than ARCH.maxS s (notes closer than CHOIR_CAST.gap s) is cut into lines as phraseArch does (lineCuts); the held note
    that ends each line, and the notes of its chord, take a comma breath (PHRASE.comma beats before the next line, at most
-   PHRASE.cap of the note) and the phrase-end fade, and phraseNums starts the next phrase there. Expression only */
-const LINE={near:.3};
+   PHRASE.cap of the note) and the phrase-end fade, and phraseNums starts the next phrase there. Expression only.
+   Every `every`-th line end only (2026-12-16, Vincent: 樂句若無指定兩句換氣一次): the choir sings two lines on one breath,
+   counted from the start of each run (a real rest starts the count again) */
+const LINE={near:.3,every:2,group:1,maxS:14};
 function lineBreaths(notes,parts,T){const voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),by={},cuts=[],
   se=n=>[T.toSec(n.t),T.toSec(n.t+(n.len??n.d))];
  for(const n of notes)if(voc[n.part])(by[n.part]||(by[n.part]=[])).push(n);
@@ -754,14 +756,24 @@ function lineBreaths(notes,parts,T){const voc=parts.map(pt=>!INSTR_PART.test(pt.
   const runs=[];let cur=[],end=-Infinity;
   a.forEach((n,i)=>{cur.push(n);end=Math.max(end,se(n)[1]);const nx=a[i+1];if(!nx||se(nx)[0]-end>=CHOIR_CAST.gap){runs.push([cur,end]);cur=[];end=-Infinity}});
   for(const[r,e0]of runs){if(e0-se(r[0])[0]<=ARCH.maxS)continue;const ps=lineCuts(r,se);
-   for(let i=0;i+1<ps.length;i++){const p=ps[i],l=p[p.length-1];cuts.push({part:+k,p,t0:l.t,x:l.t+l.d,nt:ps[i+1][0].t})}}}
+   for(let i=0;i+1<ps.length;i++){const p=ps[i],l=p[p.length-1];cuts.push({part:+k,p,t0:l.t,x:l.t+l.d,nt:ps[i+1][0].t,r0:r[0].t})}}}
  /* the choir breathes together: a line end is kept where at least half of the sung parts singing across it end a line
     within `near` beats too (a part holding on while the tune breathes does not breathe alone) */
  const sing=(k,x)=>by[k].some(n=>n.t<x-1e-6&&n.t+n.d>x-1e-6||Math.abs(n.t+n.d-x)<LINE.near),
   ends=k=>cuts.filter(c=>c.part===+k).map(c=>c.x);
  for(const c of cuts){const act=Object.keys(by).filter(k=>sing(k,c.x)),agr=act.filter(k=>ends(k).some(x=>Math.abs(x-c.x)<LINE.near));
-  if(agr.length*2<act.length)continue;const e=c.nt-PHRASE.comma;
-  for(const n of c.p)if(Math.abs(n.t-c.t0)<1e-6){n.pf=1;if(n.t+(n.len??n.d)>e)n.len=Math.max(n.d*(1-PHRASE.cap),e-n.t)}}}
+  if(agr.length*2>=act.length)c.ok=1}
+ /* one breath every LINE.every lines: the kept line ends, grouped across parts (within `near` beats), are counted in time
+    order (line ends of different parts up to LINE.group beats apart count as one); the count starts again after a rest
+    (a group whose run begins after the previous group). A part that has sung LINE.maxS s since its own last breath or rest
+    breathes at its next line end anyway (it may miss the groups it holds across, or the count may fall on them) */
+ const keep=cuts.filter(c=>c.ok).sort((a,b)=>a.x-b.x),grp=[];
+ for(const c of keep){const g=grp[grp.length-1];if(g&&c.x-g.x<=LINE.group+1e-6)g.cs.push(c);else grp.push({x:c.x,r0:c.r0,cs:[c]})}
+ let i=0,prev=null;const last={},run={};
+ for(const g of grp){g.r0=Math.max(...g.cs.map(c=>c.r0));if(prev&&g.r0>prev.x+1e-6)i=0;prev=g;const on=!(++i%LINE.every);
+  for(const c of g.cs){if(run[c.part]!==c.r0){run[c.part]=c.r0;last[c.part]=T.toSec(c.r0)}const xs=T.toSec(c.x);
+   if(!on&&xs-last[c.part]<LINE.maxS)continue;last[c.part]=xs;const e=c.nt-PHRASE.comma;
+   for(const n of c.p)if(Math.abs(n.t-c.t0)<1e-6){n.pf=1;if(n.t+(n.len??n.d)>e)n.len=Math.max(n.d*(1-PHRASE.cap),e-n.t)}}}}
 function phraseArch(notes,parts){if(!ARCH.on)return;const Q=ARCH,voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),by=new Map();
  for(const n of notes)if(voc[n.part]&&n.g!=null){const k=n.part+':'+(n.ph||0);if(!by.has(k))by.set(k,[]);by.get(k).push(n)}
  const groups=[];for(const ns of by.values()){const sp=Math.max(...ns.map(n=>n.e))-Math.min(...ns.map(n=>n.s));if(sp>Q.maxS)groups.push(...archLines(ns));else groups.push(ns)}
