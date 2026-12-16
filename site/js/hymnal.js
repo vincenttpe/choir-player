@@ -451,10 +451,15 @@ function monoOf(b){if(b.numberOfChannels<2)return b.getChannelData(0);const l=b.
 /* decoded samples → {key:{offset,gain,loop,silent}} via sample-tune.js (loaded by boot.js); empty when it is missing.
    Held instruments get a loop whose end is cross-faded into the audio before its start (written into the buffer),
    so ensemble sounds (organ, strings, choir, brass) wrap without a bump. */
-function tuneSamples(bufs,sustain){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
+/* `more`: key → RMS of the set's keys that were measured but not kept (a vowel set decodes only the keys a song sings,
+   see vowelNeed). They still count toward the per-key smoothing and the set's level, so a key gets the same gain
+   however many of its neighbours were kept (2026-12-16: tuned on the kept keys alone, a set's level came from whatever
+   range the song sang; a bass singing oh only on its quiet low keys played them up to 9 dB loud, and 17 of the 21
+   Messiah choruses had vowel keys 3-8 dB too loud) */
+function tuneSamples(bufs,sustain,more={}){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
  for(const[k,b]of Object.entries(bufs)){const d=monoOf(b);m[k]=T.measureSample(d,b.sampleRate);lv[k]=m[k].rms;
   if(sustain&&T.findLoop&&lv[k]>quiet){const L=T.findLoop(d,b.sampleRate);if(L){lp[k]=L;if(T.loopCrossfade)for(let ch=0;ch<b.numberOfChannels;ch++){const{at,tail}=T.loopCrossfade(b.getChannelData(ch),b.sampleRate,L);b.copyToChannel(tail,ch,at)}}}}
- const g=T.levelGains(lv),bank=T.bankGain?T.bankGain(lv):1,out={};for(const k of Object.keys(m))out[k]={offset:m[k].offset,gain:(g[k]??1)*bank,loop:lp[k]||null,silent:!(lv[k]>quiet),body:sustain?bodyAt(bufs[k],m[k].offset):0};return out}
+ const all={...more,...lv},g=T.levelGains(all),bank=T.bankGain?T.bankGain(all):1,out={};for(const k of Object.keys(m))out[k]={offset:m[k].offset,gain:(g[k]??1)*bank,loop:lp[k]||null,silent:!(lv[k]>quiet),body:sustain?bodyAt(bufs[k],m[k].offset):0};return out}
 /* where a held recording reaches full voice: seconds after `offset` until the 10 ms level first gets to 70% of its
    loudest in the first 1.2 s (see CHOIR_PACE) */
 function bodyAt(b,offset){const d=monoOf(b),sr=b.sampleRate,w=Math.max(1,Math.round(sr*.01)),a=Math.round(offset*sr),z=Math.min(d.length,a+Math.round(sr*1.2)),lv=[];
@@ -972,12 +977,14 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     unloaded, so the next play tries again; meanwhile — and without sample-tune.js — the synth plays. */
  loadSet(inst){if(this.samples[inst]||!SAMPLE_SETS[inst]||!this.ctx)return Promise.resolve();if(this.samplesLoading[inst])return this.samplesLoading[inst];
   const ver=(window.HYMNAL_SAMPLES_VERSION||{})[inst]||'';
-  this.samplesLoading[inst]=(async()=>{const T=window.HymnalSampleTune;if(!T||!T.unpackSampleSet)return;const out={};
+  this.samplesLoading[inst]=(async()=>{const T=window.HymnalSampleTune;if(!T||!T.unpackSampleSet)return;const out={},more={};
    try{let files=null;const kept=await SAMPLE_CACHE.get(inst,ver);
     if(kept){try{files=T.unpackSampleSet(kept)}catch(e){SAMPLE_CACHE.drop(inst)}}
     if(!files){const pack=await HymnalAPI.sampleSet(inst,ver);files=T.unpackSampleSet(pack);SAMPLE_CACHE.put(inst,ver,pack)}
-    const keep=this.keysToLoad(inst);await Promise.all(Object.entries(files).filter(([k])=>!keep||keep.includes(+k)).map(async([k,b])=>{try{out[k]=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej))}catch(e){}}))}catch(e){this.sampleFail[inst]=true;return}
-   const tune=tuneSamples(out,heldSet(inst));for(const k of Object.keys(out))if(tune[k]&&tune[k].silent)delete out[k];
+    const keep=this.keysToLoad(inst);await Promise.all(Object.entries(files).filter(([k])=>!keep||keep.includes(+k)).map(async([k,b])=>{try{out[k]=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej))}catch(e){}}));
+    /* the keys left out are measured one at a time and dropped, so the kept keys are tuned as in the full set */
+    if(keep)for(const[k,b]of Object.entries(files))if(!keep.includes(+k)){try{const d=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej));more[k]=T.measureSample(monoOf(d),d.sampleRate).rms}catch(e){}}}catch(e){this.sampleFail[inst]=true;return}
+   const tune=tuneSamples(out,heldSet(inst),more);for(const k of Object.keys(out))if(tune[k]&&tune[k].silent)delete out[k];
    if(!this.wantedSets().has(inst))return;
    if(Object.keys(out).length){this.sampleTune[inst]=tune;this.samples[inst]=out;this.sampleKeys[inst]=Object.keys(out).map(Number).sort((a,b)=>a-b);delete this.sampleFail[inst]}else this.sampleFail[inst]=true})().finally(()=>{delete this.samplesLoading[inst];UI.soundStatus()});
   return this.samplesLoading[inst]},
