@@ -7,11 +7,13 @@
    samples/ 裡也沒有清單外的音色。
 4. 可選音色都有對應的取樣（詩班依聲部、母音另有資料夾；_lite 用同一套取樣）。
 5. site/js/*.js 語法正確（node --check）。
+6. 投影片範本 site/templates/ppt-template.pptx 是 PowerPoint 能開的檔案（有簡報、母片與版面配置，16:9）。
+7. site/fonts/ 的每個字型旁邊都有授權全文（OFL.txt 等），授權要求和字型一起散布。
 
 只用 Python 標準函式庫與 node；不需要 mido。
 用法：python3 tools/check_site.py
 """
-import base64, json, re, shutil, subprocess, sys
+import base64, json, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -99,6 +101,37 @@ def check_js():
     print(f"✓ {len(js)} 個 JavaScript 檔語法")
 
 
+TEMPLATE = SITE / "templates" / "ppt-template.pptx"
+
+
+def check_template():
+    """歌單「輸出投影片」的內建範本（boot.js 的 media() 讀它；壞了按下去就失敗）"""
+    try:
+        with zipfile.ZipFile(TEMPLATE) as z:
+            names = set(z.namelist())
+            pres = z.read("ppt/presentation.xml").decode("utf-8")
+    except (OSError, KeyError, zipfile.BadZipFile) as e:
+        fail(f"投影片範本 {TEMPLATE.relative_to(SITE)} 讀不出來：{e}")
+        return
+    if not any(re.fullmatch(r"ppt/slideMasters/[^/]+\.xml", n) for n in names):
+        fail("投影片範本沒有母片")
+    if not any(re.fullmatch(r"ppt/slideLayouts/[^/]+\.xml", n) for n in names):
+        fail("投影片範本沒有版面配置")
+    if 'cx="12192000" cy="6858000"' not in pres:
+        fail("投影片範本不是 16:9（歌詞文字框的位置是照 16:9 算的）")
+    print("✓ 投影片範本")
+
+
+def check_font_licenses():
+    fonts = sorted(p for p in (SITE / "fonts").iterdir() if p.suffix.lower() in {".ttf", ".otf", ".woff", ".woff2"})
+    lic = [p for p in (SITE / "fonts").iterdir() if re.fullmatch(r"(OFL|LICEN[CS]E)(\.txt|\.md)?", p.name, flags=re.I)]
+    if fonts and not lic:
+        fail("site/fonts/ 有字型卻沒有授權全文（OFL.txt）")
+    elif lic and not any("SIL OPEN FONT LICENSE" in p.read_text(encoding="utf-8", errors="replace").upper() for p in lic):
+        fail("site/fonts/ 的授權檔不是 SIL Open Font License 全文")
+    print(f"✓ {len(fonts)} 個字型的授權")
+
+
 def main():
     c = catalog()
     if "HYMNAL_CATALOG" in c:
@@ -108,6 +141,8 @@ def main():
         if "HYMNAL_INSTS" in c:
             check_insts(c["HYMNAL_INSTS"], c["HYMNAL_SAMPLES"])
     check_js()
+    check_template()
+    check_font_licenses()
     if errors:
         print(f"\n{len(errors)} 個問題，不部署")
         sys.exit(1)
