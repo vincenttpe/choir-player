@@ -131,11 +131,18 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
     the strings (else the light piano) when a sung instrument is picked for all parts; a part picked by hand keeps its pick */
  INSTR_PART=/violin|violino|viola|cello|bassi\b|contrabass|continuo|organ|piano|orchestra|伴奏|小提琴|中提琴|大提琴|管風琴|鋼琴/i,
  voiceBacking=()=>SAMPLE_SETS.strings?'strings':'piano_lite',
- /* a part's section: by its name, else by its place from the top (average pitch) */
+ /* a part's section: by its name, else by its place from the top (average pitch).
+    A part that is not named S, A, T or B and sits low for its section moves down one (2026-12-16, Vincent:「520 開頭音色失真」
+    「524的女聲開始幾個小節音色容易失真」): 520's women's line (A3-A4, average E4) and the one-line melodies of 524, 533 and 701
+    went to the sopranos, whose recordings are thinnest at the bottom of their range, and 520's men's line (A2-E3) to the
+    tenors. In the hymns' four-part songs the soprano part averages about G4 (MIDI 67, median), the alto 63, the
+    tenor 57 and the bass 49; such a part now sings with the section whose middle it is nearer: average under `s` → altos,
+    under `t` → basses (10 parts in 8 hymns). Women stay women and men stay men */
+ CHOIR_LOW={s:65,t:53},
  choirRanks=parts=>{const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:-Infinity,
-  byPlace=ensembleInsts(parts,CHOIR_ORDER);
-  return parts.map((pt,i)=>{const nm=pt.name||'';if(/^上聲部/.test(nm))return's';if(/^下聲部/.test(nm))return't';
-   const m=/([SATB])\d?$/.exec(nm);return m?m[1].toLowerCase():byPlace[i]})},
+  byPlace=ensembleInsts(parts,CHOIR_ORDER),low=(r,pt)=>r==='s'&&avg(pt)<CHOIR_LOW.s?'a':r==='t'&&avg(pt)<CHOIR_LOW.t?'b':r;
+  return parts.map((pt,i)=>{const nm=pt.name||'';if(/^上聲部/.test(nm))return low('s',pt);if(/^下聲部/.test(nm))return low('t',pt);
+   const m=/([SATB])\d?$/.exec(nm);return m?m[1].toLowerCase():low(byPlace[i],pt)})},
  /* how far (semitones) past its section's lowest or highest recording a note may go before it borrows the next section */
  CHOIR_REACH=2,
  /* soft singing: p against mf in these recordings is the same below 1 kHz and 3-4 dB less from 2 to 8 kHz (measured
@@ -466,6 +473,21 @@ function monoOf(b){if(b.numberOfChannels<2)return b.getChannelData(0);const l=b.
    每鍵再乘上這張表（dB，拉到該套中位數，上下限 8 dB），只動這三套弦樂；樂曲強弱不動。
    表是量檔案得來的：換了這三套取樣就要重量。 */
 const KEY_TRIM={strings:{36:-3,40:-7,43:-3.5,50:-3.5,53:-1,55:-1,59:3,62:4,69:2,72:1,76:1,79:-1.5,83:0.5,86:1.5},strings_f:{36:-4.5,40:-6.5,43:-4,47:-3.5,50:-3,53:-5.5,55:-0.5,59:1,62:3.5,66:-2,69:4.5,72:8,76:4.5,79:0.5,83:4,86:3.5},contrabass:{30:3.5,31:1.5,34:2.5,36:2.5,38:1,40:-3,42:-2,45:1,49:-3.5,52:-5.5,56:-4.5,59:-3}},keyTrim=(inst,tune)=>{const t=KEY_TRIM[inst];if(t)for(const k of Object.keys(tune))if(t[k]&&tune[k])tune[k].gain*=Math.pow(10,t[k]/20)};
+/* 人聲各鍵高頻（2026-12-16，Vincent：「女低音 c-e 的音高，有些曲目會有一個不匹配的高頻聲」「有點像孩童聲音」）：
+   epic-choir 的錄音每鍵是不同時候錄的，有些鍵在 3.4–5 kHz 特別多，像換了一個聲音比較細、比較年輕的人。
+   量法：每個錄音起音後 0.3–2.6 秒，3.4–5 kHz 對 0.8–3 kHz 的能量比；比同一套前後各兩鍵的中位數多 3 dB 以上的鍵，
+   在 VOICE_HI.f（跟著移調一起移）放一個 peaking 濾波器把多出來的壓回去（最多 9 dB）。女低音伊 C4、D4 多 3.5–4 dB，
+   欸、喔、嗚的 C4 多 5.5–7 dB，啊沒有，所以「有些曲目」（唱伊、欸、喔、嗚的）才聽得到。表是量檔案得來的：換了錄音就要重量 */
+/* 女低音「啊」的 D（2026-12-16，Vincent：「女低音 啊 D的音色」）：拿每鍵的泛音包絡跟前後兩鍵平均比，
+   D4（62）的 mf 與 f 錄音在 1.4–2 kHz 多 5–7 dB、5 kHz 附近多 8–9 dB，母音偏亮、偏扁；D5（74）的 mf 在 4.5–5 kHz 多 10–11 dB。
+   上面那一個 4.2 kHz 的寬濾波器壓不到，改成每鍵自己的幾個 peaking（[頻率 Hz, dB, Q]，頻率跟著移調一起移），
+   choir_a 74 從 VOICE_HI_TRIM 拿掉換成這裡。
+   之後 Vincent：「第二個音像是由兩個音高組成」：A_ah_mf_D4 開頭 0.6 秒有一組歌者低約一個半音再滑上來，
+   所以 choir_a-62 改用 C4 移上兩個半音補（詩歌播放器的 tools/epic_choir_to_samples.py SKIP），這裡依新檔重量。
+   濾波器把這兩個鍵的響度壓低了（之後 Vincent：「音量不一樣」）：照 tuneSamples 的增益加上濾波器後量 EBU R128，
+   choir_a 62 比前後兩鍵平均小 2.4 dB、choir_a_f 62 小 0.6 dB；VOICE_BAND_MAKEUP（dB）在濾波器後補回來。
+   表是量檔案得來的：換了錄音就要重量 */
+const VOICE_HI={on:true,f:4200,q:.8},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5}},VOICE_BANDS={choir_a:{62:[[1450,-7.5,1.2],[4850,-8.5,1.6]],74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-7.5},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-6,50:-3.5,56:-5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5.5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{60:-5.5,78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{62:-3.5,74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-9,60:-5.5,64:-3.5,66:-4.5,70:-3,78:-3},oo_b:{42:-6,48:-7,50:-6.5,58:-3,62:-4},oo_s:{64:-6,66:-7,70:-4,74:-5,78:-7},oo_t:{48:-6.5,62:-6.5,70:-4.5}};
 function tuneSamples(bufs,sustain,more={},eff=null){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
  for(const[k,b]of Object.entries(bufs)){const d=monoOf(b);m[k]=T.measureSample(d,b.sampleRate);lv[k]=m[k].rms;
   if(sustain&&T.findLoop&&lv[k]>quiet){const L=T.findLoop(d,b.sampleRate);if(L){lp[k]=L;if(T.loopCrossfade)for(let ch=0;ch<b.numberOfChannels;ch++){const{at,tail}=T.loopCrossfade(b.getChannelData(ch),b.sampleRate,L);b.copyToChannel(tail,ch,at)}}}}
@@ -558,7 +580,7 @@ const SAMPLE_CACHE={key:k=>'samples:'+k,
 function defaultLang(){const l=(navigator.language||'zh-TW').toLowerCase();
  if(/^zh-(cn|sg|hans)/.test(l))return 'chs';if(/^zh-(hk|mo)/.test(l))return 'yue';if(l.startsWith('zh'))return 'cht';return 'eng'}
 const S={stack:[{name:'songs'}],tab:'songs',query:'',lang:defaultLang(),fontSize:21,songTab:'lyrics',editingLyric:false,plEdit:false,
- playlists:[],edits:{},userSongs:[],settings:{inst:'piano_lite',soft:false,expr:true,color:true,nums:false,mine:'',zoom:1,tempo:1,bpm:{},tr:{},repeat:false},draft:null};
+ playlists:[],edits:{},userSongs:[],settings:{inst:'piano_lite',soft:false,expr:true,color:true,nums:false,mine:'',zoom:1,tempo:1,interp:'',bpm:{},tr:{},repeat:false},draft:null};
 /* every save reports a write that didn't land: a toast right after the action (it replaces 已加入／已儲存) and a notice
    that stays under the header until that data is written. With no database at all the notice is already up from boot */
 const STORE_MSG={open:'這次的修改不會保存：這個瀏覽器沒有讓詩歌本使用儲存空間（例如私密瀏覽），之前存的歌單也讀不到。關掉頁面前，請到「說明」匯出備份。',
@@ -805,6 +827,28 @@ function phraseArch(notes,parts){if(!ARCH.on)return;const Q=ARCH,voc=parts.map(p
    db=ns.map(n=>Q.db*Math.max(0,Math.min(1,n===pk?1:x((n.s+n.e)/2)))),w=ns.map(n=>n.g*n.g*Math.max(1e-3,n.e-n.s)),
    W=w.reduce((a,v)=>a+v,0),off=-10*Math.log10(ns.reduce((a,n,i)=>a+w[i]*Math.pow(10,db[i]/10),0)/W);
   ns.forEach((n,i)=>{n.ar=db[i]+off;n.g*=Math.pow(10,n.ar/20)})}}
+/* single-note jumps in hymns (2026-12-16, Vincent:「506 男生會有幾個音突然大聲」→「不只男聲聲部，有不同的母音音量會明顯不同」):
+   hymn MIDI files write a few notes a little harder (506: tenor and soprano 78 against 73 on the downbeat every two bars),
+   and with the strong-beat lift and velPow such a note came out 3-6 dB above the notes on either side (62 of the 214
+   hymns had notes 3 dB or more over their neighbours, 506 had 44). It also crossed the choir's forte line (.84) alone,
+   so that one note was sung from the f recording, brighter and with another vowel colour than the notes around it, and
+   the next note went back to mf: in 208 of the 214 hymns some sung note did that. Now, in songs without lyric marks (the
+   hymns; Messiah's interpreted accents stay as written), a sung note is at most `cap` dB above its neighbours in the
+   same part (the geometric mean of the notes just before and after it; a neighbour more than `gap` s away is left out,
+   so the first note of a louder line keeps its level), and its timbre (f cross-fade, vowel forte shelf, soft shelf)
+   follows the passage, the geometric mean of the note and its neighbours, never brighter than the note itself (n.gl).
+   A loud passage still sings from the f recordings, and a crescendo still grows, because its neighbours grow with it.
+   n.hc is the factor a capped note's gain was scaled by (<1), as n.ar is for the phrase arch */
+const ACCENT={on:true,cap:2,gap:1};
+function hymnAccents(ns,parts){if(!ACCENT.on||ns.some(n=>n.lb!=null))return;
+ const by={},g=n=>n.g??velGain(n.v);for(const n of ns){if(INSTR_PART.test(parts[n.part].name||''))continue;(by[n.part]=by[n.part]||[]).push(n)}
+ const gm=a=>Math.pow(a.reduce((x,y)=>x*y,1),1/a.length);
+ for(const a of Object.values(by)){a.sort((x,y)=>x.s-y.s);
+  const near=i=>[a[i-1]&&a[i].s-a[i-1].e<=ACCENT.gap?i-1:-1,a[i+1]&&a[i+1].s-a[i].e<=ACCENT.gap?i+1:-1].filter(j=>j>=0);
+  const g0=a.map(g),lim=Math.pow(10,ACCENT.cap/20);
+  a.forEach((n,i)=>{const nb=near(i);if(nb.length){const top=gm(nb.map(j=>g0[j]))*lim;if(g0[i]>top){n.g=top;n.hc=top/g0[i]}}});
+  const g1=a.map(g);
+  a.forEach((n,i)=>{const nb=near(i);if(nb.length){const lv=gm([g1[i],...nb.map(j=>g1[j])]);if(lv<g1[i]-1e-6)n.gl=lv}})}}
 function flatten(m,expr){
  const out=[];
  m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
@@ -817,7 +861,7 @@ function flatten(m,expr){
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
- if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
+ if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);if(expr)hymnAccents(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
 }
 
 /* ---------- synthesizer + player ---------- */
@@ -915,7 +959,14 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   else{this.enabled=Array(n).fill(true);this.vol=Array(n).fill(1);this.pinst=Array(n).fill('')}
   this.weighMine();this.gains=[];if(this.ctx)this.buildGains();UI.player()},
  /* 開關表情：重算這首的時間，停在同一拍上（秒數會因結尾漸慢而不同） */
- setExpr(on){S.settings.expr=!!on;S.settings.exprSet=true;save.st();const sc=this.song&&hasScore(this.song)?getScore(this.song):null;if(!sc||!this.fl)return;
+ setExpr(on){S.settings.expr=!!on;S.settings.exprSet=true;save.st();this.reflatten()},
+ /* 換詮釋（INTERPS）：參數換好，正在播的歌從同一拍接著用新的表情播；殘響沒自己調過的跟著這套的預設 */
+ /* 換一套 MIDI（2026-12-16 外部評估 P4、Vincent「P4+P1」）：彌賽亞播放器的詮釋是另一份 MIDI，換的時候不重新載入頁面。
+    每首換上新的 MIDI、丟掉解析好的譜；正在播的歌從同一拍接著播，聲部開關、音量、移調、速度都不動 */
+ swapMidi(map){let hit=false;for(const s of BASE){const m=map[s.id];if(typeof m!=='string'||m===s.midi)continue;s.midi=m;s.score=null;delete s.midiError;if(s===this.song)hit=true}
+  this.ensCache=null;if(hit)this.reflatten()},
+ setInterp(id){S.settings.interp=applyInterp(id);save.st();if(this.wet&&this.ctx)this.wet.gain.setTargetAtTime(reverbWet(S.settings.reverb),this.ctx.currentTime,.02);this.reflatten()},
+ reflatten(){const sc=this.song&&hasScore(this.song)?getScore(this.song):null;if(!sc||!this.fl)return;
   const was=this.active(),tail=this.now()>=this.fl.dur,beat=this.fl.T.toBeat(this.now());this.halt();this.fl=flatten(sc,S.settings.expr);this.setRoom();this.pos=Math.min(this.fl.dur,this.fl.T.toSec(beat));
   /* 最後一個音已經結束、還在收尾的那一瞬間切換：照常結束（或換下一首），不要從頭再播 */
   if(was&&tail)this.ended();else if(was)this.play();else UI.player()},
@@ -1032,6 +1083,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    env=desk&&(desk.atk||desk.rel)?{...env1,...(desk.atk?{atk:desk.atk}:{}),...(desk.rel?{rel:Math.min(env1.rel,desk.rel)}:{})}:env1;
   if(pace)src.offsetSec=tn.offset+pace.skip;
   let head=src;if(STRING_TONE.sets.has(inst)&&STRING_TONE.db){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=STRING_TONE.f;h.gain.value=STRING_TONE.db;src.connect(h);head=h;if(STRING_TONE.lp){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=STRING_TONE.lp;h.connect(l);head=l}}
+  const ht=VOICE_HI.on&&VOICE_HI_TRIM[lay]?.[k];if(ht){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=Math.min(16000,VOICE_HI.f*rate);h.Q.value=VOICE_HI.q;h.gain.value=ht;head.connect(h);head=h}
+  if(VOICE_HI.on)for(const[bf,bg,bq]of VOICE_BANDS[lay]?.[k]||[]){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=Math.min(16000,bf*rate);h.Q.value=bq;h.gain.value=bg;head.connect(h);head=h}
+  const mk=VOICE_HI.on&&VOICE_BAND_MAKEUP[lay]?.[k];if(mk){const h=c.createGain();h.gain.value=Math.pow(10,mk/20);head.connect(h);head=h}
   const sf=SOFT_STANDIN[inst],L0=LAYERS[inst];if(sf&&L0&&lv<L0[0][1]&&l0!==L0[0][0]){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=sf.f;h.gain.value=sf.db;head.connect(h);head=h}
   if(env.bright&&vel<1){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=Math.min(20000,brightCut(vel,440*Math.pow(2,(p-69)/12)));head.connect(l);l.connect(g)}else head.connect(g);
   /* the attack never runs past half the note; playback lasts until the release has died away (5 time constants) */
@@ -1093,12 +1147,12 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const last=run[run.length-1],T0=run.map(x=>when+(x.s-n.s)/tp),T=T0,E=run.map((x,i)=>i<run.length-1?T[i+1]:T[i]+(Math.min(x.e,lim)-x.s)/tp),
    dc=dictionOf(ns,n,last,E[E.length-1]-T[T.length-1]),env0=SAMPLE_ENV[inst]||{atk:.03,rel:.2},
    env=dc?{...env0,...(dc.atk?{atk:dc.atk}:{}),...(dc.rel?{rel:Math.min(env0.rel,dc.rel)}:{})}:env0,tEnd=E[E.length-1]+(dc&&dc.cut!=null?-dc.cut:legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):0),
-   v0=n.g??velGain(n.v??.8),G=run.map(x=>x.g??velGain(x.v??.8)),g=c.createGain(),oscs=[];
-  g.gain.value=1;let sh=null;if(v0<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-v0)/CHOIR_SOFT.span);sh.connect(dest)}g.connect(sh||dest);
-  const l0=layerOf(inst,XFADE[inst]?0:v0,k=>!!this.samples[k]),xl=XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,v0):0,
+   v0=n.g??velGain(n.v??.8),tv=n.gl??v0,G=run.map(x=>x.g??velGain(x.v??.8)),g=c.createGain(),oscs=[];
+  g.gain.value=1;let sh=null;if(tv<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-tv)/CHOIR_SOFT.span);sh.connect(dest)}g.connect(sh||dest);
+  const l0=layerOf(inst,XFADE[inst]?0:v0,k=>!!this.samples[k]),xl=XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,tv):0,
    layers=xw>0?[[l0,Math.cos(xw*Math.PI/2)],[xl,Math.sin(xw*Math.PI/2)]]:[[l0,1]],dipK=Math.pow(10,MELISMA.dip/20),gl=MELISMA.glide,xf=MELISMA.xf;
   let stopAt=when;
-  const sungV=baseOf(this.partInst(n.part))==='choir'&&VOWEL_F[inst],fw=sungV?vowelW(inst,v0):0;
+  const sungV=baseOf(this.partInst(n.part))==='choir'&&VOWEL_F[inst],fw=sungV?vowelW(inst,tv):0;
   for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,cl=(x,r)=>Math.min(r[1],Math.max(r[0],x)),
    /* the same two groups of singers as the plain notes (CHOIR_CAST): the second takes the part's lag and pitch lean */
    lag=cast&&sg0.lag?cl(cast.lag,sg0.lag):rnd(sg0.lag),cents=cast?(sg0.cents?Math.sign(cast.side)*cl(Math.abs(cast.side),sg0.cents):cast.cents):rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g,
@@ -1129,7 +1183,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
   if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest,cast))return;
   const dic=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,dur):null,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{})}:{};
-  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),vel=v0*hu.vg;
+  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),tv=n.gl!=null&&n.g?v0*n.gl/n.g:v0,vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):end;
   g.gain.setValueAtTime(0,when);let out=dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
@@ -1139,7 +1193,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(live&&CHOIR_SWELL.on&&CHOIR_SEC.has(inst)&&!n.sw&&S.settings.expr&&dur>=CHOIR_SWELL.min){const W=CHOIR_SWELL,f=Math.min(1,(dur-W.min)/(W.full-W.min)),db=x=>Math.pow(10,x*f/20),sg=c.createGain();
    sg.gain.setValueAtTime(db(W.start),when);sg.gain.linearRampToValueAtTime(db(W.up),when+dur*W.peak);sg.gain.linearRampToValueAtTime(db(W.end),when+dur);sg.connect(out);out=sg}
   if(live&&inst==='piano'&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pitchPan(p);pn.connect(out);out=pn}
-  let sh=null;if(live&&CHOIR_SEC.has(inst)&&v0<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-v0)/CHOIR_SOFT.span);sh.connect(out)}const tgt=live&&inst0==='choir'?vowelTone(c,inst,vowelW(inst,v0),sh||out):sh||out;g.connect(tgt);
+  let sh=null;if(live&&CHOIR_SEC.has(inst)&&tv<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-tv)/CHOIR_SOFT.span);sh.connect(out)}const tgt=live&&inst0==='choir'?vowelTone(c,inst,vowelW(inst,tv),sh||out):sh||out;g.connect(tgt);
   if(live&&se.pedal&&dest.res&&damp>end+.05)g.connect(dest.res);
   const osc=(type,freq,amp,det=0,target=g)=>{const o=c.createOscillator();o.type=type;o.frequency.value=freq;o.detune.value=det;
    if(amp!==1){const a=c.createGain();a.gain.value=amp;o.connect(a).connect(target)}else o.connect(target);oscs.push(o);return o};
@@ -1150,7 +1204,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const strike=(pk,dec,rel)=>{g.gain.linearRampToValueAtTime(pk,when+.004);g.gain.setTargetAtTime(0,when+.004,dec/3);if(rel!=null)g.gain.setTargetAtTime(0,end,rel)};
   const vib=(targets,rate,cents,delay=0)=>{const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=rate;lg.gain.setValueAtTime(0,when);lg.gain.linearRampToValueAtTime(cents,when+delay+.05);lfo.connect(lg);targets.forEach(t=>lg.connect(t.detune));oscs.push(lfo)};
   let stopAt=end+.5;
-  const xl=live&&XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,v0):0;let xg=null,xStop=0;
+  const xl=live&&XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,tv):0;let xg=null,xStop=0;
   const dk=CHOIR_SEC.has(inst)?CHOIR_ENS:DESK,ens=live&&dk.on&&(dk===CHOIR_ENS||DESK.sets.has(inst)),drift=ens||dic?{...(ens?{cents:cast?cast.cents+(Math.random()*2-1)*CHOIR_CAST.wob:(Math.random()*2-1)*dk.drift}:{}),...art}:null,vm=ens?vel*dk.main:vel;
   const sp=live?(xw>0?this.sampleVoice(inst,p,vm*Math.cos(xw*Math.PI/2),when,end,g,oscs,damp,0,drift):this.sampleVoice(inst,p,vm,when,end,g,oscs,damp,XFADE[inst]?0:v0,drift)):0;
   if(sp&&xw>0){xg=c.createGain();xg.gain.setValueAtTime(0,when);xg.connect(out);xStop=this.sampleVoice(inst,p,vm*Math.sin(xw*Math.PI/2),when,end,xg,oscs,damp,1e9,drift);if(!xStop){xg.disconnect();xg=null}}
@@ -2054,6 +2108,30 @@ function refreshQuick(){const q=$('#qsum'),v=view();if(q&&v.name==='song'){const
 /* the value between − and ＋, and the key it lands on: "+2 F/G" */
 const trNum=n=>(n>0?'+':'')+n;
 const trKeyHTML=s=>{const n=trFor(s),k=keyText(s);return n&&k?`<span class="trkey">${esc(shiftKey(k,n))}</span>`:''};
+/* 詮釋（2026-12-16，Vincent 看到彌賽亞播放器能換詮釋，問詩歌本「在哪裡可以更換詮釋」→「要做」）：詩歌本的表情是播放時照譜算的，
+   沒有另外做好的檔案，所以一套詮釋就是把表情參數換一組：收尾漸慢與最後和弦延長多少、強弱拉開多少、強弱拍差多少、句尾怎麼留氣與漸弱、
+   圓滑重疊多少、長音裡的漸強弱與樂句起伏多少、預設殘響多少。沒寫到的照預設。速度、移調、音色、自己調過的殘響照各人的設定不動。
+   和彌賽亞一樣分練唱、室內合唱、大型合唱、抒情四套（Vincent 2026-12-16 選的）。表情關掉時只有殘響跟著換 */
+const INTERP_TUNE={EXPR,PHRASE,PLAIN,ARCH,LEAN,SUBJECT,LEGATO,CHOIR_SWELL,REVERB},
+ INTERP_BASE=Object.fromEntries(Object.entries(INTERP_TUNE).map(([k,o])=>[k,{...o}]));
+const INTERPS=[
+ {id:'',label:'預設'},
+ /* 練唱：速度不變（2026-12-16 外部評估 P1、Vincent「P4+P1」：練唱要能跟著數拍子，收尾不漸慢、最後和弦不拉長，
+    和彌賽亞練唱版「不在終止前漸慢」一致）、強弱與強弱拍都收小、長音不漸強弱、句子乾淨分開、殘響少，聽得清楚每個音 */
+ {id:'rehearsal',label:'練唱版',set:{EXPR:{ritTo:1,hold:1,velPow:2.5,velMax:3,gainMax:2.5,beatMid:-1,beatWeak:-2},PLAIN:{weak:-1.2,mid:-.6},
+  ARCH:{on:false},LEAN:{on:false},CHOIR_SWELL:{on:false},LEGATO:{lap:.05},PHRASE:{fade:.85,fadeStop:.75},REVERB:{def:.15}}},
+ /* 室內合唱：小編制，強弱細、起伏收斂，句尾輕輕放、殘響近 */
+ {id:'chamber',label:'室內合唱版',set:{EXPR:{ritTo:.78,hold:1.4,velPow:3,velMax:3.5,gainMax:3},ARCH:{db:2,range:2.5},
+  CHOIR_SWELL:{up:1.2,end:-1.2},PHRASE:{comma:.28,stop:.45},LEGATO:{lap:.07},REVERB:{def:.18}}},
+ /* 大型合唱：強弱拉更開、強拍更明顯、收尾更慢、最後和弦拉更長、長音漸強更多、主題更突出、殘響大 */
+ {id:'grand',label:'大型合唱版',set:{EXPR:{ritTo:.62,hold:1.9,velPow:4.2,velMax:5.5,gainMax:5,beatMid:-1.8,beatWeak:-3.5},PLAIN:{weak:-2.2,mid:-1.1},
+  ARCH:{db:3.5,range:4},CHOIR_SWELL:{up:2.2,end:-2},SUBJECT:{lift:3},PHRASE:{stop:.6,fadeStop:.5},REVERB:{def:.4}}},
+ /* 抒情：音與音連得更緊、強弱拍淡、句尾留氣短而漸弱長、樂句與和聲起伏大、收尾慢而長 */
+ {id:'lyrical',label:'抒情版',set:{EXPR:{ritTo:.66,hold:1.8,beatMid:-1,beatWeak:-2,breath:.08},PLAIN:{weak:-1.2,mid:-.6},LEGATO:{lap:.12},
+  PHRASE:{comma:.24,stop:.4,fade:.8,fadeStop:.6},ARCH:{db:3.5,range:3.5},LEAN:{up:2.2,down:-2},CHOIR_SWELL:{up:2.2,peak:.5},REVERB:{def:.32}}}];
+const interpOf=id=>INTERPS.find(x=>x.id===id)||INTERPS[0];
+/* 先全部回到預設，再蓋上這套的值；回傳實際用的 id（不認得的回到預設） */
+function applyInterp(id){const it=interpOf(id);for(const[k,o]of Object.entries(INTERP_TUNE))Object.assign(o,INTERP_BASE[k],(it.set||{})[k]);return it.id}
 function quickBar(s){const st=S.settings,b=bpmFor(s),o=Math.round(baseBpm(s)),n=trFor(s);
  return `<div class="quick" id="quick" aria-label="練唱設定" ${S.quickOpen?'':'hidden'}>
   <label class="qgrp" for="qinst">音色<select id="qinst">${instOptions(st.inst)}</select></label>
@@ -2568,6 +2646,7 @@ let qSay;main.addEventListener('input',e=>{if(e.target.id==='q'){S.query=e.targe
 main.addEventListener('change',async e=>{
 if(e.target.id==='qbpm'){const v=view();setBpm(getSong(v.id),e.target.value);e.target.value=bpmFor(getSong(v.id));return}
  if(e.target.id==='qinst'){setAllInst(e.target.value);return}
+ if(e.target.id==='qinterp'){P.setInterp(e.target.value);refreshQuick();return}
  if(e.target.id==='loopA'||e.target.id==='loopB'){const s=getSong(view().id);if(!s)return;let a=+$('#loopA').value,b=+$('#loopB').value;
   if(b<a){if(e.target.id==='loopA')b=a;else a=b}setLoop(s,a,b,!!(S.loop&&S.loop.id===s.id));return}
  if(e.target.id==='f-midi'&&e.target.files[0]){readDraftForm();try{const m=parseMidi(await e.target.files[0].arrayBuffer());S.draft.score=prepareScore(m);
@@ -2682,7 +2761,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.innerHTML)closeSheet()
  if(Array.isArray(pl))S.playlists=pl;
  else S.playlists=[{id:'p-demo',name:'主日敬拜（範例）',songs:BASE.filter(hasScore).slice(0,3).map(s=>s.id)}];
  if(ed)S.edits=ed;if(Array.isArray(us))S.userSongs=us;
- if(st){const{lang,fontSize,...rest}=st;/* 表情預設改成開之前存下的 expr:false 不是使用者關的；親手切換過（exprSet）才照存的值 */if(!rest.exprSet)delete rest.expr;/* the old single transpose for every song can't be pinned on one song; it starts again from the original key */delete rest.transpose;delete rest.tr;Object.assign(S.settings,rest);S.settings.tr={};S.settings.inst=instKey(S.settings.inst);if(lang)S.lang=lang;if(fontSize)S.fontSize=fontSize}
+ if(st){const{lang,fontSize,...rest}=st;/* 表情預設改成開之前存下的 expr:false 不是使用者關的；親手切換過（exprSet）才照存的值 */if(!rest.exprSet)delete rest.expr;/* the old single transpose for every song can't be pinned on one song; it starts again from the original key */delete rest.transpose;delete rest.tr;Object.assign(S.settings,rest);S.settings.tr={};S.settings.inst=instKey(S.settings.inst);S.settings.interp=applyInterp(S.settings.interp);if(lang)S.lang=lang;if(fontSize)S.fontSize=fontSize}
  const h=decodeURIComponent(location.hash.slice(1)),hs=history.state;navReady=true;
  /* reload: the history entry still holds where we were */
  if(hs&&Array.isArray(hs.hy)&&hs.hy.length&&!/^pl-/i.test(h)){S.stack=hs.hy.map(x=>({...x}));S.tab=hs.tab||S.stack[0].name;if(view().name==='edit')S.stack.pop()}
@@ -2691,5 +2770,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.innerHTML)closeSheet()
   if(deep){S.tab=deep.tab;S.stack=[deep.stack[0]];history.replaceState(navState(0),'',location.pathname);S.stack=deep.stack;pushNav()}
   else history.replaceState(navState(0),'',location.pathname)}
  render();
+ /* 給包著這個引擎的頁面（彌賽亞播放器的 boot.js）：換詮釋時換 MIDI、換表情參數，不必重新載入 */
+ window.HymnalPlayer={setInterp:id=>{P.setInterp(id);refreshQuick();return S.settings.interp},swapMidi:map=>P.swapMidi(map||{})};
+ window.dispatchEvent(new Event('hymnal-ready'));
 })();
 })();

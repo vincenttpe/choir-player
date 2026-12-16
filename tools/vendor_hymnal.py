@@ -27,6 +27,10 @@ PATCHES = [
      "${window.HYMNAL_CREDIT||''}經文取自《和合本》。"),
     ('<div class="sub">給詩班與小組的電子歌本：看歌詞、看譜、分部練唱、排歌單。</div>',
      '<div class="sub">${window.HYMNAL_ABOUT||\'\'}</div>'),
+    # 詮釋（2026-12-16）：獨立版的詮釋是另一份 MIDI，選單在畫面上方（boot.js），同時換表情參數；
+    # 練唱設定裡詩歌本自己的「詮釋」選單拿掉，免得兩個選單各說各的
+    ("""  <label class="qgrp" for="qinterp">詮釋<select id="qinterp">${INTERPS.map(x=>`<option value="${x.id}"${x.id===interpOf(st.interp).id?' selected':''}>${x.label}</option>`).join('')}</select></label>\n""",
+     ""),
 ]
 GLOBAL = [
     ("和聲詩歌本", APP),
