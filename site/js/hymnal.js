@@ -152,8 +152,10 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
    above 2 kHz (ah 2.5-6), so a high shelf from 2 kHz sized to give that same rise through this engine (dB, at most 6, so
    oo and oh keep their colour), then a level change that keeps a forte vowel as loud next to forte ah as it is at mf.
    The cross-fade weight of ah scales both; in a melisma the second singer, who sings the other ah layer, gets the other
-   weight. VOWEL_F: [shelf dB, level dB] */
-const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,oh_b:-2.5,oo_b:3},
+   weight. VOWEL_F: [shelf dB, level dB]
+   VOWEL_ALIGN.trim (dB): with alignVowels on (hymns), the bass sets measured again on hymns 382, 343 and 326 against
+   the same notes sung on ah want eh_b and oh_b .7 dB up and oo_b 1.5 dB down from VOWEL_LEVEL (2026-12-16). */
+const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,oh_b:-2.5,oo_b:3},VOWEL_ALIGN={on:true,max:6,lead:.45,trim:{eh_b:.7,oh_b:.7,oo_b:-1.5}},
  VOWEL_F={ee_s:[4,-.5],eh_s:[2.9,-.6],oh_s:[6,-.6],oo_s:[6,-.4],ee_a:[3.8,.1],eh_a:[5.6,-.2],oh_a:[6,.2],oo_a:[6,.6],
   ee_t:[4.2,-1.1],eh_t:[4.6,-1],oh_t:[4,-.3],oo_t:[6,-.1],ee_b:[3.2,-1.6],eh_b:[2.5,-1.1],oh_b:[4.6,-.8],oo_b:[5.3,-.9]},
  VOWEL_FQ={shelf:2000},
@@ -186,8 +188,9 @@ const MELISMA={on:true,max:.45,min:3,span:1,len:3,glide:.05,dip:-2.5,dipT:.03,xf
  singers:[{w:.85},{w:.55,alt:true,cents:[5,10],lag:[.01,.025]}]},
  melNext=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
   let r=null;for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x===n||x.part!==n.part)continue;if(r)return null;r=x}return r};
-/* the next note x ends a melisma run that started at n: it starts a new syllable, or sings another vowel */
-const melStop=(x,n)=>x.lb!=null||(x.vw||'ah')!==(n.vw||'ah');
+/* the next note x ends a melisma run that started at n: it starts a new syllable (a lyric mark, or a hymn syllable from
+   applySung, n.sy), or sings another vowel */
+const melStop=(x,n)=>x.lb!=null||!!x.sy||(x.vw||'ah')!==(n.vw||'ah');
 const CHOIR_PACE={short:.25,long:.9,depth:.6,rel:.45,relMin:.08,lap:.2,db:-1.5},
  choirPace=(dur,body,env)=>{const f=Math.max(0,Math.min(1,(CHOIR_PACE.long-dur)/(CHOIR_PACE.long-CHOIR_PACE.short)));if(!f)return null;
   return{skip:f*CHOIR_PACE.depth*(body||0),atk:env.atk,rel:Math.min(env.rel,Math.max(CHOIR_PACE.relMin,env.rel+(dur*CHOIR_PACE.rel-env.rel)*f)),gain:Math.pow(10,f*CHOIR_PACE.db/20)}};
@@ -347,7 +350,7 @@ const CHOIR_CAST={on:true,gap:.6,lead:.012,cents:3,vel:.04,bright:2,f:2500,note:
    s early (never more than `max` of the note) and dies in `rel`; the stop's own note comes in with attack `atk`;
    before a fricative the cut is shorter and there is no overlap; before a liquid or a vowel the legato overlap stays
    and the new syllable swells in over `atk`. Songs without lyric events, and notes inside a melisma, are unchanged */
-const DICTION={on:true,p:{cut:.04,rel:.04,atk:.012},f:{cut:.015,rel:.08,atk:.025},l:{atk:.05},v:{atk:.055},max:.2},
+const DICTION={on:true,p:{cut:.04,rel:.04,atk:.012},hp:{atk:.012},hf:{atk:.025},f:{cut:.015,rel:.08,atk:.025},l:{atk:.05},v:{atk:.055},max:.2},
  onsetOf=sy=>{const w=String(sy||'').toLowerCase().replace(/[^a-z]/g,'');if(!w)return null;
   if(/^(hour|hon|heir)/.test(w))return'v';if(/^(kn|gn|wr|wh(?!o))/.test(w))return'l';if(/^(sh|th|ph|who|[sfvzh]|c[eiy])/.test(w))return'f';
   if(/^(ch|j|q|x|[ptkbdgc])/.test(w))return'p';if(/^[lrmnwy]/.test(w))return'l';return'v'},
@@ -456,16 +459,28 @@ function monoOf(b){if(b.numberOfChannels<2)return b.getChannelData(0);const l=b.
    however many of its neighbours were kept (2026-12-16: tuned on the kept keys alone, a set's level came from whatever
    range the song sang; a bass singing oh only on its quiet low keys played them up to 9 dB loud, and 17 of the 21
    Messiah choruses had vowel keys 3-8 dB too loud) */
-function tuneSamples(bufs,sustain,more={}){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
+/* 弦樂各鍵響度（2026-12-16，Vincent：「第四首伴奏低音提琴音量確認」）：FluidR3 的 strings／strings_f／contrabass 取樣，
+   照 tuneSamples 的平滑（起音後 0.3 秒 RMS、只修單鍵跳動、保留高低走勢）校過之後，用 EBU R128 量實際響度，
+   strings 的 40–50 鍵仍比 59–62 鍵大 6–11 dB，strings_f 的低音區比 69–76 大 8–12 dB。〈因有一嬰孩〉前奏低音提琴
+   正好落在大的那段、小提琴落在小的那段，兩部記譜同為 f，聽起來低音比小提琴大約 8 dB（第一首的前奏約 0 dB）。
+   每鍵再乘上這張表（dB，拉到該套中位數，上下限 8 dB），只動這三套弦樂；樂曲強弱不動。
+   表是量檔案得來的：換了這三套取樣就要重量。 */
+const KEY_TRIM={strings:{36:-3,40:-7,43:-3.5,50:-3.5,53:-1,55:-1,59:3,62:4,69:2,72:1,76:1,79:-1.5,83:0.5,86:1.5},strings_f:{36:-4.5,40:-6.5,43:-4,47:-3.5,50:-3,53:-5.5,55:-0.5,59:1,62:3.5,66:-2,69:4.5,72:8,76:4.5,79:0.5,83:4,86:3.5},contrabass:{30:3.5,31:1.5,34:2.5,36:2.5,38:1,40:-3,42:-2,45:1,49:-3.5,52:-5.5,56:-4.5,59:-3}},keyTrim=(inst,tune)=>{const t=KEY_TRIM[inst];if(t)for(const k of Object.keys(tune))if(t[k]&&tune[k])tune[k].gain*=Math.pow(10,t[k]/20)};
+function tuneSamples(bufs,sustain,more={},eff=null){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
  for(const[k,b]of Object.entries(bufs)){const d=monoOf(b);m[k]=T.measureSample(d,b.sampleRate);lv[k]=m[k].rms;
   if(sustain&&T.findLoop&&lv[k]>quiet){const L=T.findLoop(d,b.sampleRate);if(L){lp[k]=L;if(T.loopCrossfade)for(let ch=0;ch<b.numberOfChannels;ch++){const{at,tail}=T.loopCrossfade(b.getChannelData(ch),b.sampleRate,L);b.copyToChannel(tail,ch,at)}}}}
- const all={...more,...lv},g=T.levelGains(all),bank=T.bankGain?T.bankGain(all):1,out={};for(const k of Object.keys(m))out[k]={offset:m[k].offset,gain:(g[k]??1)*bank,loop:lp[k]||null,silent:!(lv[k]>quiet),body:sustain?bodyAt(bufs[k],m[k].offset):0};return out}
+ const all={...more,...lv},g=T.levelGains(all),bank=T.bankGain?T.bankGain(all):1,out={};if(eff)for(const k of Object.keys(m))if(lv[k]>quiet)eff[k]=noteLevel(bufs[k],m[k].offset)*(g[k]??1)*bank;for(const k of Object.keys(m))out[k]={offset:m[k].offset,gain:(g[k]??1)*bank,loop:lp[k]||null,silent:!(lv[k]>quiet),body:sustain?bodyAt(bufs[k],m[k].offset):0};return out}
+/* how loud a recording sounds as a short sung note: RMS from 50 ms to 550 ms after its onset. The 0.3 s onset
+   window that levels the keys reads a slow-starting low vowel (oh at B2 takes about 0.2 s to open) as far quieter
+   than it sounds, so vowel-to-ah alignment uses this window instead (2026-12-16). */
+function noteLevel(b,offset){const d=monoOf(b),sr=b.sampleRate,a=Math.round((offset+.05)*sr),z=Math.min(d.length,Math.round((offset+.55)*sr));
+ let e=0;for(let i=a;i<z;i++)e+=d[i]*d[i];return z>a?Math.sqrt(e/(z-a)):0}
 /* where a held recording reaches full voice: seconds after `offset` until the 10 ms level first gets to 70% of its
    loudest in the first 1.2 s (see CHOIR_PACE) */
 function bodyAt(b,offset){const d=monoOf(b),sr=b.sampleRate,w=Math.max(1,Math.round(sr*.01)),a=Math.round(offset*sr),z=Math.min(d.length,a+Math.round(sr*1.2)),lv=[];
  for(let i=a;i+w<=z;i+=w){let e=0;for(let j=i;j<i+w;j++)e+=d[j]*d[j];lv.push(e/w)}const top=Math.max(0,...lv);if(!top)return 0;
  const i=lv.findIndex(e=>e>=top*.49);return i<0?0:i*w/sr}
-function getScore(s){if(!s)return null;if(!s.score&&s.midi){try{s.score=prepareScore(parseMidi(b64buf(s.midi)))}catch(e){s.midi=null;s.midiError=e.message}}return s.score||null}
+function getScore(s){if(!s)return null;if(!s.score&&s.midi){try{s.score=applySung(prepareScore(parseMidi(b64buf(s.midi))),s.sung)}catch(e){s.midi=null;s.midiError=e.message}}return s.score||null}
 /* the score as engraved for this song's transpose: every pitch and every key signature moved together, so the
    auto staff shows the key that is played (it used to stay in the original key while the audio moved).
    A key signature is re-chosen from the new tonic (the major key with the fewest accidentals; F# over Gb), the
@@ -794,7 +809,7 @@ function flatten(m,expr){
  const out=[];
  m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
-  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{})};out.push(prev)}});
+  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{}),...(n.sy?{sy:1}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
  const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){const plain=plainDyn(m);exprShape(out,m.parts.length,plain);exprBeats(m,out,T,plain);harmonyLean(out,m.parts);lineBreaths(out,m.parts,T)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
@@ -894,7 +909,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  applyGains(){this.weighMine();if(!this.ctx)return;const t=this.ctx.currentTime;this.gains.forEach((g,i)=>{g.gain.setTargetAtTime(this.gainFor(i),t,.015);if(g.res)g.res.gain.setTargetAtTime(PEDAL_RES.amt*this.gainFor(i),t,.015)})},
  /* the level between the compressor and the limiter: the headroom, less what a dense song needs (DENSE) */
  setRoom(){if(this.room)this.room.gain.value=Math.pow(10,(LIMIT.headroom-(this.fl?denseTrim(this.fl):0))/20)},
- load(song){this.halt();this.saveMix();this.song=song;if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.setRoom();this.pos=0;
+ load(song){this.halt();this.saveMix();this.song=song;this.alignOn=!!(song&&song.sung);if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.setRoom();this.pos=0;
   const n=this.fl?sc.parts.length:0,m=this.mixes[song.id];this.mel=this.fl?melodyOf(sc.parts):-1;this.bass=this.fl?bassOf(sc.parts):-1;this.ibass=this.fl?instrBassOf(sc.parts):-1;
   if(m&&m.enabled.length===n){this.enabled=m.enabled.slice();this.vol=m.vol.slice();this.pinst=m.pinst.slice()}
   else{this.enabled=Array(n).fill(true);this.vol=Array(n).fill(1);this.pinst=Array(n).fill('')}
@@ -984,18 +999,34 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     const keep=this.keysToLoad(inst);await Promise.all(Object.entries(files).filter(([k])=>!keep||keep.includes(+k)).map(async([k,b])=>{try{out[k]=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej))}catch(e){}}));
     /* the keys left out are measured one at a time and dropped, so the kept keys are tuned as in the full set */
     if(keep)for(const[k,b]of Object.entries(files))if(!keep.includes(+k)){try{const d=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej));more[k]=T.measureSample(monoOf(d),d.sampleRate).rms}catch(e){}}}catch(e){this.sampleFail[inst]=true;return}
-   const tune=tuneSamples(out,heldSet(inst),more);for(const k of Object.keys(out))if(tune[k]&&tune[k].silent)delete out[k];
+   const eff={},tune=tuneSamples(out,heldSet(inst),more,eff);keyTrim(inst,tune);for(const k of Object.keys(out))if(tune[k]&&tune[k].silent)delete out[k];
    if(!this.wantedSets().has(inst))return;
-   if(Object.keys(out).length){this.sampleTune[inst]=tune;this.samples[inst]=out;this.sampleKeys[inst]=Object.keys(out).map(Number).sort((a,b)=>a-b);delete this.sampleFail[inst]}else this.sampleFail[inst]=true})().finally(()=>{delete this.samplesLoading[inst];UI.soundStatus()});
+   if(Object.keys(out).length){this.sampleTune[inst]=tune;this.samples[inst]=out;(this.sampleEff||(this.sampleEff={}))[inst]=eff;this.alignVowels();this.sampleKeys[inst]=Object.keys(out).map(Number).sort((a,b)=>a-b);delete this.sampleFail[inst]}else this.sampleFail[inst]=true})().finally(()=>{delete this.samplesLoading[inst];UI.soundStatus()});
   return this.samplesLoading[inst]},
  /* one sampled note with its tuned onset and level. A key without a recording (FluidR3 has none above 96 for held
     instruments) borrows the nearest one, pitch-shifted. Held instruments loop their steady part; the others fade
     just before the recording runs out instead of cutting off. Returns when to stop, or 0 = no sample (use the synth). */
+ /* sung vowels, key by key (2026-12-16, Vincent: in 382 the bass went loud and soft word by word). Two things
+    differed from the ah beside them. Low vowel recordings open slowly (oh at B2 takes 0.55 s to reach full voice,
+    the ah 0.1 s), so a short note stayed quiet and a long one swelled late; and each set is tuned on its own, so
+    at one key oh_b sat 4 dB over the ah and the next key 3 dB under. Once a vowel set and its ah (choir_<section>)
+    are both loaded, each key of the vowel set starts where its voice has opened as far as the ah's has (at most
+    VOWEL_ALIGN.lead s later), then moves to the ah's level there, measured as a short sung note (noteLevel), at
+    most VOWEL_ALIGN.max dB, less the set's own average offset (that one stays with VOWEL_LEVEL). A key the ah has
+    no recording for is left alone. Kept beside the tuning (lead, ag) and used only for a song whose vowels come from
+    its Chinese lyrics (song.sung): Messiah's English vowels stay exactly as they were */
+ alignVowels(){if(!VOWEL_ALIGN.on)return;const E=this.sampleEff||{},S=this.samples||{},done=this.vowelAligned||(this.vowelAligned={});
+  for(const set of Object.keys(this.sampleTune)){const m=/^(ee|eh|oh|oo)_([satb])$/.exec(set);if(!m)continue;const ah='choir_'+m[2],A=E[ah],At=this.sampleTune[ah],tn=this.sampleTune[set],B=S[set];
+   if(!A||!At||!B||done[set]===tn)continue;const r={};
+   for(const k of Object.keys(tn)){const t=tn[k];if(!t||t.silent||!A[k]||!B[k])continue;const lead=Math.max(0,Math.min(VOWEL_ALIGN.lead,(t.body||0)-(At[k]?.body??0)));
+    t.lead=lead;const v=noteLevel(B[k],t.offset+lead)*t.gain;if(v)r[k]=Math.log(A[k]/v)}
+   const ks=Object.keys(r);if(!ks.length)continue;const mean=ks.reduce((a,k)=>a+r[k],0)/ks.length,lim=VOWEL_ALIGN.max*Math.LN10/20;
+   const trim=(VOWEL_ALIGN.trim[set]||0)*Math.LN10/20;for(const k of ks)tn[k].ag=Math.exp(Math.max(-lim,Math.min(lim,r[k]-mean))+trim);done[set]=tn}},
  sampleVoice(inst,p,vel,when,end,g,oscs,damp=end,lv=vel,desk=null){p=foldInto(p,this.sampleKeys[inst]);const want=Math.max(24,Math.min(108,p)),l0=layerOf(inst,lv,k=>!!this.samples[k]),
    alt=ALT[l0]&&this.samples[ALT[l0]]?ALT[l0]:null,rr=this.rr||(this.rr={}),turn=alt?(rr[l0+':'+want]=!rr[l0+':'+want]):false,
    lay=turn?alt:l0,set=this.samples[lay],ks=this.sampleKeys[lay]||[];
   const k0=set[want]?want:ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),k=desk&&desk.other?deskKey(ks,want,k0):k0,b=set[k];if(!b||desk&&desk.distinct&&k===k0)return 0;
-  const c=this.ctx,src=c.createBufferSource(),tn=(this.sampleTune[lay]||{})[k]||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k)/12);
+  const c=this.ctx,src=c.createBufferSource(),tn=this.tuneOf(lay,k)||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k)/12);
   src.buffer=b;src.offsetSec=tn.offset;src.playbackRate.value=rate;if(desk&&desk.cents)src.detune.value=desk.cents;oscs.push(src);
   const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(end-when,tn.body,env0):null,env1=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0,
    env=desk&&(desk.atk||desk.rel)?{...env1,...(desk.atk?{atk:desk.atk}:{}),...(desk.rel?{rel:Math.min(env1.rel,desk.rel)}:{})}:env1;
@@ -1025,6 +1056,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const c=this.ctx,src=c.createBufferSource(),g=c.createGain(),tn=(this.sampleTune.piano_rel||{})[k]||{offset:0,gain:1};
   src.buffer=b;src.playbackRate.value=Math.pow(2,(p-k)/12);g.gain.value=.5*tn.gain*releaseGain(vel,damp-when);src.connect(g);g.connect(out);
   src.start(damp,tn.offset);src.stop(damp+b.duration);src.onended=()=>{try{g.disconnect()}catch(e){}};return src},
+ /* a key's tuning as this song plays it: aligned vowels (see alignVowels) only for a song sung from its lyrics */
+ tuneOf(lay,k){const t=(this.sampleTune[lay]||{})[k];if(!t||!this.alignOn||!(t.lead||t.ag))return t;
+  return{...t,offset:t.offset+(t.lead||0),body:Math.max(0,(t.body||0)-(t.lead||0)),gain:t.gain*(t.ag||1)}},
  /* practice loop (2026-12-02): notes stop at the loop's end (a held note is cut there), and once the look-ahead reaches
     it the timeline jumps to the loop's start, scheduled to sound right after the last pass: no gap, no re-start.
     prevT keeps now() (playhead, progress) on the old pass until the jump is heard */
@@ -1075,7 +1109,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     while(b<run.length&&Math.max(hi,P[b])-Math.min(lo,P[b])<=MELISMA.span&&E[b]-T[a]<=MELISMA.len){lo=Math.min(lo,P[b]);hi=Math.max(hi,P[b]);b++}
     const mid=(lo+hi)/2,k1=set[Math.round(mid)]?Math.round(mid):ks.reduce((q,x)=>Math.abs(x-mid)<Math.abs(q-mid)?x:q,ks[0]),
      k=sg0.key?(set[k1+(P[a]>=mid?-1:1)*sg0.key]?k1+(P[a]>=mid?-1:1)*sg0.key:set[k1-(P[a]>=mid?-1:1)*sg0.key]?k1-(P[a]>=mid?-1:1)*sg0.key:k1):k1,buf=set[k];if(!buf){a=b;continue}
-    const tn=(this.sampleTune[lay]||{})[k]||{offset:0,gain:1},src=c.createBufferSource(),sg=c.createGain(),rt=q=>Math.pow(2,(q-k)/12),
+    const tn=this.tuneOf(lay,k)||{offset:0,gain:1},src=c.createBufferSource(),sg=c.createGain(),rt=q=>Math.pow(2,(q-k)/12),
      ts=a?T[a]-xf/2:T[a],off=tn.offset+(a?(tn.body||0):0),pk=i=>.5*G[i]*w*tn.gain*instTrim(inst);
     src.buffer=buf;if(cents)src.detune.value=cents;src.playbackRate.setValueAtTime(rt(P[a?a-1:a]),ts);if(a)src.playbackRate.setTargetAtTime(rt(P[a]),T[a]-gl/2,gl/4);
     for(let i=a+1;i<=b&&i<run.length;i++)src.playbackRate.setTargetAtTime(rt(P[i]),T[i]-gl/2,gl/4);
@@ -1189,6 +1223,33 @@ function decodeText(bytes){for(const enc of ['utf-8','big5','gbk']){try{return n
 /* the vowel each note sings, from the track's lyric events ("syllable|vowel" at the note's start); a note without one
    (inside a melisma) keeps the vowel before it. No lyric events: no vowels, the choir sings ah as before */
 function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){const x=lyr[n.t0];if(x!=null){const f=String(x).split('|'),v=f[1];n.lb=f[2]||'';const cs=onsetOf(f[0]);if(cs)n.cs=cs;cur=CHOIR_VOWELS.includes(v)||v==='ah'?v:cur}if(cur)n.vw=cur}return ns}
+/* sung vowels for the hymns (2026-12-16, Vincent: 詩歌本依歌詞換母音): the hymn MIDIs carry no lyric events, so the
+   choir sang every hymn on ah. The catalog's `sung` (data/songs/sung.json, made by scripts/hymnal/sung.py from the
+   first verse of lyricsCht, only for the hymns whose words line up with the melody) gives each syllable as
+   [start in beats, vowel a e i o u (ah eh ee oh oo), first consonant p f l v (DICTION)] and `e`, where the melody
+   ends. Every note of every part sings the vowel of the syllable sounding at its start, so a held or extra note keeps
+   it; a note that starts with a syllable takes its consonant and ends a melisma run (n.sy). The hymn MIDIs are played
+   in, so the parts start a syllable up to about 0.06 beat apart: a note within SUNG_SNAP.tol beats (at most `part` of
+   the gap to the next or previous syllable) of a syllable start sings that syllable. No lyric mark (n.lb) is set:
+   breaths, phrasing and dynamics stay those of a song without lyrics. Parts that already have lyric vowels, and
+   notes outside the melody's span, are left alone */
+/* a hymn syllable's first consonant (2026-12-16, Vincent: 382's bass broke up): a Chinese stop (b d g z zh j...) took the
+   English stop's cut, a 40 ms hole before the syllable; the low voices' recordings take about 0.2 s to come back to
+   full voice, so each one left a 10-15 dB gap. Hymns are sung legato through their initials: a stop or a fricative
+   only starts its syllable a little crisper (hp, hf: attack only, the legato overlap stays), liquids and vowels as
+   without lyrics */
+const SUNG_CS={p:'hp',f:'hf'};
+const SUNG_V={a:'ah',e:'eh',i:'ee',o:'oh',u:'oo'},SUNG_SNAP={tol:.1,part:.4};
+function applySung(sc,sg){const s=sg&&Array.isArray(sg.s)?sg.s:null;if(!sc||!s||!s.length)return sc;
+ const tolAt=k=>Math.min(SUNG_SNAP.tol,SUNG_SNAP.part*Math.min(k>0?s[k][0]-s[k-1][0]:1/0,k+1<s.length?s[k+1][0]-s[k][0]:1/0));
+ for(const pt of sc.parts){if(pt.notes.some(n=>n.vw||n.lb!=null))continue;
+  for(const n of pt.notes){let lo=0,hi=s.length-1;
+   while(lo<hi){const m=(lo+hi+1)>>1;if(s[m][0]<=n.t)lo=m;else hi=m-1}
+   let k=lo,on=Math.abs(s[k][0]-n.t)<=tolAt(k);
+   if(k+1<s.length&&s[k+1][0]-n.t<=tolAt(k+1)&&(!on||s[k+1][0]-n.t<n.t-s[k][0])){k++;on=true}
+   if(n.t<s[0][0]&&!on||n.t>=sg.e-SUNG_SNAP.tol)continue;
+   const x=s[k];n.vw=SUNG_V[x[1]]||'ah';if(on){n.sy=1;if(x[2]&&SUNG_CS[x[2]])n.cs=SUNG_CS[x[2]]}}}
+ return sc}
 function parseMidi(buf){
  const d=new DataView(buf),u8=new Uint8Array(buf);let p=0;
  const str=(at,n)=>String.fromCharCode(...u8.slice(at,at+n));
