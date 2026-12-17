@@ -91,10 +91,10 @@ eq(m.parts.map(p => [p.name, p.gm ?? null, !!p.drum]), [['Violin', 40, false], [
 eq(m.parts[3].notes.map(n => n.p), [36, 38, 42, 49], '打擊樂的音高都留著（沒有取樣的 42 播放時才不出聲）');
 
 // GM 編號 → 音色
-const cases = [[0, 'piano_lite'], [6, 'piano_lite'], [10, 'piano_lite'], [19, 'organ'], [20, 'organ_soft'], [21, 'organ'], [25, 'piano_lite'], [33, 'piano_lite'],
-    [40, 'violin'], [41, 'viola'], [42, 'cello'], [43, 'contrabass'], [44, 'strings'], [45, 'piano_lite'], [46, 'piano_lite'], [47, 'timpani'], [48, 'strings'],
+const cases = [[0, 'piano'], [6, 'piano'], [10, 'piano'], [19, 'organ'], [20, 'organ_soft'], [21, 'organ'], [25, 'piano'], [33, 'piano'],
+    [40, 'violin'], [41, 'viola'], [42, 'cello'], [43, 'contrabass'], [44, 'strings'], [45, 'piano'], [46, 'piano'], [47, 'timpani'], [48, 'strings'],
     [52, ''], [53, ''], [54, ''], [55, 'strings'], [56, 'trumpet'], [57, 'trombone'], [58, 'tuba'], [59, 'trumpet'], [60, 'horn'], [61, 'brass'], [63, 'brass'],
-    [65, 'clarinet'], [68, 'oboe'], [69, 'oboe'], [70, 'bassoon'], [71, 'clarinet'], [72, 'flute'], [73, 'flute'], [79, 'flute'], [80, 'piano_lite'], [118, 'piano_lite']];
+    [65, 'clarinet'], [68, 'oboe'], [69, 'oboe'], [70, 'bassoon'], [71, 'clarinet'], [72, 'flute'], [73, 'flute'], [79, 'flute'], [80, 'piano'], [118, 'piano']];
 eq(cases.map(([pg]) => T.gmInst(pg)), cases.map(c => c[1]), 'GM 編號對到的音色（沒有取樣的家族退回鋼琴，人聲照選單）');
 eq(T.gmInst(undefined), '', '沒寫 program change：照選單');
 eq([...new Set(Object.values(T.DRUM_KIT))].map(String).sort(), [...(T.SAMPLE_SETS.drums || [])].map(String).sort(), '鼓組對照表用到的音高都有取樣，取樣也都用得到');
@@ -177,11 +177,11 @@ ok(T.gmFile(songV), '聲部配了木管的檔案照檔案的樂器');
 P.song = songV; P.pinst = Array(6).fill(''); P.enabled = Array(6).fill(true);
 eq(T.getScore(songV).parts.map(p => p.name), ['01 Soprano - Flute', '02 Alto - Oboe', '03 Tenor - Clarinet', '04 Bass - Bassoon', '09 Piano RH', '10 Piano LH'], '各軌名稱');
 S.settings.inst = 'organ';
-eq([0, 1, 2, 3, 4, 5].map(i => P.partInst(i)), ['choir', 'choir', 'choir', 'choir', 'piano_lite', 'piano_lite'], '軌名是人聲的四軌用詩班（啊），鋼琴照檔案');
+eq([0, 1, 2, 3, 4, 5].map(i => P.partInst(i)), ['choir', 'choir', 'choir', 'choir', 'piano', 'piano'], '軌名是人聲的四軌用詩班（啊），鋼琴照檔案，用完整的鋼琴');
 eq([0, 1, 2, 3].map(i => P.choirSec('choir', i, T.getScore(songV).parts[i].notes[0].p)), ['choir_s', 'choir_a', 'choir_t', 'choir_b'],
     '聲部照軌名分（女低音的音比女高音高也是女低音）');
 S.settings.inst = 'oo';
-eq([0, 1, 2, 3, 4].map(i => P.partInst(i)), ['oo', 'oo', 'oo', 'oo', 'piano_lite'], '「音色」選單是詩班（嗚）就用那一組');
+eq([0, 1, 2, 3, 4].map(i => P.partInst(i)), ['oo', 'oo', 'oo', 'oo', 'piano'], '「音色」選單是詩班（嗚）就用那一組');
 P.pinst[1] = 'clarinet';
 eq(P.partInst(1), 'clarinet', '自己在混音裡選的音色優先');
 P.pinst[1] = '';
