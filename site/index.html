@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>合唱分部練唱｜彌賽亞</title>
-<meta name="claude:search" content="A choir part-learning player for the choruses of Handel’s Messiah. Pick a chorus, play all parts or solo your own voice part, and choose piano, organ, strings, woodwind or brass accompaniment with expressive dynamics and tempo. Shows the score as a scrolling staff with the English text and Chinese scripture.">
+<title>PR #21 試聽：本機 MIDI 照檔案裡的樂器</title>
+<meta name="claude:search" content="A choir part-learning player for the choruses of Handel’s Messiah. Pick a chorus, play all parts or solo your own voice part, and choose piano, organ, strings, woodwind or brass accompaniment with expressive dynamics and tempo. Shows the score as a scrolling staff with the English text and Chinese scripture. This copy is a preview of a change that plays opened MIDI files with their own General MIDI instruments, timpani and a small drum kit, with two short demo tunes one tap away.">
 <meta name="theme-color" content="#1c2647">
 <link rel="stylesheet" href="hymnal.css?v=1">
 <script src="js/theme-early.js?v=1"></script>
@@ -12,6 +12,11 @@
 .top .interp{flex:none;display:flex}
 .top .interp select{max-width:8.5em;min-height:var(--ctl-sm);padding:0 var(--space-3);border-radius:var(--radius-sm);border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--cover-ink);font:inherit;font-size:var(--fs-3)}
 .top .interp option{color:var(--ink);background:var(--surface)}
+.prdemo{background:#fff4d6;color:#3a2a00;border-bottom:1px solid #e6c766;font-size:15px;line-height:1.5}
+.prdemo .wrap{padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.prdemo b{margin-right:4px}.prdemo button{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid #b88a00;background:#ffe08a;color:#3a2a00;font:inherit;cursor:pointer}
+.prdemo button:focus-visible{outline:3px solid #1c2647;outline-offset:2px}
+:root[data-theme=dark] .prdemo{background:#2e2610;color:#f6e7bd;border-color:#6b5a1e}:root[data-theme=dark] .prdemo button{background:#4a3c12;color:#f6e7bd;border-color:#a8891f}
 </style>
 </head>
 <body>
@@ -19,6 +24,10 @@
   <button class="back" id="backBtn" aria-label="返回" hidden><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
   <h1 id="hdr">合唱分部練唱</h1>
 </div><span class="staffmark"></span></header>
+<div class="prdemo"><div class="wrap"><b>PR #21 試聽版（還沒合併）</b>
+<button data-f="demo/demo-fanfare.mid" data-t="示範：小號、弦樂、定音鼓與鼓組">示範 1：號角與鼓組</button>
+<button data-f="demo/demo-organ.mid" data-t="示範：長笛、管風琴、定音鼓與三角鐵">示範 2：管風琴與定音鼓</button>
+<span>也可以到「詩歌」頁按「開啟樂譜檔」選你自己的 .mid。</span></div></div>
 
 <main><div class="wrap"><p class="notice notice--warn" id="storeWarn" role="alert" hidden></p></div><div class="wrap" id="main"></div></main>
 
@@ -43,5 +52,13 @@
 
 <script src="catalog.js?v=1"></script>
 <script type="module" src="js/boot.js?v=1"></script>
+<script>{
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s)};
+for(const btn of document.querySelectorAll('.prdemo button'))btn.addEventListener('click',async()=>{
+ const P=window.HymnalPlayer;if(!P||!P.openLocal)return;
+ try{const r=await fetch(btn.dataset.f);if(!r.ok)throw new Error('示範檔讀不到');
+  const file=btn.dataset.f.split('/').pop(),parts=P.openLocal({title:btn.dataset.t,file,midi:b64(await r.arrayBuffer()),gm:true});
+  P.toast('已開啟「'+btn.dataset.t+'」：'+parts.join('、'))}catch(e){P.toast((e&&e.message)||'示範檔讀不到')}
+})}</script>
 </body>
 </html>
