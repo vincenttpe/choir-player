@@ -30,7 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
+      # 2026-12-17：v5 標籤當天換成新版（184611a）後，deploy-pages@v5 找不到它上傳的檔案，連續三次部署失敗；
+      # 固定在當天早上部署成功的那一版。之後 deploy-pages 跟上了再改回 @v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: site
       - id: deployment
