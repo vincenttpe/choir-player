@@ -205,8 +205,18 @@ const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,
    starts from the previous note and glides in), so the hand-over is not heard as a jump.
    2026-12-16: a run is one syllable. With lyrics, a note that starts a new syllable (it has a lyric mark, n.lb) ends
    the run even when its vowel is the same, so fast repeated syllables ("Hal-le-lu-jah" on quick notes) are each
-   started again instead of being slurred into one breath */
-const MELISMA={on:true,max:.45,min:3,span:1,len:3,glide:.05,dip:-2.5,dipT:.03,xf:.07,jit:.012,
+   started again instead of being slurred into one breath.
+   2026-12-17 (Vincent: the runs in No. 2 "And He shall purify" sound unnatural): the recordings are two semitones
+   apart and a run moving by steps passed to another recording on nearly every note (14 hand-overs in a run of 17),
+   and each hand-over was a hole of about 5 dB (the incoming recording faded in linearly while the outgoing one was
+   already falling fast), a pulse on every sixteenth. Now a recording keeps the run as long as every note is within
+   `reach` semitones of it (the most any note is shifted, as before), and the hand-over is an equal-power crossfade of
+   at most xf s (shorter between fast notes) with the same small dip as the notes inside a recording.
+   Then (Vincent: "換錄音感覺像是換氣": a run is sung on one breath, or at least two bars): every recording a run needs
+   starts with the run and keeps sounding through it, looped, all on the same pitch curve, and only their weights
+   pass from one to the next. No recording starts again inside a run, so the run no longer has a breath per hand-over
+   and is no longer cut every 3 s (the old `len`) */
+const MELISMA={on:true,max:.45,min:3,reach:1,glide:.05,dip:-2.5,dipT:.03,xf:.07,jit:.012,
  singers:[{w:.85},{w:.55,alt:true,cents:[5,10],lag:[.01,.025]}]},
  melNext=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
   let r=null;for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x===n||x.part!==n.part)continue;if(r)return null;r=x}return r};
@@ -1195,23 +1205,37 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    T=T0.map((t,i)=>t+lag+(i?(Math.random()*2-1)*MELISMA.jit:0));
   for(const[lay0,w0]of layers){const lay=sg0.alt?(this.samples[lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f']?(lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f'):lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
    const P=run.map(x=>foldInto(x.p+tr,ks));
+   /* the recorded key nearest the middle of lo..hi that is within reach of both; null if none */
+   const fit=(lo,hi)=>{let q=null;for(const x of ks)if(set[x]&&x>=hi-MELISMA.reach&&x<=lo+MELISMA.reach&&(q==null||Math.abs(x-(lo+hi)/2)<Math.abs(q-(lo+hi)/2)))q=x;return q},
+    xfe=Math.min(xf,...T.slice(1).map((t,i)=>.8*(t-T[i]))),segs=[];
    for(let a=0;a<run.length;){let lo=P[a],hi=P[a],b=a+1;
-    while(b<run.length&&Math.max(hi,P[b])-Math.min(lo,P[b])<=MELISMA.span&&E[b]-T[a]<=MELISMA.len){lo=Math.min(lo,P[b]);hi=Math.max(hi,P[b]);b++}
-    const mid=(lo+hi)/2,k1=set[Math.round(mid)]?Math.round(mid):ks.reduce((q,x)=>Math.abs(x-mid)<Math.abs(q-mid)?x:q,ks[0]),
-     k=sg0.key?(set[k1+(P[a]>=mid?-1:1)*sg0.key]?k1+(P[a]>=mid?-1:1)*sg0.key:set[k1-(P[a]>=mid?-1:1)*sg0.key]?k1-(P[a]>=mid?-1:1)*sg0.key:k1):k1,buf=set[k];if(!buf){a=b;continue}
-    const tn=this.tuneOf(lay,k)||{offset:0,gain:1},src=c.createBufferSource(),sg=c.createGain(),rt=q=>Math.pow(2,(q-k)/12),
-     ts=a?T[a]-xf/2:T[a],off=tn.offset+(a?(tn.body||0):0),pk=i=>.5*G[i]*w*tn.gain*instTrim(inst);
-    src.buffer=buf;if(cents)src.detune.value=cents;src.playbackRate.setValueAtTime(rt(P[a?a-1:a]),ts);if(a)src.playbackRate.setTargetAtTime(rt(P[a]),T[a]-gl/2,gl/4);
-    for(let i=a+1;i<=b&&i<run.length;i++)src.playbackRate.setTargetAtTime(rt(P[i]),T[i]-gl/2,gl/4);
-    sg.gain.setValueAtTime(0,ts);sg.gain.linearRampToValueAtTime(pk(a),ts+(a?xf:Math.min(env.atk,(E[a]-T[a])/2)));
-    for(let i=a+1;i<b;i++){sg.gain.setTargetAtTime(pk(i)*dipK,T[i]-MELISMA.dipT,MELISMA.dipT/3);sg.gain.setTargetAtTime(pk(i),T[i],MELISMA.dipT/2)}
-    const out=ts+(buf.duration-off)/Math.max(...P.slice(a,b).map(rt));let end;
-    if(b<run.length){end=T[b]+xf;sg.gain.setTargetAtTime(0,T[b]-xf/2,xf/3)}else{sg.gain.setTargetAtTime(0,Math.min(tEnd,out-.15),env.rel);end=Math.min(tEnd+5*env.rel,out)}
-    src.connect(sg);sg.connect(tg);src.start(ts,off);src.stop(end);oscs.push(src);stopAt=Math.max(stopAt,end);a=b}}}
+    while(b<run.length&&fit(Math.min(lo,P[b]),Math.max(hi,P[b]))!=null){lo=Math.min(lo,P[b]);hi=Math.max(hi,P[b]);b++}
+    const mid=(lo+hi)/2,k=fit(lo,hi)??(set[Math.round(mid)]?Math.round(mid):ks.reduce((q,x)=>Math.abs(x-mid)<Math.abs(q-mid)?x:q,ks[0]));
+    if(set[k])segs.push({a,b,k});a=b}
+   /* one breath: every recording the run needs starts with the run and keeps sounding (looped) to its end, gliding
+      along the same pitch; only the weights pass between them, so a hand-over is never a new start */
+   for(const k of new Set(segs.map(q=>q.k))){const buf=set[k],mine=segs.filter(q=>q.k===k),
+     tn=this.tuneOf(lay,k)||{offset:0,gain:1},src=c.createBufferSource(),sg=c.createGain(),rt=q=>Math.pow(2,(q-k)/12),
+     t0=T[0],off=tn.offset+(segs[0].k===k?0:(tn.body||0)),pk=i=>.5*G[i]*w*tn.gain*instTrim(inst);
+    src.buffer=buf;if(cents)src.detune.value=cents;src.playbackRate.setValueAtTime(rt(P[0]),t0);
+    for(let i=1;i<run.length;i++)src.playbackRate.setTargetAtTime(rt(P[i]),T[i]-gl/2,gl/4);
+    if(tn.loop){src.loop=true;src.loopStart=tn.loop.start;src.loopEnd=tn.loop.end}
+    const out=tn.loop?Infinity:t0+(buf.duration-off)/Math.max(...P.map(rt));let end=t0;
+    sg.gain.setValueAtTime(0,t0);
+    for(const{a,b}of mine){
+     /* equal power at a hand-over: each side at .71 (with the note's dip) where the other is, so the two add up to the
+        level of one recording instead of leaving a hole */
+     if(a){sg.gain.setValueAtTime(0,T[a]-xfe/2);sg.gain.linearRampToValueAtTime(pk(a)*dipK*Math.SQRT1_2,T[a]);sg.gain.linearRampToValueAtTime(pk(a),T[a]+xfe/2)}
+     else sg.gain.linearRampToValueAtTime(pk(0),t0+Math.min(env.atk,(E[0]-T[0])/2));
+     for(let i=a+1;i<b;i++){sg.gain.setTargetAtTime(pk(i)*dipK,T[i]-MELISMA.dipT,MELISMA.dipT/3);sg.gain.setTargetAtTime(pk(i),T[i],MELISMA.dipT/2)}
+     if(b<run.length){end=T[b]+xfe/2;sg.gain.setValueAtTime(pk(b-1),T[b]-xfe/2);sg.gain.linearRampToValueAtTime(pk(b-1)*dipK*Math.SQRT1_2,T[b]);sg.gain.linearRampToValueAtTime(0,end)}
+     else{sg.gain.setTargetAtTime(0,Math.min(tEnd,out-.15),env.rel);end=Math.min(tEnd+5*env.rel,out)}}
+    src.connect(sg);sg.connect(tg);src.start(t0,off);src.stopT=Math.min(end+.02,out);src.stop(src.stopT);oscs.push(src);stopAt=Math.max(stopAt,end)}}}
   if(!oscs.length){g.disconnect();if(sh)sh.disconnect();return false}
   this.melCov[n.part]={keys:new Set(run.slice(1).map(x=>x.s)),end:tEnd};
   const v={g,oscs,ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);
-  const lastSrc=oscs.reduce((q,o)=>o,null);lastSrc.onended=()=>{this.voices.delete(v);try{g.disconnect();if(sh)sh.disconnect()}catch(e){}};
+  /* the voice is done when the recording that stops last ends: recordings now stop at different times, so not simply the last one made */
+  const lastSrc=oscs.reduce((q,o)=>!q||o.stopT>q.stopT?o:q,null);lastSrc.onended=()=>{this.voices.delete(v);try{g.disconnect();if(sh)sh.disconnect()}catch(e){}};
   return true},
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;if(this.partInst(n.part)==='drums')return this.drumVoice(n,when,dest);
