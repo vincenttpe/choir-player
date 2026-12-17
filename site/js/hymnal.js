@@ -2445,7 +2445,7 @@ const UI={full:false,
        critique measured the phone sheet at 1222px in a 747px screen with all of it open */''}
    ${parts.length?`<div class="label mb-2">分部練唱</div>
     ${parts.length>1?`<div class="opt opt--mine"><span>我的聲部</span><span class="segsm" role="radiogroup" aria-label="我的聲部"><button data-pa="mine-" ${rad(!MINE[st.mine])}>不指定</button>${Object.entries(MINE).map(([k,n])=>`<button data-pa="mine-${k}" aria-label="${n}" ${rad(st.mine===k)}>${k}</button>`).join('')}</span></div>
-    <p class="hint hint--mine" role="status">${mineHint(parts)}</p>`:''}
+    <p class="hint hint--mine" role="status">${mineHint(parts)}</p>${mineSoloBtn(parts)}`:''}
     <div class="row mix-head"><span class="muted small">點聲部名稱開關${parts.length>1?'；按「獨」只聽這一部，再按一次回到全部':''}</span><button class="btn" data-pa="allon" ${P.enabled.every(Boolean)?'disabled':''}>全部開啟</button></div>
     <div class="mix${this.mixAdv?'':' simple'}" id="parts">${parts.map((p,i)=>`<div class="mixrow${P.enabled[i]?'':' off'}" style="--voice-color:var(--voice-${i%6})"><button class="part" data-part="${i}" aria-pressed="${P.enabled[i]}"><span class="dot"></span><span class="part-name">${esc(p.name)}</span></button>${parts.length>1?`<button class="solo" data-pa="solo" data-i="${i}" aria-label="只聽${esc(p.name)}" aria-pressed="${soloOf()===i}">獨</button>`:'<span></span>'}
      ${this.mixAdv?`<input type="range" min="0" max="150" step="5" value="${Math.round((P.vol[i]??1)*100)}" data-vol="${i}" aria-label="${esc(p.name)} 音量">
@@ -2486,10 +2486,20 @@ const UI={full:false,
    const i=+b.dataset.part;P.enabled[i]=!P.enabled[i];if(!P.enabled.some(Boolean))P.enabled[i]=true;P.applyGains();this.refreshParts()})},
  refreshParts(){document.querySelectorAll('[data-part]').forEach(b=>{const on=P.enabled[+b.dataset.part];b.setAttribute('aria-pressed',on);b.closest('.mixrow').classList.toggle('off',!on)});
   const so=soloOf();document.querySelectorAll('#np .solo').forEach(b=>b.setAttribute('aria-pressed',so===+b.dataset.i));
-  const al=$('#np [data-pa="allon"]');if(al)al.disabled=P.enabled.every(Boolean);this.player()}
+  const al=$('#np [data-pa="allon"]');if(al)al.disabled=P.enabled.every(Boolean);
+  const sc=P.song&&hasScore(P.song)?getScore(P.song):null,mh=$('#np .hint--mine'),mb=$('#np [data-pa="minesolo"]');
+  if(sc&&mh)mh.textContent=mineHint(sc.parts);if(sc&&mb){const o=mineOnly(sc.parts);mb.setAttribute('aria-pressed',o);mb.textContent=o?'回到全部聲部':'只聽我的聲部'}
+  this.player()}
 };
 const mineHint=parts=>{const n=MINE[S.settings.mine];if(!n)return'選一個聲部，其他聲部就變成小聲的伴奏；換歌也會記得';
- return parts.some(p=>isMine(p.name,S.settings.mine))?`${n}較大聲，其他聲部當伴奏；換歌也會記得`:`這首沒有分出${n}，照平常的音量播放`};
+ return mineOnly(parts)?`只聽${n}，其他聲部都關了`:parts.some(p=>isMine(p.name,S.settings.mine))?`${n}較大聲，其他聲部當伴奏；換歌也會記得`:`這首沒有分出${n}，照平常的音量播放`};
+/* 只聽我的聲部（2026-12-17，Vincent：「分部時 無法將其他聲部靜音？」：選了我的聲部 A、「關閉的聲部」選靜音，
+   以為其他聲部會關掉，其實六部都還開著；「兩個都改」）：選了我的聲部、這首又分得出那一部時，多一顆鍵只開我的聲部
+   （兩聲部的歌，上聲部算 S、A，下聲部算 T、B），再按一次回到全部。跟「獨」一樣只改開關，不動我的聲部的設定 */
+const mineParts=parts=>MINE[S.settings.mine]?parts.map((p,i)=>isMine(p.name,S.settings.mine)?i:-1).filter(i=>i>=0):[],
+ mineOnly=parts=>{const m=mineParts(parts);return m.length>0&&m.length<parts.length&&P.enabled.every((x,i)=>x===m.includes(i))},
+ mineSoloBtn=parts=>{const m=mineParts(parts);if(!m.length||m.length===parts.length)return'';const o=mineOnly(parts);
+  return`<div class="row mine-solo"><button class="btn small" data-pa="minesolo" aria-pressed="${o}">${o?'回到全部聲部':'只聽我的聲部'}</button></div>`};
 /* the one voice left on when every other is off (a solo); -1 otherwise */
 const soloOf=()=>{const on=P.enabled.map((x,i)=>x?i:-1).filter(i=>i>=0);return P.enabled.length>1&&on.length===1?on[0]:-1};
 const shortName=n=>{const m=n.match(/([SATB]\d?)$/);return m?m[1]:n.replace(/^聲部\s*/,'#').slice(0,4)};
@@ -2647,6 +2657,9 @@ layer.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b)r
  else if(a==='allon'){P.enabled=P.enabled.map(()=>true);P.applyGains();UI.refreshParts()}
  else if(a==='solo'){const i=+b.dataset.i;if(soloOf()===i){P.enabled=P.enabled.map(()=>true);P.applyGains();UI.refreshParts();toast('全部聲部已開啟')}
   else{P.enabled=P.enabled.map((_,j)=>j===i);P.applyGains();UI.refreshParts();toast('只聽：'+getScore(P.song).parts[i].name)}}
+ else if(a==='minesolo'){const parts=getScore(P.song).parts,m=mineParts(parts);if(!m.length)return;
+  if(mineOnly(parts)){P.enabled=P.enabled.map(()=>true);toast('全部聲部已開啟')}else{P.enabled=P.enabled.map((_,j)=>m.includes(j));toast('只聽：'+MINE[st.mine])}
+  P.applyGains();UI.refreshParts()}
  else if(a==='tr')setTranspose(P.song,trFor(P.song)+ +b.dataset.d);
  else if(a==='trreset')setTranspose(P.song,0);
  else if(a==='bpmreset')setBpm(P.song,baseBpm(P.song));
