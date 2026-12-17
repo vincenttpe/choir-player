@@ -64,27 +64,76 @@
  },
  "pieces": {
   "ADchorus": {
-   "fermata": [
-    [
-     401,
-     1.6
-    ]
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：最後一段 for the mouth 女聲退到 mf、男聲 5 小節漸強，hath spoken it 女聲回到 f；結尾不另外漸慢。",
+   "fermata": [[401, 1.6]],
+   "fermataBeats": 3,
+   "cadenceRit": null,
+   "phrases": [
+    {"from": 122.1, "to": 127, "parts": ["Soprano", "Alto"], "dynamics": ["mf"]},
+    {"from": 124, "to": 129, "parts": ["Tenor", "Bass"], "dynamics": ["mf", "f"]}
+   ]
+  },
+  "AMchorus": {
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：四分音符 76；Prince of Peace 斷奏。",
+   "tempo": [[0, 76]],
+   "words": [
+    {"text": ["prince", "of"], "len": 0.5},
+    {"text": ["peace"], "len": 0.7}
+   ]
+  },
+  "ASchorus": {
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：and peace on earth 保持 mp、earth 漸弱；good will 短長、good 帶重音；最後 good will 前兩小節 mf，從 mf 漸強 4 小節；結尾稍漸慢。",
+   "tempo": [[0, 120], [162, 110], [168, 120]],
+   "phrases": [
+    {"from": 5, "to": 8, "dynamics": ["mp", "mp", "p"]},
+    {"from": 14, "to": 17, "dynamics": ["mp", "mp", "p"]},
+    {"from": 29, "to": 32, "dynamics": ["mp", "mp", "p"]},
+    {"startBar": 33, "endBar": 34, "dynamics": ["mf"]},
+    {"startBar": 35, "endBar": 38, "dynamics": ["mf", "f"]}
    ],
-   "fermataBeats": 3
+   "words": [
+    {"text": ["good"], "from": 18, "len": 0.6, "vel": 1.06}
+   ]
+  },
+  "AWchorus": {
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：整首輕巧，最後 4 小節 ff。",
+   "maxLevel": "mf",
+   "phrases": [
+    {"startBar": 48, "endBar": 51, "dynamics": ["ff"]}
+   ]
   },
   "BAchorus": {
-   "densityShift": -1
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：四分音符 72；Behold 第二個音節收；附點節奏不要斷開樂句。",
+   "densityShift": -1,
+   "tempo": [[0, 72]],
+   "words": [
+    {"text": "*", "len": 1},
+    {"text": ["hold"], "vel": 0.92}
+   ]
+  },
+  "BCchorus": {
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：第一次 he hath 突然 p、borne 漸強；第二次 he hath 突然 mf、borne 漸強；griefs 後換氣，sorrows 和 surely 之間不換氣；sorrows 強弱；往 iniquities 漸強；重音字 SOR-rows、WOUND-ed、trans-GRES-sions、BRUIS-ed、chas-TISE-ment。",
+   "phrases": [
+    {"from": 6.875, "to": 7.5, "dynamics": ["p", "mf"]},
+    {"from": 9.875, "to": 10.5, "dynamics": ["mf", "f"]},
+    {"from": 17, "to": 19.5, "dynamics": ["mf", "f"]}
+   ],
+   "words": [
+    {"text": ["griefs"], "len": 0.6},
+    {"text": ["rows"], "len": 1, "vel": 0.9},
+    {"text": ["sor", "wound", "gres", "bruis", "tise"], "vel": 1.06}
+   ]
   },
   "BEchorus": {
-   "sections": [
-    [
-     0,
-     "auto"
-    ],
-    [
-     302,
-     "p"
-    ]
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：開頭兩次 All we like sheep 第一次 f、第二次 p（回聲）；ev'ry one to his own way 斷奏，way 短。",
+   "sections": [[0, "auto"], [302, "p"]],
+   "phrases": [
+    {"startBar": 1, "endBar": 5, "dynamics": ["f"]},
+    {"startBar": 6, "endBar": 10, "dynamics": ["p"]}
+   ],
+   "words": [
+    {"text": ["ev'", "ry", "one", "to", "his", "own"], "from": 11, "to": 53, "len": 0.6},
+    {"text": ["way"], "from": 11, "to": 53, "len": 0.5}
    ]
   },
   "BWchorus": {
@@ -129,14 +178,30 @@
     ]
    ]
   },
-  "CJchorus": {
-   "fermata": [
-    [
-     336,
-     2.0
-    ]
+  "CIchorus": {
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：Largo 四分音符 66、Andante 不要差太多（80）、Blessing and honour 76；Andante 從 mf 漸強；Blessing、honour、glory 第一個音節強；for ever 第一個八分音符斷奏。",
+   "tempo": [[0, 66], [26, 80], [44, 66], [74, 80], [92, 76]],
+   "phrases": [
+    {"from": 7.5, "to": 12, "dynamics": ["mf", "f"]},
+    {"from": 19.5, "to": 24, "dynamics": ["mf", "f"]}
    ],
-   "fermataBeats": 4
+   "words": [
+    {"text": ["bles", "ho", "glo"], "from": 24, "vel": 1.08},
+    {"text": ["for"], "from": 24, "len": 0.5}
+   ]
+  },
+  "CJchorus": {
+   "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：花腔後每個 Amen 的 A 稍帶重音；女高音、男高音高音 A 進來時稍放慢，讓主題浮出。",
+   "fermata": [[336, 2.0]],
+   "fermataBeats": 4,
+   "tempo": [[0, 120], [316, 108]],
+   "lead": [
+    {"from": 80.25, "to": 81.25, "parts": ["Soprano"]},
+    {"from": 81.25, "to": 82.75, "parts": ["Tenor"]}
+   ],
+   "words": [
+    {"text": ["a"], "vel": 1.08}
+   ]
   }
  }
 }

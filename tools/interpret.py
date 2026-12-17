@@ -25,6 +25,16 @@ from／to 是小節位置，小數是小節裡的比例（41.25 是第 41 小節
 乘上 up，其他人聲乘上 down，樂團不變。
 力度上限（pieces.<曲名>.maxLevel）：例如 "ff"，譜上或自動規則比這個強的都換成這個。
 
+句子也可以用小節位置指定範圍，只管某幾個聲部：
+  {"from": 122.1, "to": 127, "parts": ["Soprano", "Alto"], "dynamics": ["mf"]}
+from／to 的寫法和 lead 一樣（to 不含）；有 parts 的句子只改這些聲部，其他聲部和樂團照原來的規則。
+
+依歌詞的處理（pieces.<曲名>.words）：唱到某些字時改音長（斷奏）或力度（重音）：
+  {"text": ["prince", "of"], "from": 30, "to": 92, "parts": ["Soprano"], "len": 0.5, "vel": 1.06}
+text 比對的是譜上每個音節（不分大小寫、不管標點），"*" 是這一段每個音；len 是這個音實際唱的長度
+佔時值的比例（0.5 是斷奏，1 是完全連起來），vel 是力度的倍數。from／to／parts 都可以省略。
+這首曲子不想要進入慢板前的漸慢，可以寫 pieces.<曲名>.cadenceRit: null。
+
 用法：python3 interpret.py <詮釋檔.json> <譜 MIDI 資料夾> <輸出資料夾>
 """
 import json, sys, bisect
@@ -46,11 +56,11 @@ def load(path):
     tpb = mf.ticks_per_beat
     tracks, tempos, meters = [], [], []
     for t in mf.tracks:
-        name, tick, on, notes, syl = None, 0, {}, [], set()
+        name, tick, on, notes, syl = None, 0, {}, [], {}
         for m in t:
             tick += m.time
             if m.type == "lyrics" and m.text.strip():
-                syl.add(tick)
+                syl[tick] = m.text
             elif m.type == "track_name":
                 name = m.name
             elif m.type == "set_tempo":
@@ -64,7 +74,9 @@ def load(path):
                 mark, acc = decode(v)
                 notes.append(dict(t=t0 / tpb, d=(tick - t0) / tpb, p=m.note, mark=mark, acc=acc, ch=ch))
         for n in notes:
-            n["syl"] = round(n["t"] * tpb) in syl     # 這個音唱新的音節（不是花腔的延續）
+            k = round(n["t"] * tpb)
+            n["syl"] = k in syl     # 這個音唱新的音節（不是花腔的延續）
+            n["word"] = norm(syl[k]) if k in syl else None
         if notes:
             notes.sort(key=lambda n: (n["t"], n["p"]))
             tracks.append(dict(name=name, notes=notes, ch=notes[0]["ch"],
@@ -72,6 +84,18 @@ def load(path):
     meters.sort()
     tempos.sort()
     return mf, tpb, tracks, tempos, meters
+
+
+def norm(text):
+    return "".join(c for c in text.lower() if c.isalpha() or c == "'")
+
+
+def bar_pos(bars, end, x):
+    """小節位置（41.25 = 第 41 小節的四分之一處）→ 拍。"""
+    k = int(x)
+    b0 = bars[k - 1] if k - 1 < len(bars) else end
+    b1 = bars[k] if k < len(bars) else end
+    return b0 + (x - k) * (b1 - b0)
 
 
 def bar_lines(meters, end):
@@ -127,17 +151,22 @@ def phrase_curves(phrases, bars, end):
     out = []
     edge = lambda k: bars[k - 1] if k - 1 < len(bars) else end      # 第 k 小節的起點（拍）
     for ph in phrases:
-        b0, b1 = edge(ph["startBar"]), edge(ph["endBar"] + 1)
+        if "from" in ph:
+            b0, b1 = bar_pos(bars, end, ph["from"]), bar_pos(bars, end, ph["to"])
+        else:
+            b0, b1 = edge(ph["startBar"]), edge(ph["endBar"] + 1)
         dyn = ph["dynamics"] if isinstance(ph["dynamics"], list) else [ph["dynamics"]]
         if len(dyn) == 1:
             pts = [(b0, dyn[0]), (b1, dyn[0])]
         elif len(dyn) == 2:
             pts = [(b0, dyn[0]), (b1, dyn[1])]
-        else:
+        elif "peakBar" in ph or "from" not in ph:
             pk = ph.get("peakBar", (ph["startBar"] + ph["endBar"]) // 2)
             mid = (edge(pk) + edge(pk + 1)) / 2
             pts = [(b0, dyn[0]), (min(max(mid, b0), b1), dyn[1]), (b1, dyn[2])]
-        out.append((b0, b1, pts, ph.get("breath", 0)))
+        else:
+            pts = [(b0, dyn[0]), ((b0 + b1) / 2, dyn[1]), (b1, dyn[2])]
+        out.append((b0, b1, pts, ph.get("breath", 0), set(ph["parts"]) if ph.get("parts") else None))
     return out
 
 
@@ -149,15 +178,22 @@ def render(interp, src: Path, dst: Path):
     bars = bar_lines(meters, end)
     curves = phrase_curves(piece.get("phrases", []), bars, end)
 
-    def pos(x):
-        """小節位置（41.25 = 第 41 小節的四分之一處）→ 拍。"""
-        k = int(x)
-        b0 = bars[k - 1] if k - 1 < len(bars) else end
-        b1 = bars[k] if k < len(bars) else end
-        return b0 + (x - k) * (b1 - b0)
+    pos = lambda x: bar_pos(bars, end, x)
     leads = [(pos(e["from"]), pos(e["to"]), set(e["parts"]), e.get("up", 1.08), e.get("down", 0.92))
              for e in piece.get("lead", [])]
     cap = piece.get("maxLevel")
+    words = []
+    for w in piece.get("words", []):
+        txt = w["text"]
+        txt = None if txt == "*" else {norm(x) for x in ([txt] if isinstance(txt, str) else txt)}
+        words.append((txt, pos(w["from"]) if "from" in w else -1, pos(w["to"]) if "to" in w else end + 1,
+                      set(w["parts"]) if w.get("parts") else None, w.get("len"), w.get("vel")))
+
+    def word_rules(tr, n):
+        for txt, w0, w1, parts, ln, vl in words:
+            if w0 - 1e-6 <= n["t"] < w1 - 1e-6 and (parts is None or tr["name"] in parts) \
+                    and (txt is None or n.get("word") in txt):
+                yield ln, vl
     voices = [tr for tr in tracks if tr["name"] in VOICES]
     orch = [tr for tr in tracks if tr["name"] not in VOICES]
 
@@ -201,9 +237,11 @@ def render(interp, src: Path, dst: Path):
 
     L = interp["levels"]
 
-    def phrase_vel(b):
+    def phrase_vel(b, name):
         """逐句指定的力度（velocity），這一拍不在指定的句子裡就是 None。"""
-        for b0, b1, pts, _ in curves:
+        for b0, b1, pts, _, parts in curves:
+            if parts is not None and name not in parts:
+                continue
             if b0 - 1e-6 <= b < b1 - 1e-6:
                 for (x0, m0), (x1, m1) in zip(pts, pts[1:]):
                     if b < x1 - 1e-6 or (x1, m1) == pts[-1]:
@@ -233,7 +271,7 @@ def render(interp, src: Path, dst: Path):
                 if n["mark"] and not is_voice:
                     lv = n["mark"] if not cap or ORDER.index(n["mark"]) <= ORDER.index(cap) else cap
                 v = L[lv]
-                pv = phrase_vel(n["t"])
+                pv = phrase_vel(n["t"], tr["name"])
                 if pv is not None:
                     v = pv
                 # 旋律往高處走稍強、往低處稍弱（樂句內相對）
@@ -252,6 +290,9 @@ def render(interp, src: Path, dst: Path):
                     for l0, l1, parts, up, down in leads:
                         if l0 - 1e-6 <= n["t"] < l1 - 1e-6:
                             v *= up if tr["name"] in parts else down
+                    for _, vl in word_rules(tr, n):
+                        if vl:
+                            v *= vl
                 n["vel"] = max(1, min(127, round(v)))
 
     for tr in tracks:
@@ -269,9 +310,15 @@ def render(interp, src: Path, dst: Path):
             elif not is_voice:
                 a["len"] = a["d"] * art["instrument"]
         ns[-1]["len"] = ns[-1]["d"]
+        # 依歌詞的斷奏／連奏
+        if is_voice:
+            for n in ns:
+                for ln, _ in word_rules(tr, n):
+                    if ln:
+                        n["len"] = n["d"] * ln
         # 逐句指定的換氣：句尾最後一個音扣掉 breath 拍（最多扣一半）
-        for b0, b1, _, br in curves:
-            if not br:
+        for b0, b1, _, br, parts in curves:
+            if not br or (parts is not None and tr["name"] not in parts):
                 continue
             last = [n for n in ns if b0 - 1e-6 <= n["t"] < b1 - 1e-6]
             if last:
@@ -293,7 +340,7 @@ def render(interp, src: Path, dst: Path):
         k = round(b, 3)
         if k not in pts or pts[k][0] < pri:
             pts[k] = (pri, v)
-    cr = interp.get("cadenceRit")
+    cr = piece["cadenceRit"] if "cadenceRit" in piece else interp.get("cadenceRit")
     if cr:
         for (b0, v0), (b1, v1) in zip(base_l, base_l[1:]):
             if v1 < v0 * 0.9 and b1 - b0 > cr["beats"] * 2:
