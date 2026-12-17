@@ -17,6 +17,12 @@ cd site && python3 -m http.server 8000
 
 程式碼依 MIT 授權；播放引擎改寫自作者的「和聲詩歌本」。
 
+## 開啟自己的樂譜
+「詩歌」頁的「開啟樂譜檔」可以開自己電腦或手機上的 MusicXML（`.musicxml`、`.xml`、`.mxl`）或 MIDI（`.mid`），
+同樣能分部、「獨」、「我的聲部」與換詮釋。檔案只在瀏覽器裡讀（`site/js/local-score.js` 轉成 MIDI），不上傳、不存起來，
+重新整理頁面後要再開一次。手上只有 PDF 時，可以用 MuseScore 4 的「檔案 → 匯入 PDF」（或 Audiveris）辨識後匯出 MusicXML；
+辨識出來的譜常有錯音，先在 MuseScore 裡對過一遍。轉換的測試：`node tools/test_local_score.mjs`（`check_site.py` 也會跑）。
+
 ## 重新產生
 需要 LilyPond 2.24 與 Python 套件 `mido`。
 ```bash

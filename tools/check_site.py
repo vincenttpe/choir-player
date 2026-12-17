@@ -10,6 +10,7 @@
 6. 投影片範本 site/templates/ppt-template.pptx 是 PowerPoint 能開的檔案（有簡報、母片與版面配置，16:9）。
 7. site/fonts/ 的每個字型旁邊都有授權全文（OFL.txt 等），授權要求和字型一起散布。
 8. 詮釋清單 site/interp/index.json 和 interpretations/*.json 一致，每套詮釋都有每首曲子的 MIDI，而且讀得出來。
+9. 開啟本機樂譜檔的轉換（site/js/local-score.js）通過 tools/test_local_score.mjs。
 
 只用 Python 標準函式庫與 node；不需要 mido。
 用法：python3 tools/check_site.py
@@ -102,6 +103,21 @@ def check_js():
     print(f"✓ {len(js)} 個 JavaScript 檔語法")
 
 
+def check_local_score():
+    """開啟本機樂譜檔：MusicXML → MIDI 的轉換（tools/test_local_score.mjs）"""
+    node = shutil.which("node")
+    if not node:
+        return  # check_js 已經報過
+    test = Path(__file__).resolve().parent / "test_local_score.mjs"
+    r = subprocess.run([node, str(test)], capture_output=True, text=True)
+    if r.returncode:
+        bad = [ln for ln in r.stdout.splitlines() if ln.startswith("FAIL")] or (r.stderr.strip().splitlines() or ["？"])[-1:]
+        for ln in bad:
+            fail(f"開啟本機樂譜檔：{ln}")
+        return
+    print(f"✓ 開啟本機樂譜檔的轉換（{sum(1 for ln in r.stdout.splitlines() if ln.startswith('ok'))} 項）")
+
+
 TEMPLATE = SITE / "templates" / "ppt-template.pptx"
 
 
@@ -185,6 +201,7 @@ def main():
         if "HYMNAL_INSTS" in c:
             check_insts(c["HYMNAL_INSTS"], c["HYMNAL_SAMPLES"])
     check_js()
+    check_local_score()
     check_template()
     check_font_licenses()
     if errors:

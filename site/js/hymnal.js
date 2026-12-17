@@ -596,10 +596,19 @@ const STORE_MSG={open:'這次的修改不會保存：這個瀏覽器沒有讓詩
  write:'剛才的修改沒有存進這台裝置，可能是儲存空間已滿。關掉頁面前，請到「說明」匯出備份。',toast:'沒有存進這台裝置，請到「說明」匯出備份'};
 function storeWarn(){const el=$('#storeWarn');if(!el)return;const m=!DB.db?STORE_MSG.open:DB.failed.size?STORE_MSG.write:'';el.textContent=m;el.hidden=!m}
 const stored=p=>p.then(ok=>{if(!ok&&DB.db)toast(STORE_MSG.toast);storeWarn();return ok});
-const save={pl:()=>stored(DB.set('playlists',S.playlists)),ed:()=>stored(DB.set('edits',S.edits)),us:()=>stored(DB.set('userSongs',S.userSongs)),st:()=>{const{tr,...keep}=S.settings;return stored(DB.set('settings',{...keep,lang:S.lang,fontSize:S.fontSize}))}};
+const save={pl:()=>stored(DB.set('playlists',keepLocal.pl())),ed:()=>stored(DB.set('edits',keepLocal.ed())),us:()=>stored(DB.set('userSongs',S.userSongs)),st:()=>{const{tr,...keep}=S.settings;return stored(DB.set('settings',{...keep,lang:S.lang,fontSize:S.fontSize}))}};
 /* transpose is never saved: it holds for this visit (per song, so moving one hymn doesn't move the next), and
    reopening the hymnal starts every song in its original key again */
-const allSongs=()=>[...BASE,...S.userSongs];
+const LOCAL=[],isLocal=id=>/^local-/.test(String(id)),
+ keepLocal={pl:()=>S.playlists.map(p=>({...p,songs:p.songs.filter(x=>typeof x!=='string'||!isLocal(x))})),ed:()=>Object.fromEntries(Object.entries(S.edits).filter(([k])=>!isLocal(k)))};
+const allSongs=()=>[...BASE,...S.userSongs,...LOCAL];
+function openLocal(o){const file=String(o&&o.file||'').slice(0,200),
+ s={id:'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),no:'',title:{eng:String(o.title||file||'本機樂譜').slice(0,200)},lyrics:{},videos:[],sheets:[],
+  midi:o.midi,meter:o.meter||'',key:o.key||'',credit:'本機檔案 '+file+'；只在這次開啟，沒有上傳也沒有存起來',words:'',music:'',builtin:true,local:true,file};
+ if(!getScore(s))throw new Error(s.midiError||'這個檔案裡沒有可以播放的音符');
+ const i=LOCAL.findIndex(x=>x.file===file);if(i>=0){if(P.song===LOCAL[i])P.stop();LOCAL.splice(i,1)}
+ LOCAL.push(s);S.tab='songs';S.stack=[{name:'songs'},{name:'song',id:s.id}];S.songTab='score';S.editingLyric=false;pushNav();render(true);
+ return getScore(s).parts.map(p=>p.name)}
 const getSong=id=>allSongs().find(s=>s.id===id);
 function titleOf(s){if(!s)return '';const t=s.title||{};const order=S.lang==='chs'?['chs','cht','eng']:S.lang==='eng'?['eng','cht','chs']:['cht','chs','eng'];/* 有些詩歌只有粵語或台語歌名 */
  for(const k of [...order,'yue','tw'])if(t[k])return t[k];return '（未命名）'}
@@ -2009,7 +2018,7 @@ function lyricHit(s,q){q=q.trim().toLowerCase();if(!q)return '';
 function vSongs(){
  const iab=inAppBrowser();
  return `${iab&&!S.iabHidden?`<div class="notice" role="note"><span>你正在 ${iab} 裡開啟。請改用 ${/iPhone|iPad/.test(navigator.userAgent)?'Safari':'Chrome'} 開啟，才能加到主畫面。</span><button class="icon-btn icon-btn--muted" data-act="iabhide" aria-label="關閉提示">${IC.x}</button></div>`:''}<div class="search">${IC.search}<input id="q" type="search" placeholder="搜尋歌名、編號、作者或歌詞" value="${esc(S.query)}" aria-label="搜尋詩歌"></div>
- <div class="listhead"><span class="label" id="cnt"></span><div class="row"><button class="btn" data-act="playall" id="playall">${IC.play}<span>播放全部</span></button><button class="btn" data-act="newsong">${IC.plus}新增詩歌</button></div></div>
+ <div class="listhead"><span class="label" id="cnt"></span><div class="row"><button class="btn" data-act="playall" id="playall">${IC.play}<span>播放全部</span></button>${window.HymnalLocal?`<button class="btn" data-act="openlocal" title="開啟電腦或手機上的 MusicXML、MIDI 樂譜（只在這台裝置讀，不上傳）"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>開啟樂譜檔</button>`:''}<button class="btn" data-act="newsong">${IC.plus}新增詩歌</button></div></div>
  <ul class="songlist" id="slist"></ul>
  <p class="foot">${window.HYMNAL_CREDIT_SHORT||''}可用「新增詩歌」匯入自己的 MIDI、歌譜與歌詞。</p>`}
 function fillSongList(){const ul=$('#slist');if(!ul)return;const list=searchList(),q=S.query.trim();
@@ -2423,7 +2432,7 @@ const UI={full:false,
  /* tempo and transpose are what a rehearsal changes most: they sit right under the transport, not past the mixer
     (on a phone they started 931px down, two scrolls past the voices) */
  _fill(){const np=$('#np');const s=P.song,q=P.queue,parts=P.fl?getScore(s).parts:[],st=S.settings;
-  np.innerHTML=`<div class="row np-head"><div class="np-meta"><span class="row-num">No. ${esc(s.no||'')}</span><p class="np-title">${esc(titleOf(s))}</p><div class="muted small">${q.ids.length>1?esc(q.name||'歌單')+`・第 ${q.i+1}／${q.ids.length} 首`:`<span id="npKey">${esc(keyLine(s))}</span>`}</div></div>
+  np.innerHTML=`<div class="row np-head"><div class="np-meta">${s.no?`<span class="row-num">No. ${esc(s.no)}</span>`:''}<p class="np-title">${esc(titleOf(s))}</p><div class="muted small">${q.ids.length>1?esc(q.name||'歌單')+`・第 ${q.i+1}／${q.ids.length} 首`:`<span id="npKey">${esc(keyLine(s))}</span>`}</div></div>
    <button class="icon-btn icon-btn--round icon-btn--lg" data-pa="close" aria-label="關閉播放器">${IC.down}</button></div>
    <div class="prog"><input type="range" id="seek" min="0" max="1000" value="0" aria-label="播放進度" ${P.fl?'':'disabled'}><div class="times"><span id="tcur">0:00</span><span id="ttot">0:00</span></div></div>
    <div class="transport"><button class="icon-btn icon-btn--round icon-btn--lg tog" data-pa="repeat" aria-pressed="${st.repeat}" aria-label="循環播放">${IC.repeat}</button><button class="icon-btn icon-btn--round icon-btn--lg" data-pa="prev" aria-label="上一首">${IC.prev}</button><button class="icon-btn icon-btn--round icon-btn--xl icon-btn--filled" data-pa="play" aria-label="${P.active()?'暫停':'播放'}">${P.active()?IC.pause:IC.play}</button><button class="icon-btn icon-btn--round icon-btn--lg" data-pa="stop" aria-label="停止">${IC.stop}</button><button class="icon-btn icon-btn--round icon-btn--lg" data-pa="next" aria-label="下一首">${IC.next}</button><button class="icon-btn icon-btn--round icon-btn--lg" data-pa="song" aria-label="開啟歌詞">${IC.list}</button></div>
@@ -2618,7 +2627,7 @@ function shrinkImage(file){return new Promise((res,rej)=>{const fr=new FileReade
  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.85))};img.onerror=()=>rej(new Error('無法讀取圖片，請改用 JPG 或 PNG'));img.src=fr.result};fr.readAsDataURL(file)})}
 
 /* ---------- backup ---------- */
-function backupJSON(){return JSON.stringify({app:'hymnal',v:1,playlists:S.playlists,edits:S.edits,userSongs:S.userSongs})}
+function backupJSON(){return JSON.stringify({app:'hymnal',v:1,playlists:keepLocal.pl(),edits:keepLocal.ed(),userSongs:S.userSongs})}
 function restore(o){if(!o||o.app!=='hymnal')throw new Error('這不是合唱分部練唱的備份');
  S.playlists=o.playlists||[];S.edits=o.edits||{};S.userSongs=o.userSongs||[];save.pl();save.ed();save.us();}
 
@@ -2694,6 +2703,7 @@ main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');i
   if(matchMedia('(max-width: 600px)').matches)S.quickOpen=false;
   if(S.songTab==='video'||S.songTab==='info')S.songTab='lyrics';
   go({name:'song',id:b.dataset.id});break;
+ case 'openlocal':window.HymnalLocal&&window.HymnalLocal.pick();break;
  case 'addto':pickPlaylist(b.dataset.id);break;
  case 'playall':{const ids=searchList().filter(hasScore).map(s=>s.id);if(!ids.length)return toast('沒有可播放的詩歌');P.playQueue(ids,0,'全部詩歌');break}
  case 'newsong':S.draft=newDraft(null);go({name:'edit'});break;
@@ -2786,14 +2796,14 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.innerHTML)closeSheet()
  if(st){const{lang,fontSize,...rest}=st;/* 表情預設改成開之前存下的 expr:false 不是使用者關的；親手切換過（exprSet）才照存的值 */if(!rest.exprSet)delete rest.expr;/* the old single transpose for every song can't be pinned on one song; it starts again from the original key */delete rest.transpose;delete rest.tr;Object.assign(S.settings,rest);S.settings.tr={};S.settings.inst=instKey(S.settings.inst);S.settings.interp=applyInterp(S.settings.interp);if(lang)S.lang=lang;if(fontSize)S.fontSize=fontSize}
  const h=decodeURIComponent(location.hash.slice(1)),hs=history.state;navReady=true;
  /* reload: the history entry still holds where we were */
- if(hs&&Array.isArray(hs.hy)&&hs.hy.length&&!/^pl-/i.test(h)){S.stack=hs.hy.map(x=>({...x}));S.tab=hs.tab||S.stack[0].name;if(view().name==='edit')S.stack.pop()}
+ if(hs&&Array.isArray(hs.hy)&&hs.hy.length&&!/^pl-/i.test(h)){S.stack=hs.hy.map(x=>({...x})).filter(x=>x.name!=='song'||getSong(x.id));S.tab=hs.tab||S.stack[0].name;if(view().name==='edit')S.stack.pop()}
  else{const deep=stackFromHash();
   /* deep link: put the list under it so back (in-app or browser) lands on the list first */
   if(deep){S.tab=deep.tab;S.stack=[deep.stack[0]];history.replaceState(navState(0),'',location.pathname);S.stack=deep.stack;pushNav()}
   else history.replaceState(navState(0),'',location.pathname)}
  render();
  /* 給包著這個引擎的頁面（彌賽亞播放器的 boot.js）：換詮釋時換 MIDI、換表情參數，不必重新載入 */
- window.HymnalPlayer={setInterp:id=>{P.setInterp(id);refreshQuick();return S.settings.interp},swapMidi:map=>P.swapMidi(map||{})};
+ window.HymnalPlayer={setInterp:id=>{P.setInterp(id);refreshQuick();return S.settings.interp},swapMidi:map=>P.swapMidi(map||{}),openLocal:o=>openLocal(o),toast:m=>toast(m)};
  window.dispatchEvent(new Event('hymnal-ready'));
 })();
 })();

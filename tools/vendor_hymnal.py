@@ -2,7 +2,7 @@
 """從 Bible Study Generator 的和聲詩歌本複製播放引擎，套上獨立版需要的少數修改。
 
 播放引擎（hymnal.js：取樣、ADSR、連奏、踏板、殘響、表情、五線譜、分部練唱）原封不動沿用；
-這裡只改：樂器選單只留獨立版附的音色、殘響檔的路徑、App 名稱、版權說明、回饋說明。
+這裡只改：樂器選單只留獨立版附的音色、殘響檔的路徑、App 名稱、版權說明、回饋說明、開啟本機樂譜檔。
 每一處修改都必須剛好找到一次，找不到就停下來（上游改版時才知道要重新對）。
 
 用法：python3 vendor_hymnal.py <bible-study-generator 資料夾> <site 資料夾>
@@ -31,6 +31,33 @@ PATCHES = [
     # 練唱設定裡詩歌本自己的「詮釋」選單拿掉，免得兩個選單各說各的
     ("""  <label class="qgrp" for="qinterp">詮釋<select id="qinterp">${INTERPS.map(x=>`<option value="${x.id}"${x.id===interpOf(st.interp).id?' selected':''}>${x.label}</option>`).join('')}</select></label>\n""",
      ""),
+    # 開啟本機樂譜檔（2026-12-17，Vincent「做開檔功能」）：boot.js＋local-score.js 把使用者電腦上的 MusicXML／MIDI 轉成 MIDI，
+    # 交給 HymnalPlayer.openLocal。這首歌只在這次瀏覽的記憶體（LOCAL）：不進 userSongs，歌單與歌詞修改存檔、備份時拿掉，
+    # 重新整理後 history 裡指向它的頁面略過
+    ("const allSongs=()=>[...BASE,...S.userSongs];",
+     "const LOCAL=[],isLocal=id=>/^local-/.test(String(id)),\n"
+     " keepLocal={pl:()=>S.playlists.map(p=>({...p,songs:p.songs.filter(x=>typeof x!=='string'||!isLocal(x))})),ed:()=>Object.fromEntries(Object.entries(S.edits).filter(([k])=>!isLocal(k)))};\n"
+     "const allSongs=()=>[...BASE,...S.userSongs,...LOCAL];\n"
+     "function openLocal(o){const file=String(o&&o.file||'').slice(0,200),\n"
+     " s={id:'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),no:'',title:{eng:String(o.title||file||'本機樂譜').slice(0,200)},lyrics:{},videos:[],sheets:[],\n"
+     "  midi:o.midi,meter:o.meter||'',key:o.key||'',credit:'本機檔案 '+file+'；只在這次開啟，沒有上傳也沒有存起來',words:'',music:'',builtin:true,local:true,file};\n"
+     " if(!getScore(s))throw new Error(s.midiError||'這個檔案裡沒有可以播放的音符');\n"
+     " const i=LOCAL.findIndex(x=>x.file===file);if(i>=0){if(P.song===LOCAL[i])P.stop();LOCAL.splice(i,1)}\n"
+     " LOCAL.push(s);S.tab='songs';S.stack=[{name:'songs'},{name:'song',id:s.id}];S.songTab='score';S.editingLyric=false;pushNav();render(true);\n"
+     " return getScore(s).parts.map(p=>p.name)}"),
+    ("const save={pl:()=>stored(DB.set('playlists',S.playlists)),ed:()=>stored(DB.set('edits',S.edits)),",
+     "const save={pl:()=>stored(DB.set('playlists',keepLocal.pl())),ed:()=>stored(DB.set('edits',keepLocal.ed())),"),
+    ("playlists:S.playlists,edits:S.edits,userSongs", "playlists:keepLocal.pl(),edits:keepLocal.ed(),userSongs"),
+    ("S.stack=hs.hy.map(x=>({...x}));", "S.stack=hs.hy.map(x=>({...x})).filter(x=>x.name!=='song'||getSong(x.id));"),
+    ('<button class="btn" data-act="newsong">${IC.plus}新增詩歌</button>',
+     '${window.HymnalLocal?`<button class="btn" data-act="openlocal" title="開啟電腦或手機上的 MusicXML、MIDI 樂譜（只在這台裝置讀，不上傳）"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>開啟樂譜檔</button>`:\'\'}'
+     '<button class="btn" data-act="newsong">${IC.plus}新增詩歌</button>'),
+    ("case 'addto':pickPlaylist(b.dataset.id);break;",
+     "case 'openlocal':window.HymnalLocal&&window.HymnalLocal.pick();break;\n case 'addto':pickPlaylist(b.dataset.id);break;"),
+    ("swapMidi:map=>P.swapMidi(map||{})};", "swapMidi:map=>P.swapMidi(map||{}),openLocal:o=>openLocal(o),toast:m=>toast(m)};"),
+    # 本機檔案（和沒編號的自訂詩歌）沒有編號：播放器標題上不要只剩「No.」
+    ('<span class="row-num">No. ${esc(s.no||\'\')}</span>',
+     '${s.no?`<span class="row-num">No. ${esc(s.no)}</span>`:\'\'}'),
 ]
 GLOBAL = [
     ("和聲詩歌本", APP),

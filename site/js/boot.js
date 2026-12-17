@@ -9,7 +9,9 @@ const base = new URL('..', import.meta.url).href;   // 網站根目錄（GitHub 
 window.HYMNAL_BASE = base;
 window.HYMNAL_ACCESS = { export: true, print: true, home: false };
 window.HYMNAL_ABOUT = '韓德爾《彌賽亞》合唱曲的分部練唱：每個聲部可以單獨聽、把自己的聲部放大，播放時帶有力度起伏、樂句與速度的表情。'
-    + '畫面右上角可以換詮釋（預設、練唱版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了會重新載入頁面，記在這台裝置。';
+    + '畫面右上角可以換詮釋（預設、練唱版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了會重新載入頁面，記在這台裝置。'
+    + '在「詩歌」頁按「開啟樂譜檔」，可以開自己電腦或手機上的 MusicXML（.musicxml、.mxl，例如用 MuseScore 匯出的）或 MIDI（.mid）來分部練唱：'
+    + '檔案只在這台裝置的瀏覽器裡讀，不上傳、也不存起來，重新整理頁面後要再開一次。';
 window.HYMNAL_CREDIT_SHORT = '樂譜：Nicolas Sceaux 依 Chrysander 版（1902）打譜，Mutopia Project，CC BY 4.0。';
 window.HYMNAL_CREDIT = '樂譜取自 Mutopia Project 的《彌賽亞》（Nicolas Sceaux 依 Friedrich Chrysander 的德國韓德爾協會版第 45 冊〔1902〕打譜），'
     + '授權 CC BY 4.0；本站把它轉成分部 MIDI，並加上表情（力度、樂句、速度）。歌詞為 Charles Jennens 的原文（1741，公共領域）。'
@@ -45,6 +47,44 @@ window.HymnalAPI = {
     },
     sheetURL() {
         return Promise.reject(new Error('這個版本沒有附歌譜圖片'));
+    },
+};
+
+/* 開啟本機樂譜檔（2026-12-17，Vincent「做開檔功能」）：「詩歌」頁的「開啟樂譜檔」按鈕（vendor_hymnal.py 加的）呼叫
+ * HymnalLocal.pick。用 File API 在瀏覽器裡讀使用者選的檔，local-score.js 把 MusicXML 轉成 MIDI（MIDI 直接用），
+ * 交給播放引擎的 HymnalPlayer.openLocal：這首歌只在這個分頁的記憶體，不上傳、不存進 IndexedDB／localStorage。
+ * 不設 accept：iPhone 不認得 .musicxml、.mxl 的檔案類型，設了反而選不到；不是樂譜的檔案由 local-score.js 說明 */
+const toB64 = buf => {
+    const u = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+    return btoa(s);
+};
+window.HymnalLocal = {
+    pick() {
+        const P = window.HymnalPlayer;
+        if (!P || !P.openLocal) return;
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.hidden = true;
+        inp.setAttribute('aria-label', '選擇樂譜檔（MusicXML 或 MIDI）');
+        const done = () => inp.remove();
+        inp.addEventListener('cancel', done, { once: true });
+        inp.addEventListener('change', async () => {
+            const f = inp.files && inp.files[0];
+            done();
+            if (!f) return;
+            try {
+                const { readScoreFile } = await import(`./local-score.js?v=${encodeURIComponent(VERSION)}`);
+                const r = await readScoreFile(f);
+                const parts = P.openLocal({ title: r.title, file: f.name, midi: toB64(r.midi), meter: r.meter, key: r.key });
+                P.toast(`已開啟「${r.title}」：${parts.join('、')}${r.warnings.length ? `（${r.warnings.join('；')}）` : ''}`);
+            } catch (e) {
+                P.toast((e && e.message) || '這個檔案讀不出來');
+            }
+        }, { once: true });
+        document.body.appendChild(inp);
+        inp.click();
     },
 };
 
