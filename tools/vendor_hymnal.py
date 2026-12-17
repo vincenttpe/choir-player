@@ -3,7 +3,7 @@
 
 播放引擎（hymnal.js：取樣、ADSR、連奏、踏板、殘響、表情、五線譜、分部練唱）原封不動沿用；
 這裡只改：樂器選單只留獨立版附的音色、殘響檔的路徑、App 名稱、版權說明、回饋說明、開啟本機樂譜檔、
-本機 MIDI 照檔案裡的 GM 樂器與第 10 聲道打擊樂播放。
+本機 MIDI 照檔案裡的 GM 樂器與第 10 聲道打擊樂播放、軌名寫人聲的軌用詩班。
 每一處修改都必須剛好找到一次，找不到就停下來（上游改版時才知道要重新對）。
 
 用法：python3 vendor_hymnal.py <bible-study-generator 資料夾> <site 資料夾>
@@ -128,6 +128,13 @@ PATCHES = [
      '${p.drum?`<span class="muted small">${instLabel(\'drums\')}</span>`:`<select data-pinst="${i}" aria-label="${esc(p.name)} 音色"><option value="">${esc(instLabel(P.defaultInst(i)).split(\' \')[0])}</option>${instGroups(P.pinst[i])}</select>`}'),
     ('低音號音色取自 Versilian Studios（Sam Gossner）的',
      '低音號、定音鼓與鼓組（大鼓、小鼓、銅鈸、鈴鼓、三角鐵）音色取自 Versilian Studios（Sam Gossner）的'),
+    # 軌名寫人聲的軌照檔案時用詩班（2026-12-17，Vincent「開這個 PR」）：接在前面的 GM 修改之後
+    ('DRUM_KIT={35:36,36:36,38:38,40:38,49:49,57:49,54:54,80:80,81:81};',
+     "DRUM_KIT={35:36,36:36,38:38,40:38,49:49,57:49,54:54,80:80,81:81},\n /* 軌名寫人聲的軌（2026-12-17，Vincent「開這個 PR」）：照檔案裡的樂器時，軌名有 Soprano、Alto、Tenor、Bass（也認 Mezzo、\n    Contralto、Countertenor、Baritone，中文的女高、女中、女低、男高、男中、男低，或整個軌名只是 S、A、T、B 加編號）的軌\n    用詩班唱，不管它的樂器編號：MuseScore 等軟體匯出時常把聲部配成長笛、雙簧管等樂器。「音色」選單是詩班就用那一組，\n    不是就用「詩班（啊）」；女高、女低、男高、男低照軌名分（choirSec）。寧可少認也不要誤認：名稱後面直接接樂器的\n    （Alto Sax、Bass Guitar、Tenor Drum、Bass Clarinet…）、Double、Electric 等開頭的 Bass、打擊樂、貝斯（GM 32–39）\n    與低音提琴（43）的軌都照樂器編號。自己在混音裡替一部選的音色照舊優先 */\n GM_SING=[[/\\b(mezzo|contralto|countertenor)\\b/i,'a'],[/\\bsoprano\\b/i,'s'],[/\\balto\\b/i,'a'],[/\\btenor\\b/i,'t'],[/\\b(bass|baritone)\\b/i,'b'],\n  [/女高/,'s'],[/女中|女低/,'a'],[/男高/,'t'],[/男中|男低/,'b']],\n GM_NOT_SING=/\\b(soprano|alto|tenor|bass|baritone)\\s*(sax|flute|fl\\b|clar|cl\\b|trom|tbn|guit|gtr|drum|recorder|horn|oboe|tuba|viol|cornet|bugle|banjo|uke|synth|pad)|\\b(double|string|electric|acoustic|fretless|synth|slap|upright|finger\\w*|pick\\w*)\\s*bass\\b/i,\n gmSing=pt=>{if(!pt||pt.drum||pt.gm>=32&&pt.gm<40||pt.gm===43)return'';const nm=String(pt.name||'').trim();if(!nm||GM_NOT_SING.test(nm))return'';\n  const m=/^(\\d+[\\s.:_-]*)?([SATB])\\d?\\.?$/.exec(nm);if(m)return m[2].toLowerCase();for(const[re,r]of GM_SING)if(re.test(nm))return r;return''},\n gmChoir=()=>{const k=instKey(S.settings.inst);return isChoir(k)?k:['choir','oo'].find(isChoir)||''};"),
+    (',gk=gs&&gs.parts[i]&&gmInst(gs.parts[i].gm);if(gk)return gk;',
+     ',gp=gs&&gs.parts[i],gk=gp&&(gmSing(gp)&&gmChoir()||gmInst(gp.gm));if(gk)return gk;'),
+    ('if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts)}',
+     'if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts);if(this.song&&this.song.gm)this.choirRk=this.choirRk.map((r,j)=>gmSing(parts[j])||r)}'),
 ]
 GLOBAL = [
     ("和聲詩歌本", APP),

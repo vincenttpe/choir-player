@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * 開本機 MIDI 檔時照 GM 樂器播放（site/js/hymnal.js，vendor_hymnal.py 加的修改）的測試：
- * program change → 音色（沒有取樣先找同一家族，再退回鋼琴）、第 10 聲道 → 鼓組、定音鼓、人聲照「音色」選單，
+ * program change → 音色（沒有取樣先找同一家族，再退回鋼琴）、第 10 聲道 → 鼓組、定音鼓、人聲照「音色」選單、
+ * 軌名寫 Soprano／Alto／Tenor／Bass 的軌用詩班，
  * 以及沒有標 gm 的 MIDI（詩歌本、彌賽亞、MusicXML 轉出的）讀法完全照舊。
  * 測試用的 MIDI 都在這裡用程式寫出來（幾個音），不用任何現成的曲子。
  * hymnal.js 是瀏覽器的程式：這裡在 node 的 vm 裡用假的 document／window 跑它，只取出要測的函式。
@@ -43,7 +44,7 @@ function load() {
     let js = readFileSync(site + 'js/hymnal.js', 'utf8');
     const at = js.indexOf('/* ---------- boot ---------- */');
     if (at < 0) throw new Error('hymnal.js 找不到 boot 區段');
-    js = js.slice(0, at) + 'globalThis.__T={parseMidi,prepareScore,flatten,gmInst,gmFile,gmUses,instLabel,instOptions,P,S,getScore,DRUM_KIT,SAMPLE_ENV,SAMPLE_SETS};\n' + js.slice(at);
+    js = js.slice(0, at) + 'globalThis.__T={parseMidi,prepareScore,flatten,gmInst,gmSing,gmFile,gmUses,instLabel,instOptions,P,S,getScore,DRUM_KIT,SAMPLE_ENV,SAMPLE_SETS};\n' + js.slice(at);
     process.on('unhandledRejection', () => {});   // 開機流程在假的 DOM 上會中途停下，不影響要測的函式
     vm.runInContext(js, ctx, { filename: 'hymnal.js' });
     return g.__T;
@@ -151,6 +152,59 @@ const songE = { id: 'e', midi: b64(fileA), title: { eng: 'e' }, lyrics: {} };
 P.song = songE; P.pinst = ['', '', '']; P.enabled = [true, true, true];
 ok(!T.gmFile(songE) && [0, 1, 2].every(i => P.partInst(i) === 'organ'), '沒標 gm 的歌照選單');
 ok(T.getScore(songE).parts.length === 3, '沒標 gm 的歌不讀第 10 聲道');
+
+/* 軌名寫人聲的軌：照檔案時用詩班，聲部照軌名分；樂器名裡的 Alto、Bass 不算 */
+const sing = (nm, gm = 0, drum = false) => T.gmSing({ name: nm, gm, drum, notes: [] });
+const singCases = [['01 Soprano - Flute', 73, 's'], ['02 Alto - Oboe', 68, 'a'], ['03 Tenor - Clarinet', 71, 't'], ['04 Bass - Bassoon', 70, 'b'],
+    ['SOPRANO', 0, 's'], ['Soprano 2', 0, 's'], ['Mezzo-soprano', 0, 'a'], ['Contralto', 0, 'a'], ['Countertenor', 0, 'a'], ['Baritone', 0, 'b'],
+    ['S', 0, 's'], ['A1', 0, 'a'], ['3 T', 0, 't'], ['B.', 0, 'b'], ['女高音', 0, 's'], ['女中音', 0, 'a'], ['女低音', 0, 'a'], ['男高音', 0, 't'], ['男中音', 0, 'b'], ['男低音', 0, 'b'],
+    ['Alto Sax', 65, ''], ['Tenor Saxophone', 66, ''], ['Alto Flute', 73, ''], ['Bass Clarinet', 71, ''], ['Bass Trombone', 57, ''], ['Bass Drum', 0, ''], ['Tenor Drum', 0, ''],
+    ['Soprano Recorder', 74, ''], ['Bass Guitar', 33, ''], ['Electric Bass', 0, ''], ['Double Bass', 0, ''], ['Bass', 33, ''], ['Bass', 43, ''], ['Contrabass', 43, ''],
+    ['Bassoon', 70, ''], ['Basso continuo', 0, ''], ['Piano RH', 0, ''], ['Alt', 0, ''], ['Bari Sax', 67, ''], ['Violin', 40, ''], ['低音管', 70, ''], ['', 0, '']];
+eq(singCases.map(([nm, gm]) => sing(nm, gm)), singCases.map(c => c[2]), '軌名認得的人聲（後面接樂器名、貝斯、低音提琴的不算）');
+eq(sing('Soprano', 0, true), '', '打擊樂的軌不算人聲');
+
+const fileV = smf([
+    [name('01 Soprano - Flute'), pc(0, 0, 73), ...notes(0, [[0, 2, 62], [2, 2, 64]])],
+    [name('02 Alto - Oboe'), pc(0, 1, 68), ...notes(1, [[0, 2, 66], [2, 2, 67]])],
+    [name('03 Tenor - Clarinet'), pc(0, 2, 71), ...notes(2, [[0, 2, 55], [2, 2, 57]])],
+    [name('04 Bass - Bassoon'), pc(0, 3, 70), ...notes(3, [[0, 2, 43], [2, 2, 45]])],
+    [name('09 Piano RH'), pc(0, 4, 0), ...notes(4, [[0, 1, 74], [1, 1, 72], [2, 2, 71]])],
+    [name('10 Piano LH'), pc(0, 5, 0), ...notes(5, [[0, 2, 36], [2, 2, 38]])],
+]);
+const songV = { id: 'local-v', midi: b64(fileV), gm: true, title: { eng: 'v' }, lyrics: {} };
+ok(T.gmFile(songV), '聲部配了木管的檔案照檔案的樂器');
+P.song = songV; P.pinst = Array(6).fill(''); P.enabled = Array(6).fill(true);
+eq(T.getScore(songV).parts.map(p => p.name), ['01 Soprano - Flute', '02 Alto - Oboe', '03 Tenor - Clarinet', '04 Bass - Bassoon', '09 Piano RH', '10 Piano LH'], '各軌名稱');
+S.settings.inst = 'organ';
+eq([0, 1, 2, 3, 4, 5].map(i => P.partInst(i)), ['choir', 'choir', 'choir', 'choir', 'piano_lite', 'piano_lite'], '軌名是人聲的四軌用詩班（啊），鋼琴照檔案');
+eq([0, 1, 2, 3].map(i => P.choirSec('choir', i, T.getScore(songV).parts[i].notes[0].p)), ['choir_s', 'choir_a', 'choir_t', 'choir_b'],
+    '聲部照軌名分（女低音的音比女高音高也是女低音）');
+S.settings.inst = 'oo';
+eq([0, 1, 2, 3, 4].map(i => P.partInst(i)), ['oo', 'oo', 'oo', 'oo', 'piano_lite'], '「音色」選單是詩班（嗚）就用那一組');
+P.pinst[1] = 'clarinet';
+eq(P.partInst(1), 'clarinet', '自己在混音裡選的音色優先');
+P.pinst[1] = '';
+songV.gmUse = false; S.settings.inst = 'organ';
+eq([0, 1, 2, 3, 4].map(i => P.partInst(i)), ['organ', 'organ', 'organ', 'organ', 'organ'], '選單改選別的樂器：全部照選單');
+songV.gmUse = true;
+
+// 只有四部人聲、女低音的音比女高音高：照檔案時照軌名；沒標 gm 的歌（詩歌本、彌賽亞、MusicXML 轉的）照舊（這種軌名依音高排）
+const fileV4 = smf([
+    [name('1 Soprano - Flute'), pc(0, 0, 73), ...notes(0, [[0, 2, 62], [2, 2, 64]])],
+    [name('2 Alto - Oboe'), pc(0, 1, 68), ...notes(1, [[0, 2, 66], [2, 2, 67]])],
+    [name('3 Tenor - Clarinet'), pc(0, 2, 71), ...notes(2, [[0, 2, 55], [2, 2, 57]])],
+    [name('4 Bass - Bassoon'), pc(0, 3, 70), ...notes(3, [[0, 2, 43], [2, 2, 45]])],
+]);
+S.settings.inst = 'choir';
+const songV4 = { id: 'local-v4', midi: b64(fileV4), gm: true, title: { eng: 'v4' }, lyrics: {} };
+P.song = songV4; P.pinst = Array(4).fill(''); P.enabled = Array(4).fill(true); P.choirFor = null;
+eq([0, 1].map(i => P.choirSec('choir', i, 64)), ['choir_s', 'choir_a'], '照檔案：軌名有 Alto 的一部是女低音');
+const songW = { id: 'w', midi: b64(fileV4), title: { eng: 'w' }, lyrics: {} };
+P.song = songW; P.choirFor = null;
+ok(!T.gmFile(songW) && P.partInst(1) === 'choir', '沒標 gm 的歌照選單');
+eq([0, 1].map(i => P.choirSec('choir', i, 64)), ['choir_a', 'choir_s'], '沒標 gm 的歌：照舊依音高，音比較高的一部當女高音');
+P.choirFor = null;
 
 // 表情：打擊樂不進表情，時間照檔案
 const fl = T.flatten(T.getScore(song), true);
