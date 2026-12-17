@@ -19,6 +19,12 @@ fermataScale 把延長記號多停的時間乘上一個比例（0 就是不停�
 從 dynamics[0] 走到 peakBar 中間的 dynamics[1]，再收到句尾的 dynamics[2]（只寫兩個就是一路漸強或漸弱，
 一個就是整句同一個力度）；breath 是句尾留給換氣的拍數，從這一句最後的音扣掉（最多扣一半）。
 
+主題浮出（pieces.<曲名>.lead）：某一段由某幾個聲部唱主題，其他聲部退到後面：
+  {"from": 22, "to": 25, "parts": ["Soprano"], "up": 1.08, "down": 0.92}
+from／to 是小節位置，小數是小節裡的比例（41.25 是第 41 小節第二拍），to 不含。這一段裡 parts 的人聲力度
+乘上 up，其他人聲乘上 down，樂團不變。
+力度上限（pieces.<曲名>.maxLevel）：例如 "ff"，譜上或自動規則比這個強的都換成這個。
+
 用法：python3 interpret.py <詮釋檔.json> <譜 MIDI 資料夾> <輸出資料夾>
 """
 import json, sys, bisect
@@ -142,6 +148,16 @@ def render(interp, src: Path, dst: Path):
     end = max(n["t"] + n["d"] for tr in tracks for n in tr["notes"])
     bars = bar_lines(meters, end)
     curves = phrase_curves(piece.get("phrases", []), bars, end)
+
+    def pos(x):
+        """小節位置（41.25 = 第 41 小節的四分之一處）→ 拍。"""
+        k = int(x)
+        b0 = bars[k - 1] if k - 1 < len(bars) else end
+        b1 = bars[k] if k < len(bars) else end
+        return b0 + (x - k) * (b1 - b0)
+    leads = [(pos(e["from"]), pos(e["to"]), set(e["parts"]), e.get("up", 1.08), e.get("down", 0.92))
+             for e in piece.get("lead", [])]
+    cap = piece.get("maxLevel")
     voices = [tr for tr in tracks if tr["name"] in VOICES]
     orch = [tr for tr in tracks if tr["name"] not in VOICES]
 
@@ -166,6 +182,12 @@ def render(interp, src: Path, dst: Path):
     sections = [(s[0], s[1]) for s in piece.get("sections", [])]
 
     def level(b, is_voice):
+        lv = level0(b, is_voice)
+        if cap and lv and ORDER.index(lv) > ORDER.index(cap):
+            return cap
+        return lv
+
+    def level0(b, is_voice):
         sec = at(sections, b) if sections else None
         if sec and sec != "auto":
             return sec
@@ -209,7 +231,7 @@ def render(interp, src: Path, dst: Path):
             for j, n in enumerate(phr):
                 lv = level(n["t"], is_voice) or "mf"
                 if n["mark"] and not is_voice:
-                    lv = n["mark"]
+                    lv = n["mark"] if not cap or ORDER.index(n["mark"]) <= ORDER.index(cap) else cap
                 v = L[lv]
                 pv = phrase_vel(n["t"])
                 if pv is not None:
@@ -225,6 +247,11 @@ def render(interp, src: Path, dst: Path):
                 # 花腔：音節的第一個音帶出來，後面的音輕一點
                 if is_voice and not n["syl"]:
                     v *= 1 - art["melismaSoften"]
+                # 主題浮出：唱主題的聲部往前，其他人聲往後
+                if is_voice:
+                    for l0, l1, parts, up, down in leads:
+                        if l0 - 1e-6 <= n["t"] < l1 - 1e-6:
+                            v *= up if tr["name"] in parts else down
                 n["vel"] = max(1, min(127, round(v)))
 
     for tr in tracks:

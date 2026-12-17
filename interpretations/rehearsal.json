@@ -28,5 +28,11 @@
   },
   "accent": 1.05,
   "cadenceRit": null,
-  "fermataScale": 0.4
+  "fermataScale": 0.4,
+  "pieces": {
+    "BWchorus": {
+      "_note": "哈利路亞練唱：照筆記的練習速度四分音符 60（預設 72 乘 60/72）。",
+      "tempoScale": 0.8333
+    }
+  }
 }
