@@ -77,7 +77,8 @@ window.HymnalLocal = {
             try {
                 const { readScoreFile } = await import(`./local-score.js?v=${encodeURIComponent(VERSION)}`);
                 const r = await readScoreFile(f);
-                const parts = P.openLocal({ title: r.title, file: f.name, midi: toB64(r.midi), meter: r.meter, key: r.key });
+                // gm：直接開的 MIDI 檔照檔案裡每個聲道的樂器（GM 編號）與第 10 聲道的打擊樂播；MusicXML 轉出的 MIDI 照原本的音色選單
+                const parts = P.openLocal({ title: r.title, file: f.name, midi: toB64(r.midi), meter: r.meter, key: r.key, gm: !!r.gm });
                 P.toast(`已開啟「${r.title}」：${parts.join('、')}${r.warnings.length ? `（${r.warnings.join('；')}）` : ''}`);
             } catch (e) {
                 P.toast((e && e.message) || '這個檔案讀不出來');
