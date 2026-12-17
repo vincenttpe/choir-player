@@ -480,7 +480,10 @@ const KEY_TRIM={strings:{36:-3,40:-7,43:-3.5,50:-3.5,53:-1,55:-1,59:3,62:4,69:2,
    欸、喔、嗚的 C4 多 5.5–7 dB，啊沒有，所以「有些曲目」（唱伊、欸、喔、嗚的）才聽得到。表是量檔案得來的：換了錄音就要重量。
    之後（Vincent：「女低音期望還能優化」）欸的 C4、D4 開頭滑音拉平後仍有兩組音高，改用 As3、E4 移調補（詩歌播放器
    epic_choir_to_samples.py 的 SKIP）；照同一量法重量，C4 不再偏亮（拿掉），D4 多 3.4 dB（加上）。
-   新的 D4 照 tuneSamples 的增益加上這個濾波器後量 EBU R128，比 C4、E4 小約 2.2 dB，VOICE_BAND_MAKEUP 補 2 dB */
+   新的 D4 照 tuneSamples 的增益加上這個濾波器後量 EBU R128，比 C4、E4 小約 2.2 dB，VOICE_BAND_MAKEUP 補 2 dB。
+   再之後（2026-12-17，Vincent：「母音E的c音也是有兩個聲音」「換成女高音」）欸 C4、D4 改借女高音 E4 降 4、2 個半音
+   （詩歌播放器 epic_choir_to_samples.py 的 BORROW），重量：兩鍵 3.4–5 kHz 都跟鄰鍵相當，D4 的修整拿掉；
+   D4 照 tuneSamples 的增益量 EBU R128 仍比 C4、E4 平均小約 2 dB，VOICE_BAND_MAKEUP 照舊補 2 dB */
 /* 女低音「啊」的 D（2026-12-16，Vincent：「女低音 啊 D的音色」）：拿每鍵的泛音包絡跟前後兩鍵平均比，
    D4（62）的 mf 與 f 錄音在 1.4–2 kHz 多 5–7 dB、5 kHz 附近多 8–9 dB，母音偏亮、偏扁；D5（74）的 mf 在 4.5–5 kHz 多 10–11 dB。
    上面那一個 4.2 kHz 的寬濾波器壓不到，改成每鍵自己的幾個 peaking（[頻率 Hz, dB, Q]，頻率跟著移調一起移），
@@ -489,8 +492,11 @@ const KEY_TRIM={strings:{36:-3,40:-7,43:-3.5,50:-3.5,53:-1,55:-1,59:3,62:4,69:2,
    所以 choir_a-62 改用 C4 移上兩個半音補（詩歌播放器的 tools/epic_choir_to_samples.py SKIP），這裡依新檔重量。
    濾波器把這兩個鍵的響度壓低了（之後 Vincent：「音量不一樣」）：照 tuneSamples 的增益加上濾波器後量 EBU R128，
    choir_a 62 比前後兩鍵平均小 2.4 dB、choir_a_f 62 小 0.6 dB；VOICE_BAND_MAKEUP（dB）在濾波器後補回來。
+   再之後（2026-12-17，Vincent：「這幾個音用女高音降低頻率（原來聲音還是不理想）測試一下」「換成女高音」）：
+   choir_a-62 改借女高音 E4 降兩個半音（詩歌播放器 BORROW），1.4–2 kHz、5 kHz 都不再比鄰鍵多，choir_a 62 的濾波器拿掉；
+   照 tuneSamples 的增益量 EBU R128 仍比前後兩鍵平均小約 2.4 dB，VOICE_BAND_MAKEUP 照舊補 2 dB（這鍵現在只有補償沒有濾波器）。
    表是量檔案得來的：換了錄音就要重量 */
-const VOICE_HI={on:true,f:4200,q:.8},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5},eh_a:{62:2}},VOICE_BANDS={choir_a:{62:[[1450,-7.5,1.2],[4850,-8.5,1.6]],74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-7.5},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-6,50:-3.5,56:-5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5.5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{62:-3.5,78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{62:-3.5,74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-9,60:-5.5,64:-3.5,66:-4.5,70:-3,78:-3},oo_b:{42:-6,48:-7,50:-6.5,58:-3,62:-4},oo_s:{64:-6,66:-7,70:-4,74:-5,78:-7},oo_t:{48:-6.5,62:-6.5,70:-4.5}};
+const VOICE_HI={on:true,f:4200,q:.8},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5},eh_a:{62:2}},VOICE_BANDS={choir_a:{74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-7.5},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-6,50:-3.5,56:-5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5.5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{62:-3.5,74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-9,60:-5.5,64:-3.5,66:-4.5,70:-3,78:-3},oo_b:{42:-6,48:-7,50:-6.5,58:-3,62:-4},oo_s:{64:-6,66:-7,70:-4,74:-5,78:-7},oo_t:{48:-6.5,62:-6.5,70:-4.5}};
 function tuneSamples(bufs,sustain,more={},eff=null){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
  for(const[k,b]of Object.entries(bufs)){const d=monoOf(b);m[k]=T.measureSample(d,b.sampleRate);lv[k]=m[k].rms;
   if(sustain&&T.findLoop&&lv[k]>quiet){const L=T.findLoop(d,b.sampleRate);if(L){lp[k]=L;if(T.loopCrossfade)for(let ch=0;ch<b.numberOfChannels;ch++){const{at,tail}=T.loopCrossfade(b.getChannelData(ch),b.sampleRate,L);b.copyToChannel(tail,ch,at)}}}}

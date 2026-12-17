@@ -38,11 +38,15 @@ MAX_SHIFT = 4
 # 不用的原錄音（2026-12-16，Vincent：「I的部分第一個音是兩個不一樣音高組成」）：疊錄裡有一位歌者唱低了約一個半音，
 # 基頻旁 70–250 音分的能量和正中的差不到 3 dB（其他 mf 原錄音都在 -9 dB 以下）。拿掉後由最近的原錄音移過去補。
 # 2026-12-16，Vincent：「女低音 啊 D的音色」「第二個音像是由兩個音高組成」：A_ah_mf_D4 開頭 0.6 秒裡有一組歌者
-# 低約一個半音再滑上來（277 Hz 對 296 Hz，-12 dB），基頻之間的雜音比旁邊的 C4、E4 高 4–8 dB。也拿掉，由 C4 移上去補。
+# 低約一個半音再滑上來（277 Hz 對 296 Hz，-12 dB），基頻之間的雜音比旁邊的 C4、E4 高 4–8 dB。也拿掉（原由 C4 移上去補，2026-12-17 起改借女高音，見 BORROW）。
 # 2026-12-16，Vincent：「女低音期望還能優化」：A_eh_mf_C4、D4 開頭有一大段從低約兩個半音滑上來，拉平後仍剩兩團音高
 # （C4 低 70 音分、D4 高 90 音分各一組，和正中一樣大聲），起音 0.6 秒內離中心 70–250 音分的能量比中心多 8–13 dB，
-# 旁邊的 As3、E4 在 +1、-4 dB。拿掉後 C4 由 As3、D4 由 E4 移過去補。
+# 旁邊的 As3、E4 在 +1、-4 dB。拿掉（原由 As3、E4 移過去補，2026-12-17 起改借女高音，見 BORROW）。
 SKIP = {("A", "ee", "mf"): ["As3"], ("A", "oh", "mf"): ["As3"], ("A", "ah", "mf"): ["D4"], ("A", "eh", "mf"): ["C4", "D4"]}
+# 借別聲部的錄音補（2026-12-17，Vincent：「這幾個音用女高音降低頻率（原來聲音還是不理想）測試一下」「母音E的c音也是有兩個聲音」
+# 「換成女高音」）：由女低音自己的鄰鍵移過去的啊 D4、欸 C4、欸 D4 仍聽得出兩個音高（欸 C4 由 As3 移上，0.3–0.6 秒有三團），
+# 女高音 C4 原錄音開頭也有兩團。女高音 E4 全程只有一個音高，降 2、4 個半音補上（共鳴位置保留，見 encode 的 formant）。
+BORROW = {("A", "ah", "mf"): {62: ("S", "E4")}, ("A", "eh", "mf"): {60: ("S", "E4"), 62: ("S", "E4")}}
 TUNE_TOL = 10            # 音分
 # 起音滑音拉平（flatten_onset）：SCOOP_UNTIL 秒內最後一次偏離中心 SCOOP_TOL 音分以上之前都拉回；最多拉 SCOOP_MAX 音分
 SCOOP_TOL = 25
@@ -236,6 +240,19 @@ def main(epic: Path, out: Path, only=None):
             # 補音：音域外加的鍵，和 SKIP 拿掉的原錄音（不補的話那個鍵就沒有檔）
             for k in sorted(set(EXTEND[sec]) | {midi(nm) for nm in SKIP.get((sec, vowel, layer), [])}):
                 if k in have:
+                    continue
+                if k in BORROW.get((sec, vowel, layer), {}):
+                    osec, onm = BORROW[(sec, vowel, layer)][k]
+                    f = epic / "samples" / osec / f"{osec}_{vowel}_{layer}_{onm}.wav"
+                    ok = midi(onm)
+                    assert abs(k - ok) <= MAX_SHIFT, (sec, vowel, k, onm)
+                    c = centre_cents(f, ok)
+                    fx = -c / 100 if abs(c) > TUNE_TOL else 0.0
+                    st = decode_stereo(f)
+                    y = flatten_onset(st, ok, c)
+                    w = write_wav(flatten_level(st if y is None else y), Path(tmpdir) / f"{name}-{k}-{osec}.wav")
+                    encode(w, out / name / f"{k}.mp3", k - ok + fx, k); n += 1
+                    added.append(f"{k}←{osec}{onm}")
                     continue
                 frm = min(have, key=lambda x: (abs(x - k), x))
                 if abs(k - frm) <= MAX_SHIFT:
