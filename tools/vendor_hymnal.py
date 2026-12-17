@@ -55,6 +55,9 @@ PATCHES = [
     ("case 'addto':pickPlaylist(b.dataset.id);break;",
      "case 'openlocal':window.HymnalLocal&&window.HymnalLocal.pick();break;\n case 'addto':pickPlaylist(b.dataset.id);break;"),
     ("swapMidi:map=>P.swapMidi(map||{})};", "swapMidi:map=>P.swapMidi(map||{}),openLocal:o=>openLocal(o),toast:m=>toast(m)};"),
+    # 本機檔案（和沒編號的自訂詩歌）沒有編號：播放器標題上不要只剩「No.」
+    ('<span class="row-num">No. ${esc(s.no||\'\')}</span>',
+     '${s.no?`<span class="row-num">No. ${esc(s.no)}</span>`:\'\'}'),
 ]
 GLOBAL = [
     ("和聲詩歌本", APP),
