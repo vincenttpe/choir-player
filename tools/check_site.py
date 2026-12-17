@@ -11,6 +11,7 @@
 7. site/fonts/ 的每個字型旁邊都有授權全文（OFL.txt 等），授權要求和字型一起散布。
 8. 詮釋清單 site/interp/index.json 和 interpretations/*.json 一致，每套詮釋都有每首曲子的 MIDI，而且讀得出來。
 9. 開啟本機樂譜檔的轉換（site/js/local-score.js）通過 tools/test_local_score.mjs。
+10. 開本機 MIDI 檔時照 GM 樂器、第 10 聲道打擊樂播放（hymnal.js）通過 tools/test_midi_gm.mjs。
 
 只用 Python 標準函式庫與 node；不需要 mido。
 用法：python3 tools/check_site.py
@@ -118,6 +119,21 @@ def check_local_score():
     print(f"✓ 開啟本機樂譜檔的轉換（{sum(1 for ln in r.stdout.splitlines() if ln.startswith('ok'))} 項）")
 
 
+def check_midi_gm():
+    """開本機 MIDI 檔時照 GM 樂器播放、第 10 聲道打擊樂（tools/test_midi_gm.mjs）"""
+    node = shutil.which("node")
+    if not node:
+        return  # check_js 已經報過
+    test = Path(__file__).resolve().parent / "test_midi_gm.mjs"
+    r = subprocess.run([node, str(test)], capture_output=True, text=True)
+    if r.returncode:
+        bad = [ln for ln in r.stdout.splitlines() if ln.startswith("FAIL")] or (r.stderr.strip().splitlines() or ["？"])[-1:]
+        for ln in bad:
+            fail(f"本機 MIDI 的 GM 樂器：{ln}")
+        return
+    print(f"✓ 本機 MIDI 的 GM 樂器與打擊樂（{sum(1 for ln in r.stdout.splitlines() if ln.startswith('ok'))} 項）")
+
+
 TEMPLATE = SITE / "templates" / "ppt-template.pptx"
 
 
@@ -202,6 +218,7 @@ def main():
             check_insts(c["HYMNAL_INSTS"], c["HYMNAL_SAMPLES"])
     check_js()
     check_local_score()
+    check_midi_gm()
     check_template()
     check_font_licenses()
     if errors:

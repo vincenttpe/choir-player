@@ -2,7 +2,8 @@
 """從 Bible Study Generator 的和聲詩歌本複製播放引擎，套上獨立版需要的少數修改。
 
 播放引擎（hymnal.js：取樣、ADSR、連奏、踏板、殘響、表情、五線譜、分部練唱）原封不動沿用；
-這裡只改：樂器選單只留獨立版附的音色、殘響檔的路徑、App 名稱、版權說明、回饋說明、開啟本機樂譜檔。
+這裡只改：樂器選單只留獨立版附的音色、殘響檔的路徑、App 名稱、版權說明、回饋說明、開啟本機樂譜檔、
+本機 MIDI 照檔案裡的 GM 樂器與第 10 聲道打擊樂播放。
 每一處修改都必須剛好找到一次，找不到就停下來（上游改版時才知道要重新對）。
 
 用法：python3 vendor_hymnal.py <bible-study-generator 資料夾> <site 資料夾>
@@ -40,7 +41,7 @@ PATCHES = [
      "const allSongs=()=>[...BASE,...S.userSongs,...LOCAL];\n"
      "function openLocal(o){const file=String(o&&o.file||'').slice(0,200),\n"
      " s={id:'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),no:'',title:{eng:String(o.title||file||'本機樂譜').slice(0,200)},lyrics:{},videos:[],sheets:[],\n"
-     "  midi:o.midi,meter:o.meter||'',key:o.key||'',credit:'本機檔案 '+file+'；只在這次開啟，沒有上傳也沒有存起來',words:'',music:'',builtin:true,local:true,file};\n"
+     "  midi:o.midi,meter:o.meter||'',key:o.key||'',credit:'本機檔案 '+file+'；只在這次開啟，沒有上傳也沒有存起來',words:'',music:'',builtin:true,local:true,file,gm:!!o.gm};\n"
      " if(!getScore(s))throw new Error(s.midiError||'這個檔案裡沒有可以播放的音符');\n"
      " const i=LOCAL.findIndex(x=>x.file===file);if(i>=0){if(P.song===LOCAL[i])P.stop();LOCAL.splice(i,1)}\n"
      " LOCAL.push(s);S.tab='songs';S.stack=[{name:'songs'},{name:'song',id:s.id}];S.songTab='score';S.editingLyric=false;pushNav();render(true);\n"
@@ -58,6 +59,75 @@ PATCHES = [
     # 本機檔案（和沒編號的自訂詩歌）沒有編號：播放器標題上不要只剩「No.」
     ('<span class="row-num">No. ${esc(s.no||\'\')}</span>',
      '${s.no?`<span class="row-num">No. ${esc(s.no)}</span>`:\'\'}'),
+    # 本機 MIDI 的樂器（2026-12-17，Vincent「請協助製作」）：開本機 MIDI 時讀 program change 照 GM 編號選音色（沒有取樣先找同家族，
+    # 再退回鋼琴），第 10 聲道照音高打鼓組（沒有取樣的音高不出聲），定音鼓（47）有自己的取樣。只有 boot.js 標了 gm 的本機 MIDI
+    # 才這樣讀；詩歌本、彌賽亞的 MIDI 和 MusicXML 轉出的 MIDI 照舊。樂器名稱、GM 對照表、選單的「照檔案裡的樂器」
+    ("instLabel=v=>{const e=ensOf(v);return e?e.label:(INSTS.find(x=>x[0]===v)||INSTS.find(x=>x[0]==='piano_lite'))[1]};",
+     'instLabel=v=>{const e=ensOf(v);return e?e.label:GM_LABEL[v]||(INSTS.find(x=>x[0]===v)||INSTS.find(x=>x[0]===\'piano_lite\'))[1]};\n/* 本機 MIDI 的樂器（2026-12-17，Vincent「請協助製作」）：開本機 MIDI 檔時照每個聲道的 program change（GM 編號 0–127）\n   選音色：有這個樂器的取樣就用它，沒有就用同一家族（GM 每 8 號一族）有的，再沒有就鋼琴。人聲（52–54）照「音色」選單，\n   和以前一樣。撥弦（45 撥奏、46 豎琴）不拿拉奏的弦樂代替，用鋼琴。第 10 聲道是打擊樂：照音高打鼓組的取樣（DRUM_KIT，\n   GM 打擊樂的音高；35 大鼓 2、40 小鼓 2、57 銅鈸 2 借相近的那一個），沒有取樣的音高不出聲 */\nconst GM_LABEL={contrabass:\'低音提琴\',timpani:\'定音鼓\',drums:\'鼓組\'},\n GM_EXACT={19:\'organ\',20:\'organ_soft\',40:\'violin\',41:\'viola\',42:\'cello\',43:\'contrabass\',47:\'timpani\',56:\'trumpet\',57:\'trombone\',58:\'tuba\',59:\'trumpet\',60:\'horn\',68:\'oboe\',69:\'oboe\',70:\'bassoon\',71:\'clarinet\',73:\'flute\'},\n GM_FAMILY=[\'piano_lite\',\'\',\'organ\',\'\',\'\',\'strings\',\'strings\',\'brass\',\'clarinet\',\'flute\'],GM_PLUCK=new Set([45,46]),GM_VOICE=new Set([52,53,54]),\n gmHas=k=>!!(SAMPLE_SETS[baseOf(k)]||[]).length,\n gmInst=pg=>{if(pg==null||GM_VOICE.has(pg))return\'\';for(const k of [GM_EXACT[pg],GM_PLUCK.has(pg)?\'\':GM_FAMILY[pg>>3]])if(k&&gmHas(k))return k;return\'piano_lite\'},\n /* 檔案裡有打擊樂，或有鋼琴（0）以外、不是人聲的樂器，才照檔案的樂器；全部是鋼琴或沒寫的檔案照「音色」選單，和以前一樣 */\n gmFile=s=>{const sc=s&&s.gm&&getScore(s);if(!sc)return false;if(sc.gmAny==null)sc.gmAny=sc.parts.some(p=>p.drum||p.gm>0&&!!gmInst(p.gm));return sc.gmAny},\n /* 「音色」選單選了別的樂器，這首就改照選單（s.gmUse=false）；選回「照檔案裡的樂器」再照檔案。打擊樂一直是鼓組 */\n gmUses=s=>gmFile(s)&&s.gmUse!==false,\n gmOpt=s=>gmFile(s)?`<optgroup label="這個 MIDI 檔"><option value="gm" ${gmUses(s)?\'selected\':\'\'}>照檔案裡的樂器</option></optgroup>`:\'\',\n DRUM_KIT={35:36,36:36,38:38,40:38,49:49,57:49,54:54,80:80,81:81};'),
+    ('instOptions=sel=>instGroups(sel,`<optgroup label="合奏組合">${Object.entries(ENSEMBLES).map(([k,e])=>instOpt(ENS+k,e.label,sel)).join(\'\')}</optgroup>`),',
+     'instOptions=(sel0,s)=>{const sel=gmUses(s)?\'gm\':sel0;return gmOpt(s)+instGroups(sel,`<optgroup label="合奏組合">${Object.entries(ENSEMBLES).map(([k,e])=>instOpt(ENS+k,e.label,sel)).join(\'\')}</optgroup>`)},'),
+    ('<select id="qinst">${instOptions(st.inst)}',
+     '<select id="qinst">${instOptions(st.inst,s)}'),
+    ('<select id="ginst">${instOptions(st.inst)}',
+     '<select id="ginst">${instOptions(st.inst,P.song)}'),
+    ("$('#ginst').addEventListener('change',e=>setAllInst(e.target.value));",
+     "$('#ginst').addEventListener('change',e=>setAllInst(e.target.value,P.song));"),
+    ("if(e.target.id==='qinst'){setAllInst(e.target.value);return}",
+     "if(e.target.id==='qinst'){setAllInst(e.target.value,(v=>v.name==='song'?getSong(v.id):null)(view()));return}"),
+    ('function setAllInst(v){S.settings.inst=v;',
+     "function setAllInst(v,s){if(s&&s.gm){s.gmUse=v==='gm';if(v==='gm'){P.ensCache=null;UI.instChanged();refreshQuick();UI.fillFull();return}}S.settings.inst=v;"),
+    ("function quickText(s){const st=S.settings,inst=instLabel(st.inst).split(' ')[0];",
+     "function quickText(s){const st=S.settings,inst=gmUses(s)?'檔案的樂器':instLabel(st.inst).split(' ')[0];"),
+    ('prepareScore(parseMidi(b64buf(s.midi)))',
+     'prepareScore(parseMidi(b64buf(s.midi),s.gm))'),
+    ('function parseMidi(buf){',
+     'function parseMidi(buf,gm){'),
+    ('p=8+hl;const tracks=[],tempos=[],tsl=[],ksl=[];',
+     'p=8+hl;const tracks=[],tempos=[],tsl=[],ksl=[],pcs=[];'),
+    ('if(hi===0xC0||hi===0xD0)p++;',
+     'if(hi===0xC0||hi===0xD0){if(hi===0xC0&&gm)pcs.push({tick,ch,pg:u8[p]&127});p++}'),
+    (" tracks.forEach(tr=>{const by={};tr.notes.forEach(n=>{if(n.ch!==9)(by[n.ch]=by[n.ch]||[]).push(n)});const chs=Object.keys(by);\n  chs.forEach(c=>parts.push({name:tr.name?(chs.length>1?tr.name+' '+(+c+1):tr.name):'',\n   notes:withVowels(by[c].sort(",
+     " pcs.sort((a,b)=>a.tick-b.tick);const pgAt=(ch,t)=>{let v=null;for(const e of pcs){if(e.tick>t)break;if(e.ch===ch)v=e.pg}return v};\n tracks.forEach(tr=>{const by={},gp={};tr.notes.forEach(n=>{if(gm){const pg=n.ch===9?null:pgAt(n.ch,n.t0),k=n.ch+':'+(pg??'');gp[k]={ch:n.ch,pg};(by[k]=by[k]||[]).push(n)}else if(n.ch!==9)(by[n.ch]=by[n.ch]||[]).push(n)});\n  const chs=Object.keys(by),nch=gm?new Set(chs.map(k=>gp[k].ch)).size:chs.length;\n  chs.forEach(k=>{const g=gm?gp[k]:null,c=g?g.ch:+k,multi=!!g&&g.pg!=null&&chs.some(x=>x!==k&&gp[x].ch===c);parts.push({name:tr.name?(nch>1?tr.name+' '+(c+1):tr.name)+(multi?`（音色 ${g.pg+1}）`:''):'',\n   ...(g?(c===9?{drum:true}:g.pg!=null?{gm:g.pg}:{}):{}),\n   notes:withVowels(by[k].sort("),
+    ('...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})}))});',
+     '...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})})})});'),
+    ("/^(instrument|track)\\s*\\d*$/i.test(pt.name))pt.name='聲部 '+(i+1)});",
+     "/^(instrument|track)\\s*\\d*$/i.test(pt.name))pt.name=pt.drum?'打擊樂':'聲部 '+(i+1)});"),
+    ('function prepareScore(m){const orig=m.parts.length;',
+     'function prepareScore(m){const orig=m.parts.filter(p=>!p.drum).length;'),
+    ('const k=orig<4?chordWidth(pt):1;',
+     'const k=orig<4&&!pt.drum?chordWidth(pt):1;'),
+    ('parts.push({name:splitName(pt.name,j,k),notes,split:true})',
+     'parts.push({name:splitName(pt.name,j,k),notes,split:true,...(pt.gm!=null?{gm:pt.gm}:{})})'),
+    ("if(parts.every(p=>GENERIC.test((p.name||'').trim())))parts=nameParts(parts);",
+     "{const vo=parts.filter(p=>!p.drum);if(vo.length===parts.length?parts.every(p=>GENERIC.test((p.name||'').trim())):vo.length&&vo.every(p=>GENERIC.test((p.name||'').trim())))parts=[...nameParts(vo),...parts.filter(p=>p.drum)]}"),
+    ("order=parts.map((_,i)=>i).sort((a,b)=>avg(parts[b])-avg(parts[a])),n=order.length,out=Array(n).fill('');",
+     "order=parts.map((_,i)=>i).filter(i=>!parts[i].drum).sort((a,b)=>avg(parts[b])-avg(parts[a])),n=order.length,out=Array(parts.length).fill('');"),
+    ('melodyOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>pt.notes.length?',
+     'melodyOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?'),
+    ('bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>pt.notes.length?',
+     'bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?'),
+    ('function flatten(m,expr){\n const out=[];\n m.parts.forEach((pt,pi)=>{let prev=null;',
+     '/* 打擊樂（本機 MIDI 的第 10 聲道）不進表情：不算旋律、和聲、樂句、呼吸，照檔案的時間與力度打（2026-12-17） */\nfunction drumNotes(m,out,T,dur){let any=false;m.parts.forEach((pt,pi)=>{if(!pt.drum)return;for(const n of pt.notes){const s=T.toSec(n.t),e=T.toSec(n.t+n.d);\n  out.push({t:n.t,d:n.d,p:n.p,v:n.v??.8,part:pi,s,e,drum:1});dur=Math.max(dur,e);any=true}});if(any)out.sort((a,b)=>a.s-b.s);return dur}\nfunction flatten(m,expr){\n const out=[];\n m.parts.forEach((pt,pi)=>{if(pt.drum)return;let prev=null;'),
+    ('if(expr)hymnAccents(out,m.parts);return{notes:out,dur,T,',
+     'if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,'),
+    ('.filter(x=>x.pt.notes.length);\n  /* four voices',
+     '.filter((x,_,a)=>x.pt.notes.length&&(!x.pt.drum||a.every(y=>y.pt.drum)));\n  /* four voices'),
+    ('defaultInst(i){const g=S.settings.inst,e=ensOf(g);',
+     'defaultInst(i){const gs=gmUses(this.song)&&getScore(this.song),gk=gs&&gs.parts[i]&&gmInst(gs.parts[i].gm);if(gk)return gk;const g=S.settings.inst,e=ensOf(g);'),
+    ('partInst(i){return this.pinst[i]?',
+     "partInst(i){const sc=this.song&&this.song.gm&&getScore(this.song);if(sc&&sc.parts[i]&&sc.parts[i].drum)return'drums';return this.pinst[i]?"),
+    ('const SAMPLE_ENV={choir:{atk:.03,rel:.2},',
+     'const SAMPLE_ENV={timpani:{atk:.003,rel:.5,ring:2},choir:{atk:.03,rel:.2},'),
+    ('Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):end;',
+     'Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):live&&se.ring?Math.max(end,when+se.ring):end;'),
+    ('const c=this.ctx,dest=this.gains[n.part];if(!dest)return;',
+     "const c=this.ctx,dest=this.gains[n.part];if(!dest)return;if(this.partInst(n.part)==='drums')return this.drumVoice(n,when,dest);"),
+    (' stopVoices(){if(!this.ctx)return;',
+     ' /* 打擊樂的一下（2026-12-17）：鼓組裡有這個音高（DRUM_KIT）就照原速播到取樣結束，不移調、不跟著移調，沒有就不出聲。\n    各個鼓的音量在轉檔時排好（tools/vsco_percussion_to_samples.py），這裡不再逐鍵校音量 */\n drumVoice(n,when,dest){const set=this.samples.drums,k=DRUM_KIT[n.p],b=set&&k&&set[k];if(!b)return;\n  const c=this.ctx,src=c.createBufferSource(),g=c.createGain(),off=((this.sampleTune.drums||{})[k]||{}).offset||0;when=Math.max(c.currentTime,when);\n  src.buffer=b;g.gain.value=.5*velGain(n.v??.8);src.connect(g);g.connect(dest);src.start(when,off);src.stop(when+Math.max(.05,b.duration-off));\n  const v={g,oscs:[src],ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);src.onended=()=>{this.voices.delete(v);try{g.disconnect()}catch(e){}}},\n stopVoices(){if(!this.ctx)return;'),
+    ('<select data-pinst="${i}" aria-label="${esc(p.name)} 音色"><option value="">${esc(instLabel(P.defaultInst(i)).split(\' \')[0])}</option>${instGroups(P.pinst[i])}</select>',
+     '${p.drum?`<span class="muted small">${instLabel(\'drums\')}</span>`:`<select data-pinst="${i}" aria-label="${esc(p.name)} 音色"><option value="">${esc(instLabel(P.defaultInst(i)).split(\' \')[0])}</option>${instGroups(P.pinst[i])}</select>`}'),
+    ('低音號音色取自 Versilian Studios（Sam Gossner）的',
+     '低音號、定音鼓與鼓組（大鼓、小鼓、銅鈸、鈴鼓、三角鐵）音色取自 Versilian Studios（Sam Gossner）的'),
 ]
 GLOBAL = [
     ("和聲詩歌本", APP),

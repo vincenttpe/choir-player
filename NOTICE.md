@@ -19,6 +19,10 @@
 - 管風琴 `organ`、`organ_soft`、`organ_ped`：Versilian Community Sample Library（VCSL），Simon Dalzell／Ivy Audio 錄製，**CC0 1.0**（https://github.com/sgossner/VCSL）。
 - 弦樂、木管、銅管（`strings*`、`violin`、`viola`、`cello`、`contrabass`、`flute`、`oboe`、`clarinet*`、`bassoon`、`brass*`、`trumpet`、`horn*`、`trombone`、`tuba`）：
   VSCO-2 Community Edition，Versilian Studios（Sam Gossner），**CC0 1.0**（https://github.com/sgossner/VSCO-2-CE）。
+- 定音鼓 `timpani` 與鼓組 `drums`（大鼓、小鼓、銅鈸、鈴鼓、三角鐵，開本機 MIDI 檔時第 10 聲道用）：同上 VSCO-2 Community Edition，
+  Versilian Studios（Sam Gossner），**CC0 1.0**（https://github.com/sgossner/VSCO-2-CE）。哪個鼓對哪個 GM 打擊樂音高、各層力度用哪一個錄音，
+  照該音色庫附的 `GM-StylePerc.sfz` 與 `Timpani.sfz`；本專案由 `tools/vsco_percussion_to_samples.py` 改作：去掉開頭靜音、長的截成 5 秒並淡出、
+  調整各個鼓之間的音量、轉成 MP3。
 - 法國號高音域與長笛強層（`horn*`、`flute_f` 的部分）：University of Iowa Electronic Music Studios（Lawrence Fritts）Musical Instrument Samples，
   網站聲明可自由使用（https://theremin.music.uiowa.edu/MIS.html）。
 

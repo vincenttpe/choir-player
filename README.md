@@ -23,6 +23,12 @@ cd site && python3 -m http.server 8000
 重新整理頁面後要再開一次。手上只有 PDF 時，可以用 MuseScore 4 的「檔案 → 匯入 PDF」（或 Audiveris）辨識後匯出 MusicXML；
 辨識出來的譜常有錯音，先在 MuseScore 裡對過一遍。轉換的測試：`node tools/test_local_score.mjs`（`check_site.py` 也會跑）。
 
+直接開 MIDI 檔時，照檔案裡每個聲道指定的樂器（General MIDI 編號）播：有這個樂器的取樣就用它（小提琴、中提琴、大提琴、低音提琴、
+定音鼓、長笛、雙簧管、單簧管、低音管、小號、法國號、長號、低音號、風琴），沒有就用同一家族有的（例如中音薩克斯風用單簧管），
+再沒有就用鋼琴（吉他、貝斯、木琴、合成器等）。人聲（Choir Aahs、Voice Oohs）和以前一樣照「音色」選單。第 10 聲道是打擊樂，
+附有大鼓、小鼓、銅鈸、鈴鼓、三角鐵，其他鼓（腳踏鈸、筒鼓等）不出聲。「音色」選單選別的樂器，這首就改照選單（打擊樂除外）；
+選回「照檔案裡的樂器」再照檔案。MusicXML 轉出的 MIDI 照原本的音色選單。測試：`node tools/test_midi_gm.mjs`（用程式寫的小 MIDI）。
+
 ## 重新產生
 需要 LilyPond 2.24 與 Python 套件 `mido`。
 ```bash
@@ -32,6 +38,7 @@ python3 tools/interpret.py interpretations/default.json build/mid build/perf  # 
 python3 tools/build_site.py build/perf <取樣 mp3 資料夾>                      # 寫 site/catalog.js 與 site/samples/
 python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # 每個音節的母音寫進 MIDI（詩班依歌詞換母音）
 python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
+python3 tools/vsco_percussion_to_samples.py <VSCO-2-CE 資料夾> site/samples  # 定音鼓與鼓組（本機 MIDI 用；之後再跑上一行）
 python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
 python3 tools/build_interpretations.py build/mid <Messiah 資料夾> <cmudict.dict>  # 預設以外的詮釋：site/interp/（畫面右上角的選單）
 python3 tools/make_ppt_template.py                                           # 歌單輸出投影片的內建範本（需要 python-pptx）

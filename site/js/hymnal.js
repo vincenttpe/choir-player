@@ -98,11 +98,26 @@ const ENS='ens:',ensOf=v=>typeof v==='string'&&v.startsWith(ENS)?ENSEMBLES[v.sli
  instOpt=(k,n,sel)=>`<option value="${k}" ${sel===k?'selected':''}>${n}</option>`,
  instGroup=(label,keys,sel)=>`<optgroup label="${label}">${keys.map(k=>instOpt(k,(INSTS.find(x=>x[0]===k)||[k,k])[1],sel)).join('')}</optgroup>`,
  instGroups=(sel,ens='')=>instGroup('常用',INST_COMMON,sel)+ens+instGroup('更多樂器',INSTS.map(x=>x[0]).filter(k=>!INST_COMMON.includes(k)),sel),
- instOptions=sel=>instGroups(sel,`<optgroup label="合奏組合">${Object.entries(ENSEMBLES).map(([k,e])=>instOpt(ENS+k,e.label,sel)).join('')}</optgroup>`),
- instLabel=v=>{const e=ensOf(v);return e?e.label:(INSTS.find(x=>x[0]===v)||INSTS.find(x=>x[0]==='piano_lite'))[1]};
+ instOptions=(sel0,s)=>{const sel=gmUses(s)?'gm':sel0;return gmOpt(s)+instGroups(sel,`<optgroup label="合奏組合">${Object.entries(ENSEMBLES).map(([k,e])=>instOpt(ENS+k,e.label,sel)).join('')}</optgroup>`)},
+ instLabel=v=>{const e=ensOf(v);return e?e.label:GM_LABEL[v]||(INSTS.find(x=>x[0]===v)||INSTS.find(x=>x[0]==='piano_lite'))[1]};
+/* 本機 MIDI 的樂器（2026-12-17，Vincent「請協助製作」）：開本機 MIDI 檔時照每個聲道的 program change（GM 編號 0–127）
+   選音色：有這個樂器的取樣就用它，沒有就用同一家族（GM 每 8 號一族）有的，再沒有就鋼琴。人聲（52–54）照「音色」選單，
+   和以前一樣。撥弦（45 撥奏、46 豎琴）不拿拉奏的弦樂代替，用鋼琴。第 10 聲道是打擊樂：照音高打鼓組的取樣（DRUM_KIT，
+   GM 打擊樂的音高；35 大鼓 2、40 小鼓 2、57 銅鈸 2 借相近的那一個），沒有取樣的音高不出聲 */
+const GM_LABEL={contrabass:'低音提琴',timpani:'定音鼓',drums:'鼓組'},
+ GM_EXACT={19:'organ',20:'organ_soft',40:'violin',41:'viola',42:'cello',43:'contrabass',47:'timpani',56:'trumpet',57:'trombone',58:'tuba',59:'trumpet',60:'horn',68:'oboe',69:'oboe',70:'bassoon',71:'clarinet',73:'flute'},
+ GM_FAMILY=['piano_lite','','organ','','','strings','strings','brass','clarinet','flute'],GM_PLUCK=new Set([45,46]),GM_VOICE=new Set([52,53,54]),
+ gmHas=k=>!!(SAMPLE_SETS[baseOf(k)]||[]).length,
+ gmInst=pg=>{if(pg==null||GM_VOICE.has(pg))return'';for(const k of [GM_EXACT[pg],GM_PLUCK.has(pg)?'':GM_FAMILY[pg>>3]])if(k&&gmHas(k))return k;return'piano_lite'},
+ /* 檔案裡有打擊樂，或有鋼琴（0）以外、不是人聲的樂器，才照檔案的樂器；全部是鋼琴或沒寫的檔案照「音色」選單，和以前一樣 */
+ gmFile=s=>{const sc=s&&s.gm&&getScore(s);if(!sc)return false;if(sc.gmAny==null)sc.gmAny=sc.parts.some(p=>p.drum||p.gm>0&&!!gmInst(p.gm));return sc.gmAny},
+ /* 「音色」選單選了別的樂器，這首就改照選單（s.gmUse=false）；選回「照檔案裡的樂器」再照檔案。打擊樂一直是鼓組 */
+ gmUses=s=>gmFile(s)&&s.gmUse!==false,
+ gmOpt=s=>gmFile(s)?`<optgroup label="這個 MIDI 檔"><option value="gm" ${gmUses(s)?'selected':''}>照檔案裡的樂器</option></optgroup>`:'',
+ DRUM_KIT={35:36,36:36,38:38,40:38,49:49,57:49,54:54,80:80,81:81};
 const ENSEMBLES={strings4:{label:'弦樂四重奏',insts:['violin','violin','viola','cello']},brass4:{label:'銅管四重奏',insts:['trumpet','horn','trombone','tuba']},winds4:{label:'木管四重奏',insts:['flute','oboe','clarinet','bassoon']}},
  ensembleInsts=(parts,insts)=>{const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:-Infinity,
-  order=parts.map((_,i)=>i).sort((a,b)=>avg(parts[b])-avg(parts[a])),n=order.length,out=Array(n).fill('');
+  order=parts.map((_,i)=>i).filter(i=>!parts[i].drum).sort((a,b)=>avg(parts[b])-avg(parts[a])),n=order.length,out=Array(parts.length).fill('');
   order.forEach((pi,r)=>{out[pi]=insts[n<2?0:Math.round(r*(insts.length-1)/(n-1))]});return out};
 const b64buf=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
 /* sampled instruments (FluidR3_GM, one set per INSTS key; see data/songs/README.md). The catalog lists
@@ -206,7 +221,7 @@ const SUSTAIN=new Set([...CHOIR_SEC,'choir','oo','organ','organ_soft','organ_ped
 /* sampled notes: attack = linear fade-in (s), so a borrowed or pitch-shifted key never clicks; rel = time constant
    of the fade after the note is let go. No decay or sustain shaping: the recordings decay by themselves. Legato voices
    swell in; struck and plucked ones stay sharp; harp, vibes, glock and music box are undamped, so they ring on. */
-const SAMPLE_ENV={choir:{atk:.03,rel:.2},oo:{atk:.03,rel:.18},organ:{atk:.025,rel:.04},organ_soft:{atk:.025,rel:.05},organ_ped:{atk:.04,rel:.06},contrabass:{atk:.04,rel:.18,sus:-7,dec:.4},strings:{atk:.035,rel:.18,sus:-7,dec:.4},violin:{atk:.035,rel:.18,sus:-7,dec:.4},viola:{atk:.035,rel:.18,sus:-7,dec:.4},cello:{atk:.035,rel:.18,sus:-7,dec:.4},flute:{atk:.012,rel:.1},clarinet:{atk:.01,rel:.08},sax:{atk:.01,rel:.09},brass:{atk:.012,rel:.1},horn:{atk:.012,rel:.1},trumpet:{atk:.012,rel:.1},trombone:{atk:.015,rel:.1},tuba:{atk:.02,rel:.12},oboe:{atk:.012,rel:.08},bassoon:{atk:.012,rel:.09},piano:{atk:.004,rel:.1,hold:6,pedal:1,human:1},epiano:{atk:.004,rel:.11},guitar:{atk:.004,rel:.12,bright:1},harp:{atk:.004,rel:.45,bright:1},vibes:{atk:.004,rel:.5},glock:{atk:.004,rel:.4},musicbox:{atk:.004,rel:.35}};
+const SAMPLE_ENV={timpani:{atk:.003,rel:.5,ring:2},choir:{atk:.03,rel:.2},oo:{atk:.03,rel:.18},organ:{atk:.025,rel:.04},organ_soft:{atk:.025,rel:.05},organ_ped:{atk:.04,rel:.06},contrabass:{atk:.04,rel:.18,sus:-7,dec:.4},strings:{atk:.035,rel:.18,sus:-7,dec:.4},violin:{atk:.035,rel:.18,sus:-7,dec:.4},viola:{atk:.035,rel:.18,sus:-7,dec:.4},cello:{atk:.035,rel:.18,sus:-7,dec:.4},flute:{atk:.012,rel:.1},clarinet:{atk:.01,rel:.08},sax:{atk:.01,rel:.09},brass:{atk:.012,rel:.1},horn:{atk:.012,rel:.1},trumpet:{atk:.012,rel:.1},trombone:{atk:.015,rel:.1},tuba:{atk:.02,rel:.12},oboe:{atk:.012,rel:.08},bassoon:{atk:.012,rel:.09},piano:{atk:.004,rel:.1,hold:6,pedal:1,human:1},epiano:{atk:.004,rel:.11},guitar:{atk:.004,rel:.12,bright:1},harp:{atk:.004,rel:.45,bright:1},vibes:{atk:.004,rel:.5},glock:{atk:.004,rel:.4},musicbox:{atk:.004,rel:.35}};
 /* each sampled instrument's level next to the piano (dB). sample-tune.js already evens every set's first 0.3 s RMS,
    but RMS is not loudness: switching piano → organ still jumped about +3 dB and → Oo dropped about -2 dB.
    Measured 2026-11-21 on the shipped sets, keys 48-79: K-weighted (BS.1770) loudness of a 0.6 s note (one beat at
@@ -414,7 +429,7 @@ const MINE={S:'女高音',A:'女低音',T:'男高音',B:'男低音'},MINE_DB={mi
  mineWeights=(names,on,v)=>{if(!MINE[v])return null;const my=names.map(n=>isMine(n,v));
   return my.some((x,i)=>x&&on[i])&&my.some((x,i)=>!x&&on[i])?my.map(x=>Math.pow(10,(x?MINE_DB.mine:MINE_DB.rest)/20)):null};
 /* melody: the highest voice (by average pitch) a little louder than the others, as a pianist leading a hymn plays it */
-const MELODY_DB=2,melodyOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:-Infinity;return parts.reduce((b,pt,i)=>avg(pt)>avg(parts[b])?i:b,0)};
+const MELODY_DB=2,melodyOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:-Infinity;return parts.reduce((b,pt,i)=>avg(pt)>avg(parts[b])?i:b,0)};
 /* the bass an octave down: when the organ plays the bass part, each bass note also sounds an octave lower on the pedal
    pipes (VCSL "Loud Pedal"), as an organist does in a hymn; strings add the double bass (VSCO-2 CE solo contrabass,
    2026-11-21) under the cellos the same way. db = level next to the part's own note */
@@ -438,7 +453,7 @@ function bassUnder(notes,parts){const ib=instrBassOf(parts),voc=parts.map(pt=>!I
  for(const n of notes){if(n.part!==ib)continue;const m=(n.s+n.e)/2;let a=Infinity,b=-Infinity;
   for(const x of notes){if(!voc[x.part]||x.e<=m-w||x.s>=m+w)continue;a=Math.min(a,x.s);b=Math.max(b,x.e)}
   if(b<=a)continue;a=Math.max(a,m-w);b=Math.min(b,m+w);const ec=sum(x=>voc[x.part],a,b),eb=sum(x=>x.part===ib,a,b);if(ec&&eb>ec*lim)n.bu=Math.max(fl,Math.sqrt(ec*lim/eb))}}
-const BASS_DOUBLE={organ:{set:'organ_ped',db:-4},strings:{set:'contrabass',db:-5},cello:{set:'contrabass',db:-5},piano:{set:'piano',db:-9,lo:28}},bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:Infinity;return parts.reduce((b,pt,i)=>avg(pt)<avg(parts[b])?i:b,0)};
+const BASS_DOUBLE={organ:{set:'organ_ped',db:-4},strings:{set:'contrabass',db:-5},cello:{set:'contrabass',db:-5},piano:{set:'piano',db:-9,lo:28}},bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:Infinity;return parts.reduce((b,pt,i)=>avg(pt)<avg(parts[b])?i:b,0)};
 /* room: a real church's impulse response (OpenAIR, St. George's Episcopal Church, public domain; 44 KB, made by
    scripts/bin/room_ir.py) replaced the generated noise tail, which sounded grainy (2026-11-21). Until it has loaded,
    or if it fails, the generated tail plays. Amount 0..1 from the reverb setting; wet = amount × REVERB.wet */
@@ -511,7 +526,7 @@ function noteLevel(b,offset){const d=monoOf(b),sr=b.sampleRate,a=Math.round((off
 function bodyAt(b,offset){const d=monoOf(b),sr=b.sampleRate,w=Math.max(1,Math.round(sr*.01)),a=Math.round(offset*sr),z=Math.min(d.length,a+Math.round(sr*1.2)),lv=[];
  for(let i=a;i+w<=z;i+=w){let e=0;for(let j=i;j<i+w;j++)e+=d[j]*d[j];lv.push(e/w)}const top=Math.max(0,...lv);if(!top)return 0;
  const i=lv.findIndex(e=>e>=top*.49);return i<0?0:i*w/sr}
-function getScore(s){if(!s)return null;if(!s.score&&s.midi){try{s.score=applySung(prepareScore(parseMidi(b64buf(s.midi))),s.sung)}catch(e){s.midi=null;s.midiError=e.message}}return s.score||null}
+function getScore(s){if(!s)return null;if(!s.score&&s.midi){try{s.score=applySung(prepareScore(parseMidi(b64buf(s.midi),s.gm)),s.sung)}catch(e){s.midi=null;s.midiError=e.message}}return s.score||null}
 /* the score as engraved for this song's transpose: every pitch and every key signature moved together, so the
    auto staff shows the key that is played (it used to stay in the original key while the audio moved).
    A key signature is re-chosen from the new tonic (the major key with the fewest accidentals; F# over Gb), the
@@ -554,10 +569,10 @@ const splitName=(name,j,k)=>{const n=(name||'').trim();return !n||GENERIC.test(n
 const VOICE_RE=/^(soprano|sop\.?|s|alto|alt\.?|a|tenor|ten\.?|t|bass|bas\.?|b)\s*(\d*)$/i;
 const VOICE_NAMES={s:'女高音 S',a:'女低音 A',t:'男高音 T',b:'男低音 B'};
 const voiceName=n=>{const m=String(n||'').trim().match(VOICE_RE);return m?VOICE_NAMES[m[1][0].toLowerCase()]+m[2]:n};
-function prepareScore(m){const orig=m.parts.length;let parts=[],split=0;
- for(const pt of m.parts){const k=orig<4?chordWidth(pt):1;if(k>1){split++;const at=parts.length;splitChords(pt,k).forEach((notes,j)=>{notes.sort((a,b)=>a.t-b.t);parts.push({name:splitName(pt.name,j,k),notes,split:true})});if(pt.cc11)parts.slice(at).forEach(q=>{q.cc11=pt.cc11})}else parts.push(pt)}
+function prepareScore(m){const orig=m.parts.filter(p=>!p.drum).length;let parts=[],split=0;
+ for(const pt of m.parts){const k=orig<4&&!pt.drum?chordWidth(pt):1;if(k>1){split++;const at=parts.length;splitChords(pt,k).forEach((notes,j)=>{notes.sort((a,b)=>a.t-b.t);parts.push({name:splitName(pt.name,j,k),notes,split:true,...(pt.gm!=null?{gm:pt.gm}:{})})});if(pt.cc11)parts.slice(at).forEach(q=>{q.cc11=pt.cc11})}else parts.push(pt)}
  parts=parts.filter(p=>p.notes.length);parts.forEach(p=>{p.name=voiceName(p.name)});
- if(parts.every(p=>GENERIC.test((p.name||'').trim())))parts=nameParts(parts);
+ {const vo=parts.filter(p=>!p.drum);if(vo.length===parts.length?parts.every(p=>GENERIC.test((p.name||'').trim())):vo.length&&vo.every(p=>GENERIC.test((p.name||'').trim())))parts=[...nameParts(vo),...parts.filter(p=>p.drum)]}
  parts.forEach((p,i)=>{if(!(p.name||'').trim())p.name='聲部 '+(i+1)}); /* never a voice with no name in the mixer or the info tab */
  m.parts=parts;m.origTracks=orig;m.splitNote=split?`${split} 軌依音高拆成 ${parts.length} 個聲部`:(orig===1?'只有主旋律':'');return m}
 
@@ -604,7 +619,7 @@ const LOCAL=[],isLocal=id=>/^local-/.test(String(id)),
 const allSongs=()=>[...BASE,...S.userSongs,...LOCAL];
 function openLocal(o){const file=String(o&&o.file||'').slice(0,200),
  s={id:'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),no:'',title:{eng:String(o.title||file||'本機樂譜').slice(0,200)},lyrics:{},videos:[],sheets:[],
-  midi:o.midi,meter:o.meter||'',key:o.key||'',credit:'本機檔案 '+file+'；只在這次開啟，沒有上傳也沒有存起來',words:'',music:'',builtin:true,local:true,file};
+  midi:o.midi,meter:o.meter||'',key:o.key||'',credit:'本機檔案 '+file+'；只在這次開啟，沒有上傳也沒有存起來',words:'',music:'',builtin:true,local:true,file,gm:!!o.gm};
  if(!getScore(s))throw new Error(s.midiError||'這個檔案裡沒有可以播放的音符');
  const i=LOCAL.findIndex(x=>x.file===file);if(i>=0){if(P.song===LOCAL[i])P.stop();LOCAL.splice(i,1)}
  LOCAL.push(s);S.tab='songs';S.stack=[{name:'songs'},{name:'song',id:s.id}];S.songTab='score';S.editingLyric=false;pushNav();render(true);
@@ -867,9 +882,12 @@ function hymnAccents(ns,parts){if(!ACCENT.on||ns.some(n=>n.lb!=null))return;
   a.forEach((n,i)=>{const nb=near(i);if(nb.length){const top=gm(nb.map(j=>g0[j]))*lim;if(g0[i]>top){n.g=top;n.hc=top/g0[i]}}});
   const g1=a.map(g);
   a.forEach((n,i)=>{const nb=near(i);if(nb.length){const lv=gm([g1[i],...nb.map(j=>g1[j])]);if(lv<g1[i]-1e-6)n.gl=lv}})}}
+/* 打擊樂（本機 MIDI 的第 10 聲道）不進表情：不算旋律、和聲、樂句、呼吸，照檔案的時間與力度打（2026-12-17） */
+function drumNotes(m,out,T,dur){let any=false;m.parts.forEach((pt,pi)=>{if(!pt.drum)return;for(const n of pt.notes){const s=T.toSec(n.t),e=T.toSec(n.t+n.d);
+  out.push({t:n.t,d:n.d,p:n.p,v:n.v??.8,part:pi,s,e,drum:1});dur=Math.max(dur,e);any=true}});if(any)out.sort((a,b)=>a.s-b.s);return dur}
 function flatten(m,expr){
  const out=[];
- m.parts.forEach((pt,pi)=>{let prev=null;for(const n of pt.notes){
+ m.parts.forEach((pt,pi)=>{if(pt.drum)return;let prev=null;for(const n of pt.notes){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
   prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{}),...(n.sy?{sy:1}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
@@ -879,7 +897,7 @@ function flatten(m,expr){
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
- if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);if(expr)hymnAccents(out,m.parts);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
+ if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
 }
 
 /* ---------- synthesizer + player ---------- */
@@ -929,11 +947,11 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  weighMine(){this.mineW=this.fl?mineWeights(getScore(this.song).parts.map(p=>p.name),this.enabled,S.settings.mine):null},
  /* the instrument a part plays: its own choice, else the all-parts setting; an ensemble there gives each part its own
     instrument by pitch (cached per song) */
- defaultInst(i){const g=S.settings.inst,e=ensOf(g);if(!e){if(typeof g==='string'&&g.startsWith(ENS))return'piano_lite';const k=instKey(g)||'piano_lite';
+ defaultInst(i){const gs=gmUses(this.song)&&getScore(this.song),gk=gs&&gs.parts[i]&&gmInst(gs.parts[i].gm);if(gk)return gk;const g=S.settings.inst,e=ensOf(g);if(!e){if(typeof g==='string'&&g.startsWith(ENS))return'piano_lite';const k=instKey(g)||'piano_lite';
    if(CHOIR[k]){const sc=this.song&&hasScore(this.song)?getScore(this.song):null,pt=sc&&sc.parts[i];if(pt&&INSTR_PART.test(pt.name||''))return voiceBacking()}return k}const c=this.ensCache;
   if(!c||c.key!==g||c.song!==this.song){const sc=this.song&&hasScore(this.song)?getScore(this.song):null;this.ensCache={key:g,song:this.song,insts:sc?ensembleInsts(sc.parts,e.insts):[]}}
   return this.ensCache.insts[i]||e.insts[0]},
- partInst(i){return this.pinst[i]?instKey(this.pinst[i]):this.defaultInst(i)},
+ partInst(i){const sc=this.song&&this.song.gm&&getScore(this.song);if(sc&&sc.parts[i]&&sc.parts[i].drum)return'drums';return this.pinst[i]?instKey(this.pinst[i]):this.defaultInst(i)},
  /* the choir section that sings part i's note p (see CHOIR) */
  choirSec(c,i,p){const sc=getScore(this.song),parts=sc&&sc.parts||[];if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts)}
   let r=CHOIR_ORDER.indexOf(this.choirRk[i]||'s');if(r<0)r=0;
@@ -1196,13 +1214,13 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const lastSrc=oscs.reduce((q,o)=>o,null);lastSrc.onended=()=>{this.voices.delete(v);try{g.disconnect();if(sh)sh.disconnect()}catch(e){}};
   return true},
  voice(n,when,dur){
-  const c=this.ctx,dest=this.gains[n.part];if(!dest)return;
+  const c=this.ctx,dest=this.gains[n.part];if(!dest)return;if(this.partInst(n.part)==='drums')return this.drumVoice(n,when,dest);
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
   if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest,cast))return;
   const dic=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,dur):null,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{})}:{};
   const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),tv=n.gl!=null&&n.g?v0*n.gl/n.g:v0,vel=v0*hu.vg;
-  const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):end;
+  const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):live&&se.ring?Math.max(end,when+se.ring):end;
   g.gain.setValueAtTime(0,when);let out=dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
   if(n.sw){sw=c.createGain();sw.gain.setValueAtTime(1,when);const tp=S.settings.tempo;for(const x of n.sw){const at=when+x.s/tp;if(at<when+dur)sw.gain.setTargetAtTime(x.r,at,SWELL.tc)}sw.connect(dest);out=sw}
@@ -1259,6 +1277,12 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    const s2=this.sampleVoice(dbl.set,p-12,vel*Math.pow(10,dbl.db/20)*instTrim(inst),when,end,ped,oscs,damp,v0);if(s2)stopAt=Math.max(stopAt,s2);else{ped.disconnect();ped=null}}
   const v={g,oscs,ped,xg,eg,eo,rel:sp&&se.pedal?this.releaseVoice(p,v0,when,damp,out):null};this.voices.add(v);
   oscs.forEach(o=>{if(o.offsetSec)o.start(when,o.offsetSec);else o.start(when);o.stop(stopAt)});oscs[0].onended=()=>{this.voices.delete(v);try{g.disconnect();if(ped)ped.disconnect();if(xg)xg.disconnect();if(sw)sw.disconnect();if(sh)sh.disconnect()}catch(e){}}},
+ /* 打擊樂的一下（2026-12-17）：鼓組裡有這個音高（DRUM_KIT）就照原速播到取樣結束，不移調、不跟著移調，沒有就不出聲。
+    各個鼓的音量在轉檔時排好（tools/vsco_percussion_to_samples.py），這裡不再逐鍵校音量 */
+ drumVoice(n,when,dest){const set=this.samples.drums,k=DRUM_KIT[n.p],b=set&&k&&set[k];if(!b)return;
+  const c=this.ctx,src=c.createBufferSource(),g=c.createGain(),off=((this.sampleTune.drums||{})[k]||{}).offset||0;when=Math.max(c.currentTime,when);
+  src.buffer=b;g.gain.value=.5*velGain(n.v??.8);src.connect(g);g.connect(dest);src.start(when,off);src.stop(when+Math.max(.05,b.duration-off));
+  const v={g,oscs:[src],ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);src.onended=()=>{this.voices.delete(v);try{g.disconnect()}catch(e){}}},
  stopVoices(){if(!this.ctx)return;this.melCov={};const t=this.ctx.currentTime;
   for(const v of this.voices){try{for(const a of [v.g.gain,v.ped&&v.ped.gain,v.xg&&v.xg.gain,v.eg&&v.eg.gain])if(a){if(a.cancelAndHoldAtTime)a.cancelAndHoldAtTime(t);else a.cancelScheduledValues(t);a.setTargetAtTime(0,t,.02)}v.oscs.concat(v.eo||[]).forEach(o=>{try{o.stop(t+.12)}catch(e){}});if(v.rel)try{v.rel.stop(t)}catch(e){}}catch(e){}}
   this.voices.clear()},
@@ -1322,13 +1346,13 @@ function applySung(sc,sg){const s=sg&&Array.isArray(sg.s)?sg.s:null;if(!sc||!s||
    if(n.t<s[0][0]&&!on||n.t>=sg.e-SUNG_SNAP.tol)continue;
    const x=s[k];n.vw=SUNG_V[x[1]]||'ah';if(on){n.sy=1;if(x[2]&&SUNG_CS[x[2]])n.cs=SUNG_CS[x[2]]}}}
  return sc}
-function parseMidi(buf){
+function parseMidi(buf,gm){
  const d=new DataView(buf),u8=new Uint8Array(buf);let p=0;
  const str=(at,n)=>String.fromCharCode(...u8.slice(at,at+n));
  if(str(0,4)!=='MThd')throw new Error('這不是有效的 MIDI 檔');
  const hl=d.getUint32(4),ntr=d.getUint16(10),div=d.getUint16(12);
  if(div&0x8000)throw new Error('不支援 SMPTE 時間格式的 MIDI');
- p=8+hl;const tracks=[],tempos=[],tsl=[],ksl=[];let ts=null,ks=null;
+ p=8+hl;const tracks=[],tempos=[],tsl=[],ksl=[],pcs=[];let ts=null,ks=null;
  for(let ti=0;ti<ntr&&p+8<=u8.length;ti++){
   const id=str(p,4),len=d.getUint32(p+4);p+=8;const end=Math.min(p+len,u8.length);
   if(id!=='MTrk'){p=end;continue}
@@ -1346,7 +1370,7 @@ function parseMidi(buf){
     p+=l}
    else if(st===0xF0||st===0xF7){const l=vlq();p+=l}
    else{const hi=st&0xF0,ch=st&15;
-    if(hi===0xC0||hi===0xD0)p++;
+    if(hi===0xC0||hi===0xD0){if(hi===0xC0&&gm)pcs.push({tick,ch,pg:u8[p]&127});p++}
     else{const a=u8[p++],b=u8[p++],k=ch*128+a;
      if(hi===0xB0){if(a===11)(tr.cc[ch]=tr.cc[ch]||[]).push({tick,v:b})}
      else if(hi===0x90&&b>0)(open[k]=open[k]||[]).push({tick,v:b});
@@ -1356,12 +1380,15 @@ function parseMidi(buf){
   tracks.push(tr);p=end;
  }
  const parts=[];
- tracks.forEach(tr=>{const by={};tr.notes.forEach(n=>{if(n.ch!==9)(by[n.ch]=by[n.ch]||[]).push(n)});const chs=Object.keys(by);
-  chs.forEach(c=>parts.push({name:tr.name?(chs.length>1?tr.name+' '+(+c+1):tr.name):'',
-   notes:withVowels(by[c].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{})})),
-   ...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})}))});
+ pcs.sort((a,b)=>a.tick-b.tick);const pgAt=(ch,t)=>{let v=null;for(const e of pcs){if(e.tick>t)break;if(e.ch===ch)v=e.pg}return v};
+ tracks.forEach(tr=>{const by={},gp={};tr.notes.forEach(n=>{if(gm){const pg=n.ch===9?null:pgAt(n.ch,n.t0),k=n.ch+':'+(pg??'');gp[k]={ch:n.ch,pg};(by[k]=by[k]||[]).push(n)}else if(n.ch!==9)(by[n.ch]=by[n.ch]||[]).push(n)});
+  const chs=Object.keys(by),nch=gm?new Set(chs.map(k=>gp[k].ch)).size:chs.length;
+  chs.forEach(k=>{const g=gm?gp[k]:null,c=g?g.ch:+k,multi=!!g&&g.pg!=null&&chs.some(x=>x!==k&&gp[x].ch===c);parts.push({name:tr.name?(nch>1?tr.name+' '+(c+1):tr.name)+(multi?`（音色 ${g.pg+1}）`:''):'',
+   ...(g?(c===9?{drum:true}:g.pg!=null?{gm:g.pg}:{}):{}),
+   notes:withVowels(by[k].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{})})),
+   ...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})})})});
  if(!parts.length)throw new Error('這個 MIDI 檔裡沒有音符');
- parts.forEach((pt,i)=>{if(!pt.name||/^(instrument|track)\s*\d*$/i.test(pt.name))pt.name='聲部 '+(i+1)});
+ parts.forEach((pt,i)=>{if(!pt.name||/^(instrument|track)\s*\d*$/i.test(pt.name))pt.name=pt.drum?'打擊樂':'聲部 '+(i+1)});
  tempos.sort((a,b)=>a.tick-b.tick);
  /* several tempos on one tick: the last one is what plays (toSec looks up the last entry at or before a beat), so keep
     only that one. Before, 101 wrote 60 then 75 at beat 0 and the page called 60 the original tempo while 75 played
@@ -1396,7 +1423,7 @@ const numOf=(p,doh)=>{const [n,a]=NUM[(((p-doh)%12)+12)%12];return{n,a,o:Math.fl
 const Score={sys:null,svg:null,songId:null,
  render(m,el,songId){
   const z=S.settings.zoom,s=7*z,W=Math.max(260,el.clientWidth-16),ks=m.ks||0,color=S.settings.color;
-  const parts=m.parts.map((pt,i)=>({i,pt,avg:pt.notes.reduce((a,n)=>a+n.p,0)/(pt.notes.length||1)})).filter(x=>x.pt.notes.length);
+  const parts=m.parts.map((pt,i)=>({i,pt,avg:pt.notes.reduce((a,n)=>a+n.p,0)/(pt.notes.length||1)})).filter((x,_,a)=>x.pt.notes.length&&(!x.pt.drum||a.every(y=>y.pt.drum)));
   /* four voices: S/A always on the treble staff, T/B on the bass staff; otherwise split by range */
   if(parts.length===4)parts.slice().sort((a,b)=>b.avg-a.avg).forEach((x,j)=>x.staff=j<2?0:1);
   else parts.forEach(x=>x.staff=x.avg>=59?0:1);
@@ -2116,12 +2143,12 @@ const rad=on=>`role="radio" aria-checked="${!!on}" tabindex="${on?0:-1}"`;
 function keySub(s){const k=keyLine(s);return esc([k&&'調性 '+k,s.meter].filter(Boolean).join('・'))}
 /* the pill stays short: the transposed key is already in the heading and next to the transpose buttons, and on a
    phone the longer text pushed the pill (and everything under it) onto a new line the moment a song was moved */
-function quickText(s){const st=S.settings,inst=instLabel(st.inst).split(' ')[0];
+function quickText(s){const st=S.settings,inst=gmUses(s)?'檔案的樂器':instLabel(st.inst).split(' ')[0];
  return `${inst}・♩=${bpmFor(s)}・${trText(trFor(s))}`}
 const quickSummary=s=>esc(quickText(s));
 /* the all-parts sound, from the quick bar or the player. An ensemble gives every part its instrument, so it clears the
    parts picked by hand and opens the mixer to show who plays what (what the ensemble buttons under the mixer used to do) */
-function setAllInst(v){S.settings.inst=v;if(ensOf(v)){P.pinst=P.pinst.map(()=>'');UI.mixAdv=true}save.st();UI.instChanged();refreshQuick();UI.fillFull()}
+function setAllInst(v,s){if(s&&s.gm){s.gmUse=v==='gm';if(v==='gm'){P.ensCache=null;UI.instChanged();refreshQuick();UI.fillFull();return}}S.settings.inst=v;if(ensOf(v)){P.pinst=P.pinst.map(()=>'');UI.mixAdv=true}save.st();UI.instChanged();refreshQuick();UI.fillFull()}
 function refreshQuick(){const q=$('#qsum'),v=view();if(q&&v.name==='song'){const s=getSong(v.id);q.innerHTML=quickSummary(s);q.parentNode.setAttribute('aria-label','練唱設定：'+quickText(s))}}
 /* the value between − and ＋, and the key it lands on: "+2 F/G" */
 const trNum=n=>(n>0?'+':'')+n;
@@ -2152,7 +2179,7 @@ const interpOf=id=>INTERPS.find(x=>x.id===id)||INTERPS[0];
 function applyInterp(id){const it=interpOf(id);for(const[k,o]of Object.entries(INTERP_TUNE))Object.assign(o,INTERP_BASE[k],(it.set||{})[k]);return it.id}
 function quickBar(s){const st=S.settings,b=bpmFor(s),o=Math.round(baseBpm(s)),n=trFor(s);
  return `<div class="quick" id="quick" aria-label="練唱設定" ${S.quickOpen?'':'hidden'}>
-  <label class="qgrp" for="qinst">音色<select id="qinst">${instOptions(st.inst)}</select></label>
+  <label class="qgrp" for="qinst">音色<select id="qinst">${instOptions(st.inst,s)}</select></label>
   <span class="qgrp"><label for="qbpm">速度</label><button class="icon-btn icon-btn--bordered" data-act="qtempo" data-d="-1" aria-label="每分鐘少 1 拍">−</button><input class="bpm" id="qbpm" type="number" inputmode="numeric" min="${BPM_MIN}" max="${BPM_MAX}" value="${b}" aria-describedby="qbpmU"><button class="icon-btn icon-btn--bordered" data-act="qtempo" data-d="1" aria-label="每分鐘多 1 拍">＋</button><span id="qbpmU">拍／分</span><button class="btn small" data-act="qbpmreset" id="qbpmreset" ${b===o?'hidden':''}>原速 ${o}</button></span>
   <span class="qgrp">移調<button class="icon-btn icon-btn--bordered" data-act="qtr" data-d="-1" aria-label="降半音">−</button><span class="num val" id="qtrV">${trNum(n)}${trKeyHTML(s)}</span><button class="icon-btn icon-btn--bordered" data-act="qtr" data-d="1" aria-label="升半音">＋</button><button class="btn small" data-act="qtrreset" id="qtrreset" ${n?'':'hidden'}>原調</button></span>
   <button class="btn" data-act="qmix">分部練唱</button></div>`}
@@ -2305,7 +2332,7 @@ function vHelp(){return `<div class="help">
   <div class="row"><button class="btn primary" data-act="feedback">填寫回饋</button>${window.HYMNAL_VERSION?'<a class="btn" href="guide.html" target="_blank" rel="noopener">使用說明</a>':''}</div><p class="hint">目前版本：${esc(APP_VERSION)}</p></div>
  <h3>資料與備份</h3><div class="card"><p class="mt-0">歌單、編輯過的歌詞和新增的詩歌都存在這個瀏覽器裡，不會上傳。換裝置或清除瀏覽資料前請先備份。</p>
   <div class="row"><button class="btn" data-act="bkexport">${IC.copy}匯出備份</button><button class="btn" data-act="bkimport">匯入備份</button></div></div>
- <h3>版權說明</h3><div class="card"><p class="m-0">${window.HYMNAL_CREDIT||''}經文取自《和合本》。${Object.keys(SAMPLE_SETS).length?'鋼琴音色取自 Alexander Holm 的 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a>，採 <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> 授權；管風琴（含踏板，Ivy Audio 的 Simon Dalzell 錄製）、柔和風琴（Renaissance Organ 的 8 呎音栓）、薩克斯風、豎琴、顫音琴音色取自 Versilian Studios 的 <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a>，採 <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>；弦樂（含低音提琴）、長笛、雙簧管、單簧管、低音管、銅管、小號、長號、低音號音色取自 Versilian Studios（Sam Gossner）的 <a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO-2 Community Edition</a>，採 CC0；殘響的空間取自 <a href="https://www.openairlib.net/" target="_blank" rel="noopener">OpenAIR</a> 的 St. George’s Episcopal Church（Adam Townsell 錄製）與比利時 Molenbeek-Wersbeek 的 Saint Lawrence Church（小禮拜堂），皆為公有領域；電鋼琴音色取自 Jeff Learman 的 <a href="https://github.com/sfzinstruments/jlearman.jRhodes3d" target="_blank" rel="noopener">jRhodes3d</a>（1977 年 Rhodes Mark I），採 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> 授權；詩班（啊、嗚）的女高、女低、男高、男低音色取自 thepok 的 <a href="https://github.com/thepok/epic-choir" target="_blank" rel="noopener">epic-choir</a>，由 <a href="https://doi.org/10.5281/zenodo.1442513" target="_blank" rel="noopener">VocalSet</a>（Wilkins、Seetharaman、Wahl、Pardo，2018）改作而來，採 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> 授權，本站截短、校正音準並補上兩端音域；木吉他音色取自 FreePats 的 <a href="https://github.com/freepats/spanish-classical-guitar" target="_blank" rel="noopener">Spanish classical guitar</a>，採 CC0；法國號（中高音區）與長笛的強奏音色取自愛荷華大學電子音樂工作室（Lawrence Fritts）的 <a href="https://theremin.music.uiowa.edu/MIS.html" target="_blank" rel="noopener">Musical Instrument Samples</a>，可自由使用、不設限制；其他樂器音色取自 FluidR3_GM，採 <a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a> 授權，取自 <a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank" rel="noopener">gleitz/midi-js-soundfonts</a>。以上音色皆經轉檔並調整起音、音量與長音循環。':''}自行匯入的詩歌請確認已取得詞曲或歌譜的使用授權。</p></div>
+ <h3>版權說明</h3><div class="card"><p class="m-0">${window.HYMNAL_CREDIT||''}經文取自《和合本》。${Object.keys(SAMPLE_SETS).length?'鋼琴音色取自 Alexander Holm 的 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a>，採 <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> 授權；管風琴（含踏板，Ivy Audio 的 Simon Dalzell 錄製）、柔和風琴（Renaissance Organ 的 8 呎音栓）、薩克斯風、豎琴、顫音琴音色取自 Versilian Studios 的 <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a>，採 <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>；弦樂（含低音提琴）、長笛、雙簧管、單簧管、低音管、銅管、小號、長號、低音號、定音鼓與鼓組（大鼓、小鼓、銅鈸、鈴鼓、三角鐵）音色取自 Versilian Studios（Sam Gossner）的 <a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO-2 Community Edition</a>，採 CC0；殘響的空間取自 <a href="https://www.openairlib.net/" target="_blank" rel="noopener">OpenAIR</a> 的 St. George’s Episcopal Church（Adam Townsell 錄製）與比利時 Molenbeek-Wersbeek 的 Saint Lawrence Church（小禮拜堂），皆為公有領域；電鋼琴音色取自 Jeff Learman 的 <a href="https://github.com/sfzinstruments/jlearman.jRhodes3d" target="_blank" rel="noopener">jRhodes3d</a>（1977 年 Rhodes Mark I），採 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> 授權；詩班（啊、嗚）的女高、女低、男高、男低音色取自 thepok 的 <a href="https://github.com/thepok/epic-choir" target="_blank" rel="noopener">epic-choir</a>，由 <a href="https://doi.org/10.5281/zenodo.1442513" target="_blank" rel="noopener">VocalSet</a>（Wilkins、Seetharaman、Wahl、Pardo，2018）改作而來，採 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> 授權，本站截短、校正音準並補上兩端音域；木吉他音色取自 FreePats 的 <a href="https://github.com/freepats/spanish-classical-guitar" target="_blank" rel="noopener">Spanish classical guitar</a>，採 CC0；法國號（中高音區）與長笛的強奏音色取自愛荷華大學電子音樂工作室（Lawrence Fritts）的 <a href="https://theremin.music.uiowa.edu/MIS.html" target="_blank" rel="noopener">Musical Instrument Samples</a>，可自由使用、不設限制；其他樂器音色取自 FluidR3_GM，採 <a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a> 授權，取自 <a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank" rel="noopener">gleitz/midi-js-soundfonts</a>。以上音色皆經轉檔並調整起音、音量與長音循環。':''}自行匯入的詩歌請確認已取得詞曲或歌譜的使用授權。</p></div>
 </div>`}
 
 function vEdit(){
@@ -2449,7 +2476,7 @@ const UI={full:false,
     <div class="row mix-head"><span class="muted small">點聲部名稱開關${parts.length>1?'；按「獨」只聽這一部，再按一次回到全部':''}</span><button class="btn" data-pa="allon" ${P.enabled.every(Boolean)?'disabled':''}>全部開啟</button></div>
     <div class="mix${this.mixAdv?'':' simple'}" id="parts">${parts.map((p,i)=>`<div class="mixrow${P.enabled[i]?'':' off'}" style="--voice-color:var(--voice-${i%6})"><button class="part" data-part="${i}" aria-pressed="${P.enabled[i]}"><span class="dot"></span><span class="part-name">${esc(p.name)}</span></button>${parts.length>1?`<button class="solo" data-pa="solo" data-i="${i}" aria-label="只聽${esc(p.name)}" aria-pressed="${soloOf()===i}">獨</button>`:'<span></span>'}
      ${this.mixAdv?`<input type="range" min="0" max="150" step="5" value="${Math.round((P.vol[i]??1)*100)}" data-vol="${i}" aria-label="${esc(p.name)} 音量">
-     <select data-pinst="${i}" aria-label="${esc(p.name)} 音色"><option value="">${esc(instLabel(P.defaultInst(i)).split(' ')[0])}</option>${instGroups(P.pinst[i])}</select>`:''}</div>`).join('')}</div>
+     ${p.drum?`<span class="muted small">${instLabel('drums')}</span>`:`<select data-pinst="${i}" aria-label="${esc(p.name)} 音色"><option value="">${esc(instLabel(P.defaultInst(i)).split(' ')[0])}</option>${instGroups(P.pinst[i])}</select>`}`:''}</div>`).join('')}</div>
     <div class="row mix-foot"><button class="btn small" data-pa="mixadv" aria-expanded="${!!this.mixAdv}" aria-controls="parts">${this.mixAdv?'收起':'調整'}各聲部音量與音色</button><button class="btn small" data-pa="mixreset">還原聲部</button></div>
     <div class="opt opt--inline"><span>關閉的聲部</span><span class="segsm" role="radiogroup" aria-label="關閉的聲部"><button data-pa="soft0" ${rad(!st.soft)}>靜音</button><button data-pa="soft1" ${rad(st.soft)}>小聲</button></span></div>
     <p class="hint">反覆播放、停止都會保留這些設定；按「還原聲部」回到全部開啟、原音量與預設音色，也不再指定我的聲部。</p>
@@ -2460,7 +2487,7 @@ const UI={full:false,
     <div class="opt"><label for="mvol">總音量 <span class="num" id="mvolV">${Math.round((st.volume??.85)*100)}%</span></label><input type="range" id="mvol" min="0" max="100" step="1" value="${Math.round((st.volume??.85)*100)}"></div>
     <div class="opt"><label for="mrev">殘響 <span class="num" id="mrevV">${Math.round((st.reverb??REVERB.def)*100)}%</span></label><input type="range" id="mrev" min="0" max="100" step="1" value="${Math.round((st.reverb??REVERB.def)*100)}"></div>
     <div class="opt"><span>空間</span><span class="segsm" role="radiogroup" aria-label="空間">${Object.entries(ROOMS).map(([k,r])=>`<button data-pa="room-${k}" ${rad(roomKey()===k)}>${r.label}</button>`).join('')}</span></div>
-    <div class="opt"><label for="ginst">音色（全部聲部）</label><select id="ginst">${instOptions(st.inst)}</select></div>
+    <div class="opt"><label for="ginst">音色（全部聲部）</label><select id="ginst">${instOptions(st.inst,P.song)}</select></div>
     ${P.fl?`<div class="opt"><span>音色狀態</span><span class="muted small" id="sstat" role="status">${esc(P.statusText())}</span></div>`:''}
    </div>`;
   const r=$('#seek');r.addEventListener('input',()=>{this.dragging=true;const c=fmt(r.value/1000*P.fl.dur/st.tempo);$('#tcur').textContent=c;r.setAttribute('aria-valuetext',`${c}／${fmt(P.fl.dur/st.tempo)}`)});
@@ -2470,7 +2497,7 @@ const UI={full:false,
   tp.addEventListener('change',()=>setBpm(P.song,tp.value))}
   np.querySelectorAll('[data-vol]').forEach(r=>r.addEventListener('input',()=>{P.vol[+r.dataset.vol]=r.value/100;P.applyGains()}));
   np.querySelectorAll('[data-pinst]').forEach(sel=>sel.addEventListener('change',()=>{P.pinst[+sel.dataset.pinst]=sel.value;this.instChanged()}));
-  $('#ginst').addEventListener('change',e=>setAllInst(e.target.value));
+  $('#ginst').addEventListener('change',e=>setAllInst(e.target.value,P.song));
   const mv=$('#mvol');mv.addEventListener('input',()=>{S.settings.volume=mv.value/100;$('#mvolV').textContent=mv.value+'%';if(P.master){P.master.gain.setTargetAtTime(S.settings.volume,P.ctx.currentTime,.02);if(P.send)P.send.gain.setTargetAtTime(S.settings.volume,P.ctx.currentTime,.02)}});mv.addEventListener('change',()=>save.st());
   const rv=$('#mrev');rv.addEventListener('input',()=>{S.settings.reverb=rv.value/100;$('#mrevV').textContent=rv.value+'%';if(P.wet)P.wet.gain.setTargetAtTime(reverbWet(S.settings.reverb),P.ctx.currentTime,.02)});rv.addEventListener('change',()=>save.st());
   this.bindParts();this.progress()},
@@ -2676,7 +2703,7 @@ let qSay;main.addEventListener('input',e=>{if(e.target.id==='q'){S.query=e.targe
  clearTimeout(qSay);qSay=setTimeout(()=>{const c=$('#cnt');if(c&&S.query.trim())say(c.textContent)},700)}});
 main.addEventListener('change',async e=>{
 if(e.target.id==='qbpm'){const v=view();setBpm(getSong(v.id),e.target.value);e.target.value=bpmFor(getSong(v.id));return}
- if(e.target.id==='qinst'){setAllInst(e.target.value);return}
+ if(e.target.id==='qinst'){setAllInst(e.target.value,(v=>v.name==='song'?getSong(v.id):null)(view()));return}
  if(e.target.id==='qinterp'){P.setInterp(e.target.value);refreshQuick();return}
  if(e.target.id==='loopA'||e.target.id==='loopB'){const s=getSong(view().id);if(!s)return;let a=+$('#loopA').value,b=+$('#loopB').value;
   if(b<a){if(e.target.id==='loopA')b=a;else a=b}setLoop(s,a,b,!!(S.loop&&S.loop.id===s.id));return}

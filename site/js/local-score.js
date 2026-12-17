@@ -22,13 +22,14 @@ const MAX_MEASURES = 5000;   // 展開反覆之後的上限（壞掉的反覆記
 
 /* ---------- 讀檔 ---------- */
 
-/** 讀一個 File（或 {name, arrayBuffer()}），回傳 {title, midi: ArrayBuffer, meter, key, tracks, notes, warnings} */
+/** 讀一個 File（或 {name, arrayBuffer()}），回傳 {title, midi: ArrayBuffer, meter, key, tracks, notes, warnings}；
+ *  直接開 MIDI 檔時另有 gm: true（播放器照檔案裡的 GM 樂器與第 10 聲道的打擊樂播） */
 export async function readScoreFile(file, parse = defaultParser) {
     const name = String(file && file.name || '');
     const buf = await file.arrayBuffer();
     const u8 = new Uint8Array(buf);
     const magic = String.fromCharCode(...u8.slice(0, 4));
-    if (magic === 'MThd') return { title: stripExt(name), midi: buf, meter: '', key: '', tracks: null, notes: null, warnings: [] };
+    if (magic === 'MThd') return { title: stripExt(name), midi: buf, meter: '', key: '', tracks: null, notes: null, warnings: [], gm: true };
     let xml;
     if (magic === 'PK\x03\x04') xml = await mxlScore(buf);
     else xml = decodeXml(u8);
