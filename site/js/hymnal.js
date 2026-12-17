@@ -101,14 +101,14 @@ const ENS='ens:',ensOf=v=>typeof v==='string'&&v.startsWith(ENS)?ENSEMBLES[v.sli
  instOptions=(sel0,s)=>{const sel=gmUses(s)?'gm':sel0;return gmOpt(s)+instGroups(sel,`<optgroup label="合奏組合">${Object.entries(ENSEMBLES).map(([k,e])=>instOpt(ENS+k,e.label,sel)).join('')}</optgroup>`)},
  instLabel=v=>{const e=ensOf(v);return e?e.label:GM_LABEL[v]||(INSTS.find(x=>x[0]===v)||INSTS.find(x=>x[0]==='piano_lite'))[1]};
 /* 本機 MIDI 的樂器（2026-12-17，Vincent「請協助製作」）：開本機 MIDI 檔時照每個聲道的 program change（GM 編號 0–127）
-   選音色：有這個樂器的取樣就用它，沒有就用同一家族（GM 每 8 號一族）有的，再沒有就鋼琴。人聲（52–54）照「音色」選單，
+   選音色：有這個樂器的取樣就用它，沒有就用同一家族（GM 每 8 號一族）有的，再沒有就鋼琴。鋼琴用完整的鋼琴（piano），不用輕量版（2026-12-17，Vincent：「鋼琴音色直接用鋼琴 不要用輕量版」）。人聲（52–54）照「音色」選單，
    和以前一樣。撥弦（45 撥奏、46 豎琴）不拿拉奏的弦樂代替，用鋼琴。第 10 聲道是打擊樂：照音高打鼓組的取樣（DRUM_KIT，
    GM 打擊樂的音高；35 大鼓 2、40 小鼓 2、57 銅鈸 2 借相近的那一個），沒有取樣的音高不出聲 */
 const GM_LABEL={contrabass:'低音提琴',timpani:'定音鼓',drums:'鼓組'},
  GM_EXACT={19:'organ',20:'organ_soft',40:'violin',41:'viola',42:'cello',43:'contrabass',47:'timpani',56:'trumpet',57:'trombone',58:'tuba',59:'trumpet',60:'horn',68:'oboe',69:'oboe',70:'bassoon',71:'clarinet',73:'flute'},
- GM_FAMILY=['piano_lite','','organ','','','strings','strings','brass','clarinet','flute'],GM_PLUCK=new Set([45,46]),GM_VOICE=new Set([52,53,54]),
+ GM_FAMILY=['piano','','organ','','','strings','strings','brass','clarinet','flute'],GM_PLUCK=new Set([45,46]),GM_VOICE=new Set([52,53,54]),
  gmHas=k=>!!(SAMPLE_SETS[baseOf(k)]||[]).length,
- gmInst=pg=>{if(pg==null||GM_VOICE.has(pg))return'';for(const k of [GM_EXACT[pg],GM_PLUCK.has(pg)?'':GM_FAMILY[pg>>3]])if(k&&gmHas(k))return k;return'piano_lite'},
+ gmInst=pg=>{if(pg==null||GM_VOICE.has(pg))return'';for(const k of [GM_EXACT[pg],GM_PLUCK.has(pg)?'':GM_FAMILY[pg>>3]])if(k&&gmHas(k))return k;return'piano'},
  /* 檔案裡有打擊樂，或有鋼琴（0）以外、不是人聲的樂器，才照檔案的樂器；全部是鋼琴或沒寫的檔案照「音色」選單，和以前一樣 */
  gmFile=s=>{const sc=s&&s.gm&&getScore(s);if(!sc)return false;if(sc.gmAny==null)sc.gmAny=sc.parts.some(p=>p.drum||p.gm>0&&!!gmInst(p.gm));return sc.gmAny},
  /* 「音色」選單選了別的樂器，這首就改照選單（s.gmUse=false）；選回「照檔案裡的樂器」再照檔案。打擊樂一直是鼓組 */
@@ -2517,7 +2517,7 @@ const UI={full:false,
     <div class="opt opt--inline"><span>關閉的聲部</span><span class="segsm" role="radiogroup" aria-label="關閉的聲部"><button data-pa="soft0" ${rad(!st.soft)}>靜音</button><button data-pa="soft1" ${rad(st.soft)}>小聲</button></span></div>
     <p class="hint">反覆播放、停止都會保留這些設定；按「還原聲部」回到全部開啟、原音量與預設音色，也不再指定我的聲部。</p>
     ${getScore(s).splitNote?`<p class="hint">MIDI 原始 ${getScore(s).origTracks} 軌：${esc(getScore(s).splitNote)}。</p>`:''}`:'<div class="empty">這首詩歌暫無音樂</div>'}
-   <div class="row sound-head"><button class="btn small" data-pa="sound" aria-expanded="${!!this.soundOpen}" aria-controls="sound">${this.soundOpen?'收起':'展開'}聲音設定</button><span class="muted small" id="soundSum">音色：${esc(instLabel(st.inst))}</span></div>
+   <div class="row sound-head"><button class="btn small" data-pa="sound" aria-expanded="${!!this.soundOpen}" aria-controls="sound">${this.soundOpen?'收起':'展開'}聲音設定</button><span class="muted small" id="soundSum">音色：${esc(gmUses(s)?'照檔案裡的樂器':instLabel(st.inst))}</span></div>
    <div class="opts" id="sound" ${this.soundOpen?'':'hidden'}>
     ${P.fl?`<div class="opt"><span>表情<span class="muted small">　結尾漸慢、換氣、強弱</span></span><span class="segsm" role="radiogroup" aria-label="表情"><button data-pa="expr0" ${rad(!st.expr)}>關</button><button data-pa="expr1" ${rad(st.expr)}>開</button></span></div>`:''}
     <div class="opt"><label for="mvol">總音量 <span class="num" id="mvolV">${Math.round((st.volume??.85)*100)}%</span></label><input type="range" id="mvol" min="0" max="100" step="1" value="${Math.round((st.volume??.85)*100)}"></div>
