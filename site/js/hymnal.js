@@ -114,7 +114,19 @@ const GM_LABEL={contrabass:'低音提琴',timpani:'定音鼓',drums:'鼓組'},
  /* 「音色」選單選了別的樂器，這首就改照選單（s.gmUse=false）；選回「照檔案裡的樂器」再照檔案。打擊樂一直是鼓組 */
  gmUses=s=>gmFile(s)&&s.gmUse!==false,
  gmOpt=s=>gmFile(s)?`<optgroup label="這個 MIDI 檔"><option value="gm" ${gmUses(s)?'selected':''}>照檔案裡的樂器</option></optgroup>`:'',
- DRUM_KIT={35:36,36:36,38:38,40:38,49:49,57:49,54:54,80:80,81:81};
+ DRUM_KIT={35:36,36:36,38:38,40:38,49:49,57:49,54:54,80:80,81:81},
+ /* 軌名寫人聲的軌（2026-12-17，Vincent「開這個 PR」）：照檔案裡的樂器時，軌名有 Soprano、Alto、Tenor、Bass（也認 Mezzo、
+    Contralto、Countertenor、Baritone，中文的女高、女中、女低、男高、男中、男低，或整個軌名只是 S、A、T、B 加編號）的軌
+    用詩班唱，不管它的樂器編號：MuseScore 等軟體匯出時常把聲部配成長笛、雙簧管等樂器。「音色」選單是詩班就用那一組，
+    不是就用「詩班（啊）」；女高、女低、男高、男低照軌名分（choirSec）。寧可少認也不要誤認：名稱後面直接接樂器的
+    （Alto Sax、Bass Guitar、Tenor Drum、Bass Clarinet…）、Double、Electric 等開頭的 Bass、打擊樂、貝斯（GM 32–39）
+    與低音提琴（43）的軌都照樂器編號。自己在混音裡替一部選的音色照舊優先 */
+ GM_SING=[[/\b(mezzo|contralto|countertenor)\b/i,'a'],[/\bsoprano\b/i,'s'],[/\balto\b/i,'a'],[/\btenor\b/i,'t'],[/\b(bass|baritone)\b/i,'b'],
+  [/女高/,'s'],[/女中|女低/,'a'],[/男高/,'t'],[/男中|男低/,'b']],
+ GM_NOT_SING=/\b(soprano|alto|tenor|bass|baritone)\s*(sax|flute|fl\b|clar|cl\b|trom|tbn|guit|gtr|drum|recorder|horn|oboe|tuba|viol|cornet|bugle|banjo|uke|synth|pad)|\b(double|string|electric|acoustic|fretless|synth|slap|upright|finger\w*|pick\w*)\s*bass\b/i,
+ gmSing=pt=>{if(!pt||pt.drum||pt.gm>=32&&pt.gm<40||pt.gm===43)return'';const nm=String(pt.name||'').trim();if(!nm||GM_NOT_SING.test(nm))return'';
+  const m=/^(\d+[\s.:_-]*)?([SATB])\d?\.?$/.exec(nm);if(m)return m[2].toLowerCase();for(const[re,r]of GM_SING)if(re.test(nm))return r;return''},
+ gmChoir=()=>{const k=instKey(S.settings.inst);return isChoir(k)?k:['choir','oo'].find(isChoir)||''};
 const ENSEMBLES={strings4:{label:'弦樂四重奏',insts:['violin','violin','viola','cello']},brass4:{label:'銅管四重奏',insts:['trumpet','horn','trombone','tuba']},winds4:{label:'木管四重奏',insts:['flute','oboe','clarinet','bassoon']}},
  ensembleInsts=(parts,insts)=>{const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:-Infinity,
   order=parts.map((_,i)=>i).filter(i=>!parts[i].drum).sort((a,b)=>avg(parts[b])-avg(parts[a])),n=order.length,out=Array(parts.length).fill('');
@@ -957,13 +969,13 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  weighMine(){this.mineW=this.fl?mineWeights(getScore(this.song).parts.map(p=>p.name),this.enabled,S.settings.mine):null},
  /* the instrument a part plays: its own choice, else the all-parts setting; an ensemble there gives each part its own
     instrument by pitch (cached per song) */
- defaultInst(i){const gs=gmUses(this.song)&&getScore(this.song),gk=gs&&gs.parts[i]&&gmInst(gs.parts[i].gm);if(gk)return gk;const g=S.settings.inst,e=ensOf(g);if(!e){if(typeof g==='string'&&g.startsWith(ENS))return'piano_lite';const k=instKey(g)||'piano_lite';
+ defaultInst(i){const gs=gmUses(this.song)&&getScore(this.song),gp=gs&&gs.parts[i],gk=gp&&(gmSing(gp)&&gmChoir()||gmInst(gp.gm));if(gk)return gk;const g=S.settings.inst,e=ensOf(g);if(!e){if(typeof g==='string'&&g.startsWith(ENS))return'piano_lite';const k=instKey(g)||'piano_lite';
    if(CHOIR[k]){const sc=this.song&&hasScore(this.song)?getScore(this.song):null,pt=sc&&sc.parts[i];if(pt&&INSTR_PART.test(pt.name||''))return voiceBacking()}return k}const c=this.ensCache;
   if(!c||c.key!==g||c.song!==this.song){const sc=this.song&&hasScore(this.song)?getScore(this.song):null;this.ensCache={key:g,song:this.song,insts:sc?ensembleInsts(sc.parts,e.insts):[]}}
   return this.ensCache.insts[i]||e.insts[0]},
  partInst(i){const sc=this.song&&this.song.gm&&getScore(this.song);if(sc&&sc.parts[i]&&sc.parts[i].drum)return'drums';return this.pinst[i]?instKey(this.pinst[i]):this.defaultInst(i)},
  /* the choir section that sings part i's note p (see CHOIR) */
- choirSec(c,i,p){const sc=getScore(this.song),parts=sc&&sc.parts||[];if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts)}
+ choirSec(c,i,p){const sc=getScore(this.song),parts=sc&&sc.parts||[];if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts);if(this.song&&this.song.gm)this.choirRk=this.choirRk.map((r,j)=>gmSing(parts[j])||r)}
   let r=CHOIR_ORDER.indexOf(this.choirRk[i]||'s');if(r<0)r=0;
   for(let k=0;k<CHOIR_ORDER.length-1;k++){const sp=choirSpan(CHOIR[c][CHOIR_ORDER[r]]);if(!sp)break;
    if(p>sp[1]+CHOIR_REACH&&r>0)r--;else if(p<sp[0]-CHOIR_REACH&&r<CHOIR_ORDER.length-1)r++;else break}
