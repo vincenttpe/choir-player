@@ -61,6 +61,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/` | 發布到 GitHub Pages 的網站：`index.html`、`hymnal.css`、`catalog.js`、`js/`、`samples/`、`templates/`（投影片範本）、殘響檔與字型（附 OFL 全文） |
 | `site/js/boot.js` | 獨立版的啟動程式，設定曲目來源、版權說明、音色與投影片範本的讀取 |
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改 |
+| `site/js/local-score.js` | 開啟本機樂譜檔：把使用者選的 MusicXML（含 .mxl）轉成 MIDI，只在瀏覽器裡讀，不上傳、不存；測試在 `tools/test_local_score.mjs`（測試樂譜 `tools/fixtures/` 只放公共領域的曲子） |
 | `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |
 | `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`build_interpretations.py`、`make_ppt_template.py`、`check_site.py`、`vendor_hymnal.py` |
 | `interpretations/` | 詮釋檔：`default.json`（網站預設，MIDI 在 catalog.js）與練唱、室內合唱、大型合唱、抒情四套（`extends` 預設，只寫不同處；`build_interpretations.py` 產生 `site/interp/`，播放器右上角選了才下載） |
