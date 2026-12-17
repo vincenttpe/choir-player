@@ -88,18 +88,25 @@
    ]
   },
   "BWchorus": {
-   "fermata": [
-    [
-     365,
-     1.8
-    ]
-   ],
+   "_note": "2026-12-17 Vincent 給的哈利路亞演唱筆記：Allegro 四分音符 72、穩定不拖；開頭 f 不要 ff；主題那一部往前、其他部的哈利路亞往後；King of Kings 一層一層往上堆；結尾莊嚴。",
+   "fermata": [[365, 1.8]],
    "fermataBeats": 2,
-   "tempo": [
-    [
-     367,
-     60
-    ]
+   "tempo": [[0, 72], [367, 48]],
+   "maxLevel": "ff",
+   "phrases": [
+    {"startBar": 41, "endBar": 50, "dynamics": ["f"]},
+    {"startBar": 51, "endBar": 73, "dynamics": ["f", "ff"]}
+   ],
+   "lead": [
+    {"from": 22, "to": 25, "parts": ["Soprano"]},
+    {"from": 25, "to": 28, "parts": ["Tenor", "Bass"]},
+    {"from": 29, "to": 31.5, "parts": ["Alto", "Tenor"]},
+    {"from": 41.25, "to": 43.7, "parts": ["Bass"]},
+    {"from": 43.7, "to": 46.2, "parts": ["Tenor"]},
+    {"from": 46.2, "to": 48.7, "parts": ["Alto"]},
+    {"from": 48.7, "to": 51.4, "parts": ["Soprano"]},
+    {"from": 51.4, "to": 56, "parts": ["Soprano", "Alto"], "up": 1.05, "down": 0.95},
+    {"from": 56, "to": 67, "parts": ["Soprano"], "up": 1.05, "down": 0.95}
    ]
   },
   "CBchorus": {
