@@ -60,6 +60,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 |---|---|
 | `site/` | 發布到 GitHub Pages 的網站：`index.html`、`hymnal.css`、`catalog.js`、`js/`、`samples/`、`templates/`（投影片範本）、殘響檔與字型（附 OFL 全文） |
 | `site/js/boot.js` | 獨立版的啟動程式，設定曲目來源、版權說明、音色與投影片範本的讀取 |
+| `site/js/expression.js` | 表情與時間軸（每個音何時起、多長、多大聲；2026-12-19 和聲詩歌本自 hymnal.js 拆出的 ES module），由 `tools/vendor_hymnal.py` 一起複製；打擊樂不進表情的修改套在這支。`boot.js` 在載入 hymnal.js 之前 import 它 |
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改；開本機 MIDI 時照 GM 樂器與第 10 聲道打擊樂播放的修改，測試在 `tools/test_midi_gm.mjs`（測試的 MIDI 在測試程式裡自己寫，不放任何現成的曲子） |
 | `site/js/local-score.js` | 開啟本機樂譜檔：把使用者選的 MusicXML（含 .mxl）轉成 MIDI，只在瀏覽器裡讀，不上傳、不存；測試在 `tools/test_local_score.mjs`（測試樂譜 `tools/fixtures/` 只放公共領域的曲子） |
 | `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |

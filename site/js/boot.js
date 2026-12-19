@@ -174,6 +174,13 @@ async function start() {
     } catch (_e) {
         window.HymnalSampleTune = null;   // 校正載不到就照原樣播
     }
+    // 表情與時間軸（expression.js，2026-12-19 和聲詩歌本自 hymnal.js 拆出）：hymnal.js 一開始就要用，載不到就不能播
+    try {
+        window.HymnalExpression = await import(`./expression.js?v=${encodeURIComponent(VERSION)}`);
+    } catch (_e) {
+        document.getElementById('main').innerHTML = '<div class="boot-msg"><h2>沒有載入</h2><p class="muted">程式檔讀取失敗，請確認網路連線後重新整理。</p></div>';
+        return;
+    }
     const s = document.createElement('script');
     s.src = `${base}js/hymnal.js?v=${encodeURIComponent(VERSION)}`;
     s.onerror = () => {
