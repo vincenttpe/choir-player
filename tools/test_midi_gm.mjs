@@ -12,6 +12,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+// 表情與時間軸（flatten 與打擊樂的修改）在 expression.js（2026-12-19 起），boot.js 在載入 hymnal.js 前把它放在 window.HymnalExpression
+import * as HymnalExpression from '../site/js/expression.js';
 
 const site = fileURLToPath(new URL('../site/', import.meta.url));
 let failed = 0;
@@ -34,7 +36,7 @@ function load() {
         document: doc, navigator: { language: 'zh-TW', userAgent: 'node', storage: null }, location: { hash: '', pathname: '/', search: '', href: 'https://example.invalid/' },
         history: stub, localStorage: stub, sessionStorage: stub, indexedDB: stub, matchMedia: () => stub, getComputedStyle: () => stub,
         addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => {}, Event: function () {}, CustomEvent: function () {},
-        AudioContext: undefined, webkitAudioContext: undefined, HymnalAPI: stub, HymnalSampleTune: undefined, innerWidth: 400, innerHeight: 800,
+        AudioContext: undefined, webkitAudioContext: undefined, HymnalAPI: stub, HymnalSampleTune: undefined, HymnalExpression, innerWidth: 400, innerHeight: 800,
         ResizeObserver: function () { return stub; }, IntersectionObserver: function () { return stub; }, MutationObserver: function () { return stub; },
         performance: { now: () => 0 }, queueMicrotask: () => {}, fetch: () => new Promise(() => {}), Blob: function () {}, Image: function () { return stub; },
     };

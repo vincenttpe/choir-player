@@ -2,6 +2,7 @@
 """從 Bible Study Generator 的和聲詩歌本複製播放引擎，套上獨立版需要的少數修改。
 
 播放引擎（hymnal.js：取樣、ADSR、連奏、踏板、殘響、表情、五線譜、分部練唱）原封不動沿用；
+表情與時間軸（expression.js，2026-12-19 和聲詩歌本自 hymnal.js 拆出）一起複製，打擊樂不進表情的修改套在那支。
 這裡只改：樂器選單只留獨立版附的音色、殘響檔的路徑、App 名稱、版權說明、回饋說明、開啟本機樂譜檔、
 本機 MIDI 照檔案裡的 GM 樂器與第 10 聲道打擊樂播放、軌名寫人聲的軌用詩班。
 每一處修改都必須剛好找到一次，找不到就停下來（上游改版時才知道要重新對）。
@@ -109,10 +110,6 @@ PATCHES = [
      'melodyOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?'),
     ('bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>pt.notes.length?',
      'bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?'),
-    ('function flatten(m,expr){\n const out=[];\n m.parts.forEach((pt,pi)=>{let prev=null;',
-     '/* 打擊樂（本機 MIDI 的第 10 聲道）不進表情：不算旋律、和聲、樂句、呼吸，照檔案的時間與力度打（2026-12-17） */\nfunction drumNotes(m,out,T,dur){let any=false;m.parts.forEach((pt,pi)=>{if(!pt.drum)return;for(const n of pt.notes){const s=T.toSec(n.t),e=T.toSec(n.t+n.d);\n  out.push({t:n.t,d:n.d,p:n.p,v:n.v??.8,part:pi,s,e,drum:1});dur=Math.max(dur,e);any=true}});if(any)out.sort((a,b)=>a.s-b.s);return dur}\nfunction flatten(m,expr){\n const out=[];\n m.parts.forEach((pt,pi)=>{if(pt.drum)return;let prev=null;'),
-    ('if(expr)hymnAccents(out,m.parts);return{notes:out,dur,T,',
-     'if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,'),
     ('.filter(x=>x.pt.notes.length);\n  /* four voices',
      '.filter((x,_,a)=>x.pt.notes.length&&(!x.pt.drum||a.every(y=>y.pt.drum)));\n  /* four voices'),
     ('defaultInst(i){const g=S.settings.inst,e=ensOf(g);',
@@ -139,6 +136,14 @@ PATCHES = [
     ('if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts)}',
      'if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts);if(this.song&&this.song.gm)this.choirRk=this.choirRk.map((r,j)=>gmSing(parts[j])||r)}'),
 ]
+# 表情與時間軸（2026-12-19 和聲詩歌本自 hymnal.js 拆成 expression.js，ES module）：flatten 在這支，
+# 打擊樂的修改改套在這裡。flatten 前面有 export，新的 drumNotes 要插在 export 之前，flatten 才照舊匯出
+EXPR_PATCHES = [
+    ('export function flatten(m,expr,bassUnder){\n const out=[];\n m.parts.forEach((pt,pi)=>{let prev=null;',
+     '/* 打擊樂（本機 MIDI 的第 10 聲道）不進表情：不算旋律、和聲、樂句、呼吸，照檔案的時間與力度打（2026-12-17） */\nfunction drumNotes(m,out,T,dur){let any=false;m.parts.forEach((pt,pi)=>{if(!pt.drum)return;for(const n of pt.notes){const s=T.toSec(n.t),e=T.toSec(n.t+n.d);\n  out.push({t:n.t,d:n.d,p:n.p,v:n.v??.8,part:pi,s,e,drum:1});dur=Math.max(dur,e);any=true}});if(any)out.sort((a,b)=>a.s-b.s);return dur}\nexport function flatten(m,expr,bassUnder){\n const out=[];\n m.parts.forEach((pt,pi)=>{if(pt.drum)return;let prev=null;'),
+    ('if(expr)hymnAccents(out,m.parts);return{notes:out,dur,T,',
+     'if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,'),
+]
 GLOBAL = [
     ("和聲詩歌本", APP),
     ("管理者（給你存取金鑰的人）", "維護者"),
@@ -158,6 +163,15 @@ def main(bsg: Path, site: Path):
         js = js.replace(old, new)
     (site / "js").mkdir(parents=True, exist_ok=True)
     (site / "js/hymnal.js").write_text(js, encoding="utf-8")
+    ex = (src / "js/expression.js").read_text(encoding="utf-8")
+    for old, new in EXPR_PATCHES:
+        n = ex.count(old)
+        if n != 1:
+            sys.exit(f"expression.js：找到 {n} 處（應為 1）：{old[:60]}")
+        ex = ex.replace(old, new)
+    for old, new in GLOBAL:
+        ex = ex.replace(old, new)
+    (site / "js/expression.js").write_text(ex, encoding="utf-8")
     for f in ["js/sample-tune.js", "js/theme-early.js", "hymnal.css", "room-ir.mp3", "room-chapel.mp3",
               "fonts/NotoMusic-Regular.ttf"]:
         (site / f).parent.mkdir(parents=True, exist_ok=True)
