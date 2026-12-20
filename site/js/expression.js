@@ -4,6 +4,8 @@
    樂句與換氣、樂句起伏、賦格主題、倚音、單音突強），最後由 flatten 把一首歌攤成播放用的音符清單。
    只做計算，不碰 Web Audio、畫面或頁面狀態，所以 node 可以直接 import 來測（tests/unit/test_hymnal_expression_module.py；
    舊測試從 hymnal.js 切文字的，經 tests/unit/_hymnal_js.py 把這支放回原位再切）。
+   8 首歌每個音的起音、結束、音量凍結在 tests/fixtures/hymnal/note_baseline.json（tests/unit/test_hymnal_note_baseline.py）：
+   刻意改了這裡的規則或參數，跑 python3 tests/support/freeze_hymnal_note_baseline.py 重新凍結。
 
    boot.js 在載入 hymnal.js 之前 import 這支、放在 window.HymnalExpression；hymnal.js 開頭把要用的名稱解構出來，
    用法與拆出前相同。各常數是物件、匯出的是同一個參照：「詮釋」選單（hymnal.js 的 applyInterp）照舊直接改它們的屬性。
