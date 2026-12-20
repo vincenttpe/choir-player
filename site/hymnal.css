@@ -75,7 +75,7 @@ main{padding-block:16px calc(var(--dock-h) + 90px + env(safe-area-inset-bottom,0
 @media (hover:hover){.btn:hover{border-color:var(--gold)}}
 a.btn{color:var(--ink);text-decoration:none}
 .btn.primary{background:var(--gold);border-color:var(--gold);color:var(--on-accent)}
-.btn.danger{color:var(--danger)}
+.btn.danger,.icon-btn.danger{color:var(--danger)}
 /* the confirming button of a destructive dialog: solid danger fill */
 .btn.destructive{background:var(--danger);border-color:var(--danger);color:var(--surface)}
 .btn .i{width:var(--icon-sm);height:var(--icon-sm)}
@@ -332,15 +332,19 @@ input[type=range]{height:var(--ctl-md);margin-block:calc(-1 * var(--space-5));cu
 .opt{display:flex;align-items:center;justify-content:space-between;gap:var(--space-5);flex-wrap:wrap}
 /* muted-voices choice right under the voices it acts on; the sound settings fold behind one button below them */
 .opt--inline{margin-top:var(--space-5)}
-.opt--mine .segsm button{padding-inline:var(--space-4)}
+.opt--mine .segsm button{padding-inline:var(--space-4);min-width:var(--ctl-touch)} /* S/A/T/B were 29px wide side by side: the control a rehearsal reaches for first (2026-12-20, backlog #48) */
 .hint--mine{margin:var(--space-2) 0 var(--space-4)}
 .mine-solo{margin:calc(-1 * var(--space-2)) 0 var(--space-4)} /* 只聽我的聲部，緊接在我的聲部說明下面 */
 .scorewrap .num{font-family:var(--f-body);font-weight:600}
 .sound-head{margin-top:var(--space-7);gap:var(--space-4);flex-wrap:wrap}
 .sound-head+.opts{margin-top:var(--space-4)}
 .opt input[type=range]{flex:1;min-width:120px;accent-color:var(--gold)}
-.segsm{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden}
+.segsm{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius-sm)}
+/* no overflow:hidden on .segsm (2026-12-20, backlog #48): it clipped each button's 7px invisible hit area above and below
+   (touch targets above), so 我的聲部 S/A/T/B took a tap 29×36. The end buttons round their own corners instead */
 .segsm button{padding:var(--space-2) var(--space-5);font-size:var(--fs-3)}
+.segsm button:first-child{border-radius:calc(var(--radius-sm) - 1px) 0 0 calc(var(--radius-sm) - 1px)}
+.segsm button:last-child{border-radius:0 calc(var(--radius-sm) - 1px) calc(var(--radius-sm) - 1px) 0}
 .segsm button[aria-checked="true"]{background:var(--seg-on-bg);color:var(--seg-on-ink)} /* every one-of-several control reads the same selected token (dark: the gold tint, not a white slab) */
 .num{font-variant-numeric:tabular-nums;min-width:3.4em;text-align:center;display:inline-block}
 .picklist{display:grid;gap:var(--space-3)}
