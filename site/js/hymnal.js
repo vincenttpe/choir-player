@@ -183,12 +183,15 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
    own f recording changes instead: epic-choir's f against mf of the same vowel and key puts 1.5-9 dB more of the sound
    above 2 kHz (ah 2.5-6), so a high shelf from 2 kHz sized to give that same rise through this engine (dB, at most 6, so
    oo and oh keep their colour), then a level change that keeps a forte vowel as loud next to forte ah as it is at mf.
-   The cross-fade weight of ah scales both; in a melisma the second singer, who sings the other ah layer, gets the other
-   weight. VOWEL_F: [shelf dB, level dB]
+   The forte weight (CHOIR_F) scales both; both singers of a melisma get the same weight. Until 2026-12-20 the second
+   singer sang the other ah layer (the f recording at mf) and took the other weight; with no f layer (backlog #50) it
+   sings the same one, a few cents off. Since 2026-12-20 ah gets this too. VOWEL_F: [shelf dB, level dB]
    VOWEL_ALIGN.trim (dB): with alignVowels on (hymns), the bass sets measured again on hymns 382, 343 and 326 against
    the same notes sung on ah want eh_b and oh_b .7 dB up and oo_b 1.5 dB down from VOWEL_LEVEL (2026-12-16). */
 const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,oh_b:-2.5,oo_b:3},VOWEL_ALIGN={on:true,max:6,lead:.45,trim:{eh_b:.7,oh_b:.7,oo_b:-1.5}},
- VOWEL_F={ee_s:[4,-.5],eh_s:[2.9,-.6],oh_s:[6,-.6],oo_s:[6,-.4],ee_a:[3.8,.1],eh_a:[5.6,-.2],oh_a:[6,.2],oo_a:[6,.6],
+ /* ah (2026-12-20): its f recordings against mf of the same key put a median 5 dB more above 2 kHz for sopranos and
+    altos, 2 dB for tenors and basses; the shelf raises the level about .1 dB */
+ VOWEL_F={choir_s:[5,-.1],choir_a:[5,-.1],choir_t:[2,-.1],choir_b:[2,-.1],ee_s:[4,-.5],eh_s:[2.9,-.6],oh_s:[6,-.6],oo_s:[6,-.4],ee_a:[3.8,.1],eh_a:[5.6,-.2],oh_a:[6,.2],oo_a:[6,.6],
   ee_t:[4.2,-1.1],eh_t:[4.6,-1],oh_t:[4,-.3],oo_t:[6,-.1],ee_b:[3.2,-1.6],eh_b:[2.5,-1.1],oh_b:[4.6,-.8],oo_b:[5.3,-.9]},
  VOWEL_FQ={shelf:2000},
  /* the node a sung-vowel note feeds (w = forte weight 0-1): level, then the forte shelf; `to` when nothing to do */
@@ -227,7 +230,7 @@ const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,
    pass from one to the next. No recording starts again inside a run, so the run no longer has a breath per hand-over
    and is no longer cut every 3 s (the old `len`) */
 const MELISMA={on:true,max:.45,min:3,reach:1,glide:.05,dip:-2.5,dipT:.03,xf:.07,jit:.012,
- singers:[{w:.85},{w:.55,alt:true,cents:[5,10],lag:[.01,.025]}]},
+ singers:[{w:.85},{w:.55,cents:[5,10],lag:[.01,.025]}]},
  melNext=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
   let r=null;for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x===n||x.part!==n.part)continue;if(r)return null;r=x}return r};
 /* the next note x ends a melisma run that started at n: it starts a new syllable (a lyric mark, or a hymn syllable from
@@ -312,18 +315,21 @@ const LAYERS={piano:[['piano_p',.8],['piano',1.1],['piano_f',Infinity]],strings:
    from lo to hi (equal power), so an accent only brings in some of the brighter bow or breath. Strings start later and
    fade in more slowly (listened 2026-11-21: 1-1.25 still stood out on strong beats); the electric piano's loud layer
    barks, so it fades in as late (2026-12-05) */
-/* choir sections: an mf and an f recording; from a forte (velocity gain .84) the f layer fades in, so a loud chorus
-   gets the brighter singer's formant without a jump between notes */
-for(const[c,secs]of Object.entries(CHOIR))for(const s of Object.values(secs))if(c==='choir')LAYERS[s]=[[s,.84],[s+'_f',Infinity]];
+/* choir sections: no f recording layer any more (2026-12-20, backlog #50, Vincent「改用高音模擬強聲」). From 2026-12-15
+   the f recordings (choir_{s,a,t,b}_f) faded in from a forte, but their pitch is unsteady: against the mf of the same
+   key 25 of 51 keys sit more than 20 cents off, and within one recording the pitch jumps up to 220 cents in 0.1 s
+   (mf: about 40), so a loud chord seemed to waver or go out of tune as it faded in. Forte ah is now made the way the
+   sung vowels always made it: a 2 kHz shelf and a level change (VOWEL_F), weighted by CHOIR_F below */
 const XFADE={strings:[1.1,1.4],epiano:[1.1,1.4],brass:[1,1.25],horn:[1,1.25],flute:[1,1.25],clarinet:[1,1.25],sax:[1,1.25]},xfadeOf=(inst,vel)=>{const r=XFADE[inst];return r?Math.max(0,Math.min(1,(vel-r[0])/(r[1]-r[0]))):0};
 /* pedal (piano): hymn accompaniment is played with the sustain pedal, and a piano whose every note is damped the
    moment its key is let go sounds like a machine (2026-11-20 listening test). A released note keeps sounding until
    the next note anywhere strikes (the pedal change), plus `lap` so the two overlap; a rest longer than `gap`
    (a breath, the end of a phrase) and the last chord release normally; never held more than `max` past the key.
    Times are score seconds; ns is sorted by start */
-for(const s of CHOIR_SEC)if(LAYERS[s])XFADE[s]=[.84,.97];
-/* the forte weight of a sung vowel: its section's ah cross-fade at the same velocity gain */
-const vowelW=(set,v0)=>xfadeOf('choir_'+set.slice(-1),v0);
+/* the forte weight of a choir note (0 at velocity gain .84, 1 at .97): how much of the forte shelf it gets. The same
+   range the f recording used to fade in over; its own constant so dropping that layer does not drop the vowels' forte */
+const CHOIR_F={from:.84,to:.97},choirFW=v=>Math.max(0,Math.min(1,(v-CHOIR_F.from)/(CHOIR_F.to-CHOIR_F.from)));
+const vowelW=(set,v0)=>choirFW(v0);
 const PEDAL={gap:.6,lap:.03,max:4},pedalUntil=(ns,n)=>{const t=Math.max(n.e-1e-3,n.s+1e-6);let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t)lo=m+1;else hi=m}const nx=lo<ns.length?ns[lo].s:Infinity;return nx-n.e<=PEDAL.gap?Math.min(nx+PEDAL.lap,n.e+PEDAL.max):n.e};
 /* sympathetic resonance: with the pedal down every string is free, so the held notes ring on in the others. Notes the
    pedal holds past their key-up also feed a short, dark diffuse tail (amt of the part's level), mixed in dry */
@@ -478,11 +484,15 @@ const BASS_DOUBLE={organ:{set:'organ_ped',db:-4},strings:{set:'contrabass',db:-5
    scripts/bin/room_ir.py) replaced the generated noise tail, which sounded grainy (2026-11-21). Until it has loaded,
    or if it fails, the generated tail plays. Amount 0..1 from the reverb setting; wet = amount × REVERB.wet */
 /* the rooms the reverb can be: a real church (OpenAIR St George's, about 3 s) or a small chapel (2026-11-21). Each is
-   fetched once when first chosen; the choice is kept in the settings */
-const ROOMS={church:{file:'room-ir.mp3',label:'教堂'},chapel:{file:'room-chapel.mp3',label:'小禮拜堂'}},
+   fetched once when first chosen; the choice is kept in the settings.
+   rev (2026-12-20, Vincent「空間帶預設殘響」): each room scales the default reverb amount. With both recordings normalised
+   by the ConvolverNode and the default at 25%, the two rooms differed only in how long the tail rang, which the next
+   notes covered: on the live site the change could hardly be heard. He listened to church 50% against chapel 12% and
+   chose this. Only the default moves (as with 詮釋): a reverb set by hand stays in every room */
+const ROOMS={church:{file:'room-ir.mp3',label:'教堂',rev:2},chapel:{file:'room-chapel.mp3',label:'小禮拜堂',rev:.5}},
  ASSET_V=(document.currentScript&&new URL(document.currentScript.src,location.href).search)||'',
  roomKey=()=>ROOMS[S.settings.room]?S.settings.room:'church',roomUrl=k=>(window.HYMNAL_BASE||'')+ROOMS[k].file+ASSET_V;
-const REVERB={sec:2.2,decay:4,def:.25,wet:.5,lpf:5000},reverbWet=v=>(v??REVERB.def)*REVERB.wet;
+const REVERB={sec:2.2,decay:4,def:.25,max:.6,wet:.5,lpf:5000},reverbDef=()=>Math.min(REVERB.max,REVERB.def*((ROOMS[roomKey()]||{}).rev??1)),reverbWet=v=>(v??reverbDef())*REVERB.wet;
 /* how much each instrument sends to the room (dB next to the piano): in a church the organ and the choir fill the room,
    a guitar or an electric piano sounds closer and drier. Sent from each part after its gain and panner, so muting or
    turning a part down also turns its reverb down */
@@ -619,6 +629,24 @@ const SAMPLE_CACHE={key:k=>'samples:'+k,
   q.onsuccess=()=>{const v=q.result;res(v&&v.v===ver&&v.buf instanceof ArrayBuffer?v.buf:null)};q.onerror=()=>res(null)}catch(e){res(null)}})},
  put(inst,ver,buf){if(!ver||!DB.db)return;try{DB.db.transaction('kv','readwrite').objectStore('kv').put({v:ver,buf},SAMPLE_CACHE.key(inst))}catch(e){}},
  drop(inst){if(!DB.db)return;try{DB.db.transaction('kv','readwrite').objectStore('kv').delete(SAMPLE_CACHE.key(inst))}catch(e){}}};
+/* one set's pack: kept on the device, else downloaded (and kept). A download already under way is joined, not repeated:
+   the song page fetches ahead (P.prefetch) and play() may ask for the same set before it lands (2026-12-20, backlog #47).
+   get(…,true) skips the device copy (it did not unpack). Resolves {buf,net}; a failed download rejects */
+const PACKS={busy:{},have:new Set(),key:(inst,ver)=>inst+'@'+ver,
+ get(inst,ver,net=false){const k=this.key(inst,ver);if(this.busy[k])return this.busy[k];
+  /* cleared inside, before the caller hears back: a caller that retries at once (a kept copy that did not unpack,
+     a failed download) must start a new one, not get the settled one again */
+  const p=this.busy[k]=(async()=>{try{let r=null;if(!net){const kept=await SAMPLE_CACHE.get(inst,ver);if(kept)r={buf:kept,net:false}}
+   if(!r){const buf=await HymnalAPI.sampleSet(inst,ver);SAMPLE_CACHE.put(inst,ver,buf);r={buf,net:true}}this.have.add(k);return r}
+   finally{if(this.busy[k]===p)delete this.busy[k]}})();
+  return p}};
+/* fetching ahead on the song page (2026-12-20, backlog #47): before, nothing came down until play, so the first play of
+   an instrument waited for its whole pack (choir on a song with sung vowels: 9.6 MB). Only the sets that hold up the
+   start, only after the page has stayed open a moment, one set at a time, only on a device that has played music before
+   (S.settings.played: someone who only shows the words is not made to download, choir with sung vowels is some 18 MB),
+   and only where the device keeps them (IndexedDB open) and the browser is not asked to save data: a download that
+   cannot be kept would be paid again */
+const PREFETCH={delay:1200};
 
 /* ---------- state ---------- */
 function defaultLang(){const l=(navigator.language||'zh-TW').toLowerCase();
@@ -657,6 +685,9 @@ const videosOf=s=>[...(s.videos||[]),...(s.video?[{url:s.video,title:''}]:[])];
 /* ---------- time map / flatten、表情：在 expression.js（2026-12-19 拆出，見那支的檔頭） ---------- */
 
 /* ---------- synthesizer + player ---------- */
+/* 從頭播放時第一個音前留多少（秒，樂譜時間）。214 首裡 155 首以弱起開頭、前面是休止，4 首開頭有整小節空白
+   （906 有 15 拍），按下播放要先安靜一段（101 約 3 秒）。留一點是給起音與人味的提前量（HUMAN.jitter）（2026-12-20，backlog #46） */
+const LEAD_IN={keep:.3};
 const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:null,idx:0,playing:false,startSec:0,t0:0,pos:0,
  queue:{ids:[],i:0,name:''},enabled:[],vol:[],pinst:[],mixes:{},samples:{},sampleTune:{},sampleKeys:{},samplesLoading:{},timer:null,voices:new Set(),wake:null,
  ensure(){
@@ -667,7 +698,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
    this.ctx=new AC();const comp=this.ctx.createDynamicsCompressor();for(const k of ['threshold','ratio','knee','attack','release'])comp[k].value=COMP[k];
    const lim=this.ctx.createDynamicsCompressor();lim.threshold.value=LIMIT.threshold;lim.knee.value=LIMIT.knee;lim.ratio.value=LIMIT.ratio;lim.attack.value=LIMIT.attack;lim.release.value=LIMIT.release;
-   this.master=this.ctx.createGain();this.master.gain.value=S.settings.volume??.85;const room=this.ctx.createGain();this.room=room;this.setRoom();this.master.connect(comp).connect(room).connect(lim).connect(this.ctx.destination);
+   this.master=this.ctx.createGain();this.master.gain.value=S.settings.volume??.85;const room=this.ctx.createGain();this.room=room;this.setLevel();this.master.connect(comp).connect(room).connect(lim).connect(this.ctx.destination);
    const cv=this.ctx.createConvolver(),wl=this.ctx.createBiquadFilter(),wet=this.ctx.createGain();cv.buffer=this.roomIRs[roomKey()]||makeImpulse(this.ctx,REVERB.sec,REVERB.decay);
    wl.type='lowpass';wl.frequency.value=REVERB.lpf;wet.gain.value=reverbWet(S.settings.reverb);const send=this.ctx.createGain();send.gain.value=this.master.gain.value;send.connect(cv);cv.connect(wl);wl.connect(wet);wet.connect(comp);this.send=send;this.wet=wet;this.cv=cv;this.wl=wl;
    const rs=this.ctx.createConvolver(),rl=this.ctx.createBiquadFilter();rs.buffer=makeImpulse(this.ctx,PEDAL_RES.sec,PEDAL_RES.decay);rl.type='lowpass';rl.frequency.value=PEDAL_RES.lpf;rs.connect(rl);rl.connect(this.master);this.res=rs;if(!this.roomIRs[roomKey()])this.loadRoom()}
@@ -687,7 +718,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    const b=await new Promise((res,rej)=>c.decodeAudioData(ab,res,rej));this.roomIRs[k]=b;if(roomKey()===k)this.useRoom(b);return b}catch(e){return null}})().finally(()=>{delete L[k]})}
   return L[k]},
  /* the room chosen in the settings: swap in its recording (fetching it the first time); the other one stays cached */
- setRoom(){if(!this.ctx)return;const b=this.roomIRs[roomKey()];if(b)this.useRoom(b);else this.loadRoom()},
+ setRoom(){if(!this.ctx)return;if(this.wet)this.wet.gain.setTargetAtTime(reverbWet(S.settings.reverb),this.ctx.currentTime,.02);const b=this.roomIRs[roomKey()];if(b)this.useRoom(b);else this.loadRoom()},
  useRoom(b){if(!this.ctx||!this.cv||!this.wl||!this.send||this.cv.buffer===b)return;const cv=this.ctx.createConvolver();cv.buffer=b;this.send.connect(cv);cv.connect(this.wl);
   try{this.send.disconnect(this.cv)}catch(e){}this.cv=cv},
  /* iPhone's ring/silent switch mutes Web Audio unless a media element is playing: a looping silent clip
@@ -743,9 +774,10 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    if(this.send){g.rv=c.createGain();g.rv.gain.value=this.sendFor(i);out.connect(g.rv);g.rv.connect(this.send)}
    if(this.res){g.res=c.createGain();g.res.gain.value=PEDAL_RES.amt*this.gainFor(i);g.res.connect(this.res)}return g})},
  applyGains(){this.weighMine();if(!this.ctx)return;const t=this.ctx.currentTime;this.gains.forEach((g,i)=>{g.gain.setTargetAtTime(this.gainFor(i),t,.015);if(g.res)g.res.gain.setTargetAtTime(PEDAL_RES.amt*this.gainFor(i),t,.015)})},
- /* the level between the compressor and the limiter: the headroom, less what a dense song needs (DENSE) */
- setRoom(){if(this.room)this.room.gain.value=Math.pow(10,(LIMIT.headroom-(this.fl?denseTrim(this.fl):0))/20)},
- load(song){this.halt();this.saveMix();this.song=song;this.alignOn=!!(song&&song.sung);if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.setRoom();this.pos=0;
+ /* the level between the compressor and the limiter: the headroom, less what a dense song needs (DENSE).
+    2026-12-20（backlog #44）：原本也叫 setRoom，把上面換殘響錄音的 setRoom 蓋掉了，按「空間」沒有作用 */
+ setLevel(){if(this.room)this.room.gain.value=Math.pow(10,(LIMIT.headroom-(this.fl?denseTrim(this.fl):0))/20)},
+ load(song){this.halt();this.saveMix();this.song=song;this.alignOn=!!(song&&song.sung);if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.setLevel();this.pos=0;
   const n=this.fl?sc.parts.length:0,m=this.mixes[song.id];this.mel=this.fl?melodyOf(sc.parts):-1;this.bass=this.fl?bassOf(sc.parts):-1;this.ibass=this.fl?instrBassOf(sc.parts):-1;
   if(m&&m.enabled.length===n){this.enabled=m.enabled.slice();this.vol=m.vol.slice();this.pinst=m.pinst.slice()}
   else{this.enabled=Array(n).fill(true);this.vol=Array(n).fill(1);this.pinst=Array(n).fill('')}
@@ -759,7 +791,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   this.ensCache=null;if(hit)this.reflatten()},
  setInterp(id){S.settings.interp=applyInterp(id);save.st();if(this.wet&&this.ctx)this.wet.gain.setTargetAtTime(reverbWet(S.settings.reverb),this.ctx.currentTime,.02);this.reflatten()},
  reflatten(){const sc=this.song&&hasScore(this.song)?getScore(this.song):null;if(!sc||!this.fl)return;
-  const was=this.active(),tail=this.now()>=this.fl.dur,beat=this.fl.T.toBeat(this.now());this.halt();this.fl=flatten(sc,S.settings.expr);this.setRoom();this.pos=Math.min(this.fl.dur,this.fl.T.toSec(beat));
+  const was=this.active(),tail=this.now()>=this.fl.dur,beat=this.fl.T.toBeat(this.now());this.halt();this.fl=flatten(sc,S.settings.expr);this.setLevel();this.pos=Math.min(this.fl.dur,this.fl.T.toSec(beat));
   /* 最後一個音已經結束、還在收尾的那一瞬間切換：照常結束（或換下一首），不要從頭再播 */
   if(was&&tail)this.ended();else if(was)this.play();else UI.player()},
  /* the voice mix (on/off, volume, instrument) survives repeats, playlist loops and stop; only resetMix() clears it
@@ -784,12 +816,15 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(this.needsSamples().some(k=>!laterSet(k))){if(this.wait)return;const w=this.wait={};toast('正在載入音色…');UI.player();
    this.loadSamples().then(()=>{if(this.wait!==w)return;this.wait=null;if(this.needsSamples().some(k=>!laterSet(k)))toast('音色載入失敗，暫用合成音');this.start()});return}
   this.loadSamples();this.start()},
+ /* where "from the top" starts: just before the first note (LEAD_IN) */
+ leadIn(){const ns=this.fl&&this.fl.notes;return ns&&ns.length?Math.max(0,ns[0].s-LEAD_IN.keep):0},
  start(){if(!this.fl||!this.ctx)return;this.merged=new WeakSet();
   if(this.pos>=this.fl.dur)this.pos=0;
-  const L=this.loopSec();if(L&&(this.pos<L.a-1e-4||this.pos>=L.b-1e-4))this.pos=L.a;this.prevT=null;
+  /* 有反覆範圍時不跳：點第 0 小節反覆練習刻意保留弱起前的空間（2026-12-02），每一輪繞回都一樣 */
+  const L=this.loopSec();if(L&&(this.pos<L.a-1e-4||this.pos>=L.b-1e-4))this.pos=L.a;else if(!L&&this.pos<1e-4)this.pos=this.leadIn();this.prevT=null;
   this.startSec=this.pos;this.t0=this.ctx.currentTime+.06;
   const ns=this.fl.notes;let i=0;while(i<ns.length&&ns[i].s<this.pos-1e-4)i++;this.idx=i;
-  this.playing=true;clearInterval(this.timer);this.timer=setInterval(()=>this.tick(),30);this.tick();
+  this.playing=true;clearInterval(this.timer);this.timer=setInterval(()=>this.tick(),30);this.tick();if(!S.settings.played){S.settings.played=true;save.st()}
   this.lock(true);UI.player();loop();
   clearTimeout(this.chk);this.chk=setTimeout(()=>{if(this.playing&&this.ctx&&this.ctx.state!=='running'){this.pause();this.dropCtx();toast('音樂沒有接上，請再按一次播放；還是沒聲音的話，請確認手機音量已調高')}},1200)},
  halt(){if(this.playing)this.pos=this.now();this.playing=false;this.wait=null;clearInterval(this.timer);this.stopVoices();this.idle()},
@@ -818,7 +853,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const fail=insts.filter(k=>main(k).some(s=>this.sampleFail[s]&&!this.samples[s]));if(fail.length)return'載入失敗，改用合成音：'+fail.map(instLabel).join('、');
   if(insts.some(k=>main(k).some(s=>this.samplesLoading[s])))return'正在載入音色…';
   if(insts.some(k=>main(k).some(s=>!this.samples[s])))return'按播放時載入音色';
-  const extra=[...new Set(insts.flatMap(setsFor))].filter(k=>SAMPLE_SETS[k]&&!this.samples[k]&&laterSet(k)).length;
+  /* 數的是這首實際用的音色（輕量版鋼琴只載 LITE_SETS）；用 baseOf 數會把它當完整鋼琴，永遠說還有錄音要補（2026-12-20，backlog #45） */
+  const used=[...new Set(this.enabled.map((_,i)=>this.partInst(i)))].filter(k=>insts.includes(baseOf(k))),
+   extra=[...new Set(used.flatMap(setsFor))].filter(k=>SAMPLE_SETS[k]&&!this.samples[k]&&laterSet(k)).length;
   return extra?`真樂器錄音（另有 ${extra} 套力度、輪替錄音會在暫停時補上）`:'全部是真樂器錄音'},
  loadSamples(){this.releaseUnused();const need=this.needsSamples();return Promise.all(need.filter(k=>!laterSet(k)).map(k=>this.loadSet(k))).then(()=>{
   this.loadLater()})},
@@ -836,9 +873,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  loadSet(inst){if(this.samples[inst]||!SAMPLE_SETS[inst]||!this.ctx)return Promise.resolve();if(this.samplesLoading[inst])return this.samplesLoading[inst];
   const ver=(window.HYMNAL_SAMPLES_VERSION||{})[inst]||'';
   this.samplesLoading[inst]=(async()=>{const T=window.HymnalSampleTune;if(!T||!T.unpackSampleSet)return;const out={},more={};
-   try{let files=null;const kept=await SAMPLE_CACHE.get(inst,ver);
-    if(kept){try{files=T.unpackSampleSet(kept)}catch(e){SAMPLE_CACHE.drop(inst)}}
-    if(!files){const pack=await HymnalAPI.sampleSet(inst,ver);files=T.unpackSampleSet(pack);SAMPLE_CACHE.put(inst,ver,pack)}
+   try{let files=null;const got=await PACKS.get(inst,ver);
+    try{files=T.unpackSampleSet(got.buf)}catch(e){if(got.net)throw e;SAMPLE_CACHE.drop(inst);files=T.unpackSampleSet((await PACKS.get(inst,ver,true)).buf)}
     const keep=this.keysToLoad(inst);await Promise.all(Object.entries(files).filter(([k])=>!keep||keep.includes(+k)).map(async([k,b])=>{try{out[k]=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej))}catch(e){}}));
     /* the keys left out are measured one at a time and dropped, so the kept keys are tuned as in the full set */
     if(keep)for(const[k,b]of Object.entries(files))if(!keep.includes(+k)){try{const d=await new Promise((res,rej)=>this.ctx.decodeAudioData(b,res,rej));more[k]=T.measureSample(monoOf(d),d.sampleRate).rms}catch(e){}}}catch(e){this.sampleFail[inst]=true;return}
@@ -846,6 +882,16 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    if(!this.wantedSets().has(inst))return;
    if(Object.keys(out).length){this.sampleTune[inst]=tune;this.samples[inst]=out;(this.sampleEff||(this.sampleEff={}))[inst]=eff;this.alignVowels();this.sampleKeys[inst]=Object.keys(out).map(Number).sort((a,b)=>a-b);delete this.sampleFail[inst]}else this.sampleFail[inst]=true})().finally(()=>{delete this.samplesLoading[inst];UI.soundStatus()});
   return this.samplesLoading[inst]},
+ /* the sets that hold up the start of song s with the current instruments and its saved mix (the same rule as
+    play(): wantedSets on a stand-in for P, so P itself is untouched), less those already decoded */
+ startSets(s){const sc=s&&hasScore(s)?getScore(s):null;if(!sc)return[];const n=sc.parts.length,o=Object.create(this),
+   m=s===this.song?{enabled:this.enabled,pinst:this.pinst}:this.mixes[s.id],ok=m&&m.enabled.length===n;
+  o.song=s;o.enabled=ok?m.enabled.slice():Array(n).fill(true);o.pinst=ok?m.pinst.slice():Array(n).fill('');o.ensCache=null;o.vNeed=null;
+  o.fl={vowels:[...new Set(sc.parts.flatMap(p=>p.notes.map(x=>x.vw)).filter(v=>v&&v!=='ah'))]};
+  return[...o.wantedSets()].filter(k=>!laterSet(k)&&!this.samples[k])},
+ async prefetch(s){const c=navigator.connection;if(!S.settings.played||!DB.db||(c&&c.saveData)||!window.HymnalAPI)return;
+  for(const k of this.startSets(s)){const v=view();if(v.name!=='song'||v.id!==s.id)return;const ver=(window.HYMNAL_SAMPLES_VERSION||{})[k]||'';
+   if(!ver||PACKS.have.has(PACKS.key(k,ver)))continue;try{await PACKS.get(k,ver)}catch(e){return}}},
  /* one sampled note with its tuned onset and level. A key without a recording (FluidR3 has none above 96 for held
     instruments) borrows the nearest one, pitch-shifted. Held instruments loop their steady part; the others fade
     just before the recording runs out instead of cutting off. Returns when to stop, or 0 = no sample (use the synth). */
@@ -947,9 +993,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const sungV=baseOf(this.partInst(n.part))==='choir'&&VOWEL_F[inst],fw=sungV?vowelW(inst,tv):0;
   for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,cl=(x,r)=>Math.min(r[1],Math.max(r[0],x)),
    /* the same two groups of singers as the plain notes (CHOIR_CAST): the second takes the part's lag and pitch lean */
-   lag=cast&&sg0.lag?cl(cast.lag,sg0.lag):rnd(sg0.lag),cents=cast?(sg0.cents?Math.sign(cast.side)*cl(Math.abs(cast.side),sg0.cents):cast.cents):rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g,
+   lag=cast&&sg0.lag?cl(cast.lag,sg0.lag):rnd(sg0.lag),cents=cast?(sg0.cents?Math.sign(cast.side)*cl(Math.abs(cast.side),sg0.cents):cast.cents):rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,fw,g):g,
    T=T0.map((t,i)=>t+lag+(i?(Math.random()*2-1)*MELISMA.jit:0));
-  for(const[lay0,w0]of layers){const lay=sg0.alt?(this.samples[lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f']?(lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f'):lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
+  for(const[lay0,w0]of layers){const lay=lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
    const P=run.map(x=>foldInto(x.p+tr,ks));
    /* the recorded key nearest the middle of lo..hi that is within reach of both; null if none */
    const fit=(lo,hi)=>{let q=null;for(const x of ks)if(set[x]&&x>=hi-MELISMA.reach&&x<=lo+MELISMA.reach&&(q==null||Math.abs(x-(lo+hi)/2)<Math.abs(q-(lo+hi)/2)))q=x;return q},
@@ -1466,7 +1512,8 @@ const Score={sys:null,svg:null,songId:null,
   this.sys=systems;this.sysH=sysH;this.svgW=W;this.svg=el.querySelector('svg');this.songId=songId;this.lastSys=-1;this.playhead();this.marks();
  },
  /* bars for tapping and the practice loop (2026-12-02). Bar i (0-based) is numbered i+barFirst; bar 0 starts at beat 0,
-    so playing it from the top keeps a pickup's lead-in */
+    so a practice loop on it keeps a pickup's lead-in. Playing the song from the top (no loop) starts just before the
+    first note instead (P.leadIn, 2026-12-20) */
  barCount(){return this.model?this.model.barStarts.length:0},
  barNo(i){return i+this.model.barFirst},
  /* what a person reads for bar i: the pickup (numbered 0) says 弱起, because the first line carries no bar number
@@ -1789,7 +1836,7 @@ function openFeedback(){const info=deviceInfo();
 
 /* ---------- views ---------- */
 function badgeRow(s){return hasScore(s)?'':'<span class="badges"><span class="badge">無音樂</span></span>'}
-function songRow(s,extra='',sub=''){return `<button class="songrow" data-act="open" data-id="${s.id}"><span class="row-num">${esc(s.no||'')}</span><span class="row-title"><b>${esc(titleOf(s))}</b><small>${sub||esc(s.credit||[s.words&&('詞 '+s.words),s.music&&('曲 '+s.music)].filter(Boolean).join('　'))||'&nbsp;'}</small></span>${rowKey(s)}${extra}</button>`}
+function songRow(s,extra='',sub=''){return `<button class="songrow" data-act="open" data-id="${s.id}"><span class="row-num">${esc(s.no||'')}</span><span class="row-title"><b>${esc(titleOf(s))}</b><small>${sub||esc(s.credit||[s.words&&('詞 '+s.words),s.music&&('曲 '+s.music)].filter(Boolean).join('　'))||'&nbsp;'}</small></span>${s.builtin?'':'<span class="badge own" title="自己新增的詩歌，可以編輯、刪除">自訂</span>'}${rowKey(s)}${extra}</button>`}
 /* the key sits in every row so a worship leader can pick songs without opening each one */
 /* the row shows the key itself; a note in brackets (A（粵語版 D/A）) is cut off by the narrow column, so the row keeps
    only what comes before it and the full text stays in the title and on the song page */
@@ -1824,11 +1871,15 @@ function fillSongList(){const ul=$('#slist');if(!ul)return;const list=searchList
  ul.innerHTML=list.length?list.map(s=>`<li>${songRow(s,badgeRow(s),q&&searchRank(s,q)===4?lyricHit(s,q):'')}<button class="icon-btn icon-btn--cell" data-act="addto" data-id="${s.id}" aria-label="將《${esc(titleOf(s))}》加入歌單">${IC.plus}</button></li>`).join('')
   :`<li><div class="empty empty--inline">找不到符合「${esc(S.query)}」的詩歌。<br>試試編號、英文歌名，或歌詞裡的一句話。</div></li>`}
 
+/* the user's own songs (2026-12-20, Vincent: 要能刪除或編輯自己新增詩歌，包含覆蓋 MIDI、歌詞): edit and delete sit
+   next to「加入歌單」at the top of the song page, whatever tab is open. They used to be at the foot of the 資訊 tab only,
+   where nobody found them. The editor already replaces the MIDI (pick a new .mid), the lyrics and everything else */
+const ownActs=s=>s.builtin?'':`<button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="editsong" data-id="${s.id}" aria-label="編輯詩歌" title="編輯詩歌（歌詞、MIDI、歌譜、影片）">${IC.edit}</button><button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md danger" data-act="delsong" data-id="${s.id}" aria-label="刪除詩歌" title="刪除詩歌">${IC.trash}</button>`;
 function vSong(s){
  const tabs=[['lyrics','歌詞'],['score','歌譜'],['video','影片'],['info','資訊']];
  return `<section class="songhead"><h2>${esc(titleOf(s))}</h2>
   <div class="sub" id="keyline">${keySub(s)}</div>
-  <div class="row"><button class="btn primary" data-act="playsong" ${hasScore(s)?'':'disabled'}>${IC.play}${hasScore(s)?'播放':'暫無音樂'}</button><button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="addto" data-id="${s.id}" aria-label="加入歌單" title="加入歌單"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/></svg></button>${hasScore(s)?`<button class="btn qtog" data-act="qopen" title="練唱設定" aria-label="練唱設定：${quickSummary(s)}" aria-expanded="${!!S.quickOpen}" aria-controls="quick"><span class="qsum" id="qsum">${quickSummary(s)}</span>${IC.down}</button>`:''}</div>
+  <div class="row"><button class="btn primary" data-act="playsong" ${hasScore(s)?'':'disabled'}>${IC.play}${hasScore(s)?'播放':'暫無音樂'}</button><button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="addto" data-id="${s.id}" aria-label="加入歌單" title="加入歌單"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/></svg></button>${ownActs(s)}${hasScore(s)?`<button class="btn qtog" data-act="qopen" title="練唱設定" aria-label="練唱設定：${quickSummary(s)}" aria-expanded="${!!S.quickOpen}" aria-controls="quick"><span class="qsum" id="qsum">${quickSummary(s)}</span>${IC.down}</button>`:''}</div>
   ${hasScore(s)?quickBar(s):''}</section>
   <div class="seg" role="tablist" aria-label="詩歌內容">${tabs.map(([k,n])=>`<button role="tab" id="tab-${k}" aria-controls="sbody" aria-selected="${S.songTab===k}" tabindex="${S.songTab===k?0:-1}" data-act="stab" data-k="${k}">${n}</button>`).join('')}</div>
   <div id="sbody" role="tabpanel" aria-labelledby="tab-${S.songTab}">${songBody(s)}</div>`}
@@ -2001,7 +2052,7 @@ function songBody(s){
    :`${sheetTrNote(s)}<div class="scoreimgs">${imgsOf(s).map((src,i)=>`<img ${/^sheets\//.test(src)?`data-sheet="${esc(src.slice(7))}"`:`src="${esc(src)}"`} alt="歌譜第 ${i+1} 頁" style="width:${Math.round(100*S.settings.zoom)}%" data-fallback="${/^https?:/.test(src)?esc(src):''}">`).join('')}</div>`}`}
  if(S.songTab==='video'){
   const vs=videosOf(s);
-  if(!vs.length)return `<div class="empty">這首詩歌還沒有參考影片。${s.builtin?'':'<br>到「資訊」頁按「編輯詩歌」，即可加入影片連結。'}</div>`;
+  if(!vs.length)return `<div class="empty">這首詩歌還沒有參考影片。${s.builtin?'':'<br>按上方的「編輯詩歌」（鉛筆）即可加入影片連結。'}</div>`;
   return `<div class="plcards">${vs.map((v,i)=>{let host='';try{host=new URL(v.url).hostname.replace(/^www\./,'')}catch(e){}
    return `<a class="plcard" href="${esc(v.url)}" target="_blank" rel="noopener"><span class="ic">${IC.play}</span><span class="row-title"><b>${esc(v.title||('參考影片 '+(i+1)))}</b><small>${esc(host)}</small></span>${IC.ext}</a>`}).join('')}</div>`}
  const parts=getScore(s)?getScore(s).parts:[];
@@ -2015,7 +2066,7 @@ function songBody(s){
   ${getScore(s)&&getScore(s).origTracks?`<dt>MIDI 音軌</dt><dd>原始 ${getScore(s).origTracks} 軌${getScore(s).splitNote?'・'+esc(getScore(s).splitNote):''}</dd>`:''}
   <dt>歌詞語言</dt><dd>${langsWith(s).map(l=>LANG_NAME[l]).join('、')||'—'}</dd></dl>
   ${s.scripture&&(s.scripture.text||s.scripture.ref)?`<div class="verse">${esc(s.scripture.text||'')}<cite>${esc(s.scripture.ref||'')}</cite></div>`:''}</div>
-  ${s.builtin?'':`<div class="row mt-5"><button class="btn" data-act="editsong" data-id="${s.id}">${IC.edit}編輯詩歌</button><button class="btn danger" data-act="delsong" data-id="${s.id}">${IC.trash}刪除詩歌</button></div>`}`}
+  `}
 
 /* a playlist entry is a song id (string) or an order-of-service item {type,title,text} */
 const ITEM_KIND={reading:'啟應文',prayer:'禱告',other:'程序'};
@@ -2161,7 +2212,9 @@ function render(top){
  syncNav();if(P.song)UI.player(); /* the dock says when it holds another song than this page */
  if(top)window.scrollTo(0,0);
 }
+let prefT;
 function afterSong(){const v=view();if(v.name!=='song')return;UI.songBtn();const s=getSong(v.id);
+ clearTimeout(prefT);prefT=setTimeout(()=>{const w=view();if(w.name==='song'&&w.id===s.id)P.prefetch(s)},PREFETCH.delay);
  const sw=$('#scorewrap');if(sw&&getScore(s)){Score.render(engravedScore(s),sw,s.id);sw.addEventListener('click',e=>{const i=Score.barAt(e.clientX,e.clientY);if(i>=0)seekBar(s,i)});UI.loopBar()}
  document.querySelectorAll('img[data-sheet]').forEach(img=>{HymnalAPI.sheetURL(img.dataset.sheet).then(u=>{img.src=u}).catch(()=>{img.alt+='（讀取失敗）';img.classList.add('sheet-failed')})});
  document.querySelectorAll('img[data-fallback]').forEach(img=>{const u=img.dataset.fallback;if(!u)return;
@@ -2255,7 +2308,7 @@ const UI={full:false,
    <div class="opts" id="sound" ${this.soundOpen?'':'hidden'}>
     ${P.fl?`<div class="opt"><span>表情<span class="muted small">　結尾漸慢、換氣、強弱</span></span><span class="segsm" role="radiogroup" aria-label="表情"><button data-pa="expr0" ${rad(!st.expr)}>關</button><button data-pa="expr1" ${rad(st.expr)}>開</button></span></div>`:''}
     <div class="opt"><label for="mvol">總音量 <span class="num" id="mvolV">${Math.round((st.volume??.85)*100)}%</span></label><input type="range" id="mvol" min="0" max="100" step="1" value="${Math.round((st.volume??.85)*100)}"></div>
-    <div class="opt"><label for="mrev">殘響 <span class="num" id="mrevV">${Math.round((st.reverb??REVERB.def)*100)}%</span></label><input type="range" id="mrev" min="0" max="100" step="1" value="${Math.round((st.reverb??REVERB.def)*100)}"></div>
+    <div class="opt"><label for="mrev">殘響 <span class="num" id="mrevV">${Math.round((st.reverb??reverbDef())*100)}%</span></label><input type="range" id="mrev" min="0" max="100" step="1" value="${Math.round((st.reverb??reverbDef())*100)}"></div>
     <div class="opt"><span>空間</span><span class="segsm" role="radiogroup" aria-label="空間">${Object.entries(ROOMS).map(([k,r])=>`<button data-pa="room-${k}" ${rad(roomKey()===k)}>${r.label}</button>`).join('')}</span></div>
     <div class="opt"><label for="ginst">音色（全部聲部）</label><select id="ginst">${instOptions(st.inst,P.song)}</select></div>
     ${P.fl?`<div class="opt"><span>音色狀態</span><span class="muted small" id="sstat" role="status">${esc(P.statusText())}</span></div>`:''}
