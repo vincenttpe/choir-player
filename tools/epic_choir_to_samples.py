@@ -19,6 +19,12 @@ p 層不帶：量過 p 和 mf 只差 2 kHz 以上約 3–4 dB，播放器用高�
 （多半是 f 層，強唱的抖音較寬，例如女高音 f 層 C5 偏高約 40 音分）順手校回來，mf 和 f 層交疊時才不會互相走音。
 移調在基頻 FORMANT_MAX_HZ 以下保留共振峰（聲音不變細）；更高的女高音保留共振峰會把音高估錯（實測 G#5 低了 80 音分），
 那裡直接移調。
+
+整段音高拉平（flatten_whole，只做 WHOLE_KEEP 列出的層，目前只有 f 層）：起音拉平之後，再把整個音的音高起伏壓到剩
+WHOLE_KEEP。f 層強唱時音高整段晃（每 0.1 秒追蹤，前後兩點最大跳動中位數女高約 177 音分，mf 約 40）。
+Vincent 2026-12-21 聽過比較檔後說「處理後比較好」，和聲詩歌本換上這一版並改回用強音層（Bible Study Generator backlog #50）。
+量測只小幅改善（女高 177→136、女低 138→126、男高 107→105、男低 82→99）：強唱時幾位歌者各自偏到不同音高，
+對整段聲音升降調分不開個別歌者；改善的是整團一起晃的部分。
 """
 import re, subprocess, sys, tempfile, wave
 from pathlib import Path
@@ -64,6 +70,9 @@ LEVEL_FAST = 0.12
 LEVEL_SPLIT = (0.5, 0.8)
 LEVEL_MAX_UP = 12
 LEVEL_MAX_DOWN = 6
+# 整段音高拉平（flatten_whole）：哪幾層做、起伏保留多少；量到的音高曲線先在 WHOLE_SMOOTH 秒內平滑
+WHOLE_KEEP = {"f": 0.25}
+WHOLE_SMOOTH = 0.02
 
 
 def midi(name):
@@ -161,6 +170,38 @@ def flatten_onset(st: np.ndarray, key: int, centre: float, sr=48000):
     return np.stack([np.interp(pos * up, np.arange(len(hi)), hi[:, c]) for c in range(2)], axis=1)
 
 
+def flatten_whole(st: np.ndarray, key: int, centre: float, keep: float, sr=48000):
+    """整個音的音高起伏壓到剩 keep（相對於錄音的中心音高），做法與 flatten_onset 相同（依每一刻差多少反向調播放速度）。
+    量不到音高的窗用前後補；量到的窗太少就原樣回傳。"""
+    dev, hop = onset_cents(st.mean(axis=1), sr, key, centre, upto=LENGTH + 0.3)
+    ok = ~np.isnan(dev)
+    if ok.sum() < 20:
+        return st
+    t = np.arange(len(dev)) * hop
+    dev = np.interp(t, t[ok], dev[ok])
+    k = max(1, int(WHOLE_SMOOTH / hop))
+    dev = np.convolve(np.pad(dev, (k, k), mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), mode="same")[k:-k]
+    corr = -np.clip(dev * (1 - keep), -SCOOP_MAX, SCOOP_MAX)
+    tc = t + hop / 2
+    pos = np.arange(len(st), dtype=float)
+    for _ in range(4):
+        rate = 2 ** (np.interp(pos / sr, tc, corr, right=0.0) / 1200)
+        pos = np.concatenate([[0.0], np.cumsum(rate)[:-1]])
+    pos = pos[pos <= len(st) - 1]
+    up = 4
+    hi = resample_poly(st, up, 1, axis=0)
+    return np.stack([np.interp(pos * up, np.arange(len(hi)), hi[:, c]) for c in range(2)], axis=1)
+
+
+def straighten(st: np.ndarray, key: int, centre: float, layer: str):
+    """起音滑音拉平，WHOLE_KEEP 有列的層再做整段音高拉平。回傳 (處理後的立體聲, 起音有沒有拉平)。"""
+    y = flatten_onset(st, key, centre)
+    out = st if y is None else y
+    if layer in WHOLE_KEEP:
+        out = flatten_whole(out, key, centre, WHOLE_KEEP[layer])
+    return out, y is not None
+
+
 def level_db(m: np.ndarray, sr: int, smooth: float, hop=0.01):
     """每 hop 秒的音量（dB），先 30 ms 窗 RMS，再在 smooth 秒內平均。"""
     h, n = int(hop * sr), int(0.03 * sr)
@@ -230,11 +271,10 @@ def main(epic: Path, out: Path, only=None):
             for k, f in have.items():
                 c = centre_cents(f, k)
                 fix[k] = -c / 100 if abs(c) > TUNE_TOL else 0.0
-                st = decode_stereo(f)
-                y = flatten_onset(st, k, c)
-                if y is not None:
+                y, onset = straighten(decode_stereo(f), k, c, layer)
+                if onset:
                     flat.append(k)
-                src[k] = (write_wav(flatten_level(st if y is None else y), Path(tmpdir) / f"{name}-{k}.wav"), 0.0)
+                src[k] = (write_wav(flatten_level(y), Path(tmpdir) / f"{name}-{k}.wav"), 0.0)
                 encode(src[k][0], out / name / f"{k}.mp3", fix[k], k, src[k][1]); n += 1
             added = []
             # 補音：音域外加的鍵，和 SKIP 拿掉的原錄音（不補的話那個鍵就沒有檔）
@@ -248,9 +288,8 @@ def main(epic: Path, out: Path, only=None):
                     assert abs(k - ok) <= MAX_SHIFT, (sec, vowel, k, onm)
                     c = centre_cents(f, ok)
                     fx = -c / 100 if abs(c) > TUNE_TOL else 0.0
-                    st = decode_stereo(f)
-                    y = flatten_onset(st, ok, c)
-                    w = write_wav(flatten_level(st if y is None else y), Path(tmpdir) / f"{name}-{k}-{osec}.wav")
+                    y, _ = straighten(decode_stereo(f), ok, c, layer)
+                    w = write_wav(flatten_level(y), Path(tmpdir) / f"{name}-{k}-{osec}.wav")
                     encode(w, out / name / f"{k}.mp3", k - ok + fx, k); n += 1
                     added.append(f"{k}←{osec}{onm}")
                     continue
@@ -259,7 +298,8 @@ def main(epic: Path, out: Path, only=None):
                     encode(src[frm][0], out / name / f"{k}.mp3", k - frm + fix[frm], k, src[frm][1]); n += 1
                     added.append(k)
             tuned = {k: round(-v * 100) for k, v in fix.items() if v}
-            print(name, "原錄音", sorted(have), "補", added, "校音（音分）", tuned, "拉平起音滑音", sorted(flat), "（音量全部拉平）")
+            print(name, "原錄音", sorted(have), "補", added, "校音（音分）", tuned, "拉平起音滑音", sorted(flat),
+                  f"整段音高拉平（留 {WHOLE_KEEP[layer]:.0%}）" if layer in WHOLE_KEEP else "", "（音量全部拉平）")
     print(f"ok: {n} 個檔")
 
 
