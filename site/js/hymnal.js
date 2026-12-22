@@ -226,8 +226,19 @@ const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,
    starts with the run and keeps sounding through it, looped, all on the same pitch curve, and only their weights
    pass from one to the next. No recording starts again inside a run, so the run no longer has a breath per hand-over
    and is no longer cut every 3 s (the old `len`) */
-const MELISMA={on:true,max:.45,min:3,reach:1,glide:.05,dip:-2.5,dipT:.03,xf:.07,jit:.012,
- singers:[{w:.85},{w:.55,alt:true,cents:[5,10],lag:[.01,.025]}]},
+/* 2026-12-22 (Vincent, No. 2 of Messiah: a change of note "像合成器 ADSR", soprano and tenor): one recording is several singers,
+   and gliding it moved them all together, with the same slide and the same dip every time: a synthesizer's portamento. In
+   a choir each singer changes on their own. So nothing glides any more: every note of the run is sung by the nearest
+   recording, already in full voice, and the old note is still fading while the new one comes in.
+   groups: three groups of singers, each later and softer than the one before (Vincent「三組音量隨時間先後越來越小聲」).
+   jit: scatter of each change (s). xf: how long the new note takes to come in, drawn for each change; the old one takes
+   `tail` times as long and has eased by `taper` dB before it. lean: a new note starts this share of the interval short of its pitch.
+   even: how far each note's loudness is drawn to the run's own mean (Vincent「每個音之間音量差距減少」); lv: scatter, dB.
+   rel: least release (s) of the run's last note. rev: the part's reverb while it runs (runs of `long` notes or more), so
+   one note does not sound into the next.
+   Tried and measured worse or no better: fewer recordings per run (reach 2-3), levelling each note by the recording */
+const MELISMA={on:true,max:.45,min:3,long:6,jit:.014,xf:[.05,.09],tail:1.7,taper:1,lean:.25,even:.6,lv:.45,rel:.14,rev:.55,
+ groups:[{w:.8},{w:.48,cents:[4,9],lag:[.01,.022]},{w:.34,alt:true,cents:[6,12],lag:[.022,.042]}]},
  melNext=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
   let r=null;for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x===n||x.part!==n.part)continue;if(r)return null;r=x}return r};
 /* the next note x ends a melisma run that started at n: it starts a new syllable (a lyric mark, or a hymn syllable from
@@ -237,6 +248,54 @@ const melStop=(x,n)=>x.lb!=null||!!x.sy||(x.vw||'ah')!==(n.vw||'ah');
    it; a note under `min` s stays on one vowel: at .46 s the turn was heard as "wah" in 704, 2026-12-22), each vowel cross-fades into the next with equal power over `xf` of its
    share. The next vowel is the same section, on the same pitch, with the same singers' lean, already in full voice */
 const GLIDE={on:true,min:.6,len:.32,part:.4,xf:.75};
+/* a run passes from one recording to the next several times a second, and neighbouring recordings differ by 2-3 dB in how
+   they resonate, so the tone flickered. In runs each recording goes through these five peaking filters (dB at f), which
+   bring it to the trend of its own section (steps between neighbours 1.8-3.1 dB → 1.1-2.2). Measured from the files by
+   scripts/bin/hymnal_run_eq.py: run it again when a recording changes */
+const RUN_EQ={f:[500,900,1500,2400,3700],q:1.1,sets:{choir_s:{58:[-0.4,0.3,-0.2,0.5,-0.4],60:[1.2,-0.6,-0.7,1.7,-1.7],62:[0.9,-0.4,2.6,-5.5,2.6],64:[-3.1,0.4,0,2.1,0.6],66:[0.7,-0.9,1.2,-0.3,-1],68:[-0.1,-0.9,-0.9,2.6,-0.4],70:[2.6,0.6,-0.3,-1.6,-2],72:[-1.3,0.6,2,0.7,-3],74:[0.9,-0.3,-1.9,0.8,1.3],76:[-2.4,-1.1,2.3,-0.1,1.2],78:[-0.8,-0.2,-1.7,1.6,1.7],80:[1.1,1.5,-2,-0.3,-0.2],82:[1.9,2.4,-1.9,-3.9,2.2]},
+  choir_a:{54:[-1,1.5,2.1,-4.5,1.7],56:[1.7,-0.7,2.2,-3,-0.7],58:[-0.6,-2,1.6,1.2,-0.3],60:[0.3,0.7,-2.9,3.9,-1.8],62:[-0.4,0.6,-0.6,-0.7,1.3],64:[-1.9,0.7,0.8,-0.4,0.6],66:[-0.5,-2.5,2.3,0.3,0.4],68:[1.1,-1.3,-1,1.7,-0.3],70:[3.1,3.3,-2.1,-2.9,-1.9],72:[-0.6,-0.2,0.8,0.7,-1],74:[0,-1.2,-0.3,2,-0.2],76:[-1.9,0.4,0.7,-0.9,2],78:[-0,1.9,-3.1,-0.1,2.1]},
+  choir_t:{46:[1.1,1,0.2,-2.8,0.5],48:[-0.8,-0.8,1.1,2.1,-2.3],50:[0.1,-1.8,1.2,0.2,0.5],52:[-0.3,2.1,-1,-0.2,-0.8],54:[-2.2,0.8,0.9,0.4,-0.1],56:[2.4,-2.1,-1.8,1,1.1],58:[-0.3,2.1,-0.2,-3.6,2.6],60:[-2.1,-0.2,2.1,-0.5,0.7],62:[1.4,-2.3,0.3,2.1,-1.8],64:[-1.7,0.7,2.2,-3.4,2.3],66:[0.4,-1.1,-0.5,2,-0.8],68:[1.7,1.6,-2.8,1.3,-2.1],70:[2,0.6,-3.4,2.1,-1]},
+  choir_b:{42:[-2.6,4.1,-3.6,-0.9,4.2],44:[-0.7,2.2,0.8,-3.1,0.8],46:[-1.8,0.6,2.6,-2.1,0.2],48:[1,-3.8,1.3,3.3,-2.2],50:[1.2,-2.6,-0.2,3.1,-1.6],52:[2,2.1,-3.3,-1.7,1.4],54:[-2.7,0.6,2.8,-0.1,-1.4],56:[2.1,-0.3,-2,1.4,-1],58:[-0.1,0.4,0,-1.9,2.1],60:[0.8,-0.9,2.2,-0.7,-2],62:[-1,-1.1,-1.9,2.6,1.9],64:[0.1,1.4,-0,-1.3,-0.2]},
+  choir_s_f:{58:[1.8,-1.4,2,-2.3,-0.4],60:[0.6,-0.2,-0.6,1.5,-1.3],62:[-1.4,1.1,-1.9,1.5,1.2],64:[-1.1,-0,1.3,-0.2,-0.4],66:[-0.1,-0,1.7,-1.9,0.1],68:[-0,-1,0.2,1.1,-0.3],70:[2.6,-0.3,-1.3,0.6,-1.9],72:[-0.2,-0.1,1,0,-1.1],74:[1.4,-1.1,-0.3,0.8,-0.8],76:[-2.7,-0.1,1.7,-1.4,2.8],78:[-2.2,0.2,-0.3,0.4,2.5],80:[1.2,1.7,-2.3,0.4,-1.1],82:[1.7,1.9,-2.2,-1.6,0.8]},
+  choir_a_f:{54:[-1.5,1.7,1.5,-4.8,3.4],56:[0.7,-0.3,2,-4.2,1.8],58:[-0.3,-1.7,2.5,-1.3,0.7],60:[2.7,-0.9,-2.9,4.2,-3],62:[-2,1.3,-1.8,3.3,-0.8],64:[-1.8,0.2,1.8,0.1,-0.9],66:[-0,0.1,1,-0.5,-0.7],68:[1,-1.2,-0.8,1.8,-0.7],70:[-0.9,1.8,-0.1,-1.8,1],72:[4.3,-2.6,-0.4,1.3,-2.9],74:[-0.2,-0.9,-1.1,2.1,0.7],76:[-1.9,2.5,1.2,-3.8,2],78:[-1.5,1.8,-2.5,-0.4,3.5]},
+  choir_t_f:{46:[1.4,1.4,-1.1,-3,1.7],48:[-0.6,0.2,0.3,0.9,-1.2],50:[0.3,-1.8,1.1,1.1,-0.8],52:[-0.6,0.7,-0.5,-0.2,0.9],54:[-1,1.4,-0.5,0.3,-0.3],56:[0.9,-1,1.8,-1,-1.2],58:[-0.6,0.3,1.4,-2.6,2],60:[-0.5,-0.6,0.1,0.9,0.1],62:[1,-0.7,-1.4,2.3,-1.4],64:[-3.6,1.8,1.7,-2.8,3.2],66:[0.3,-1,0.8,0.2,-0.5],68:[2.6,-1.2,-1.6,1.6,-1.6],70:[2.5,0.9,-4.7,3,-1.3]},
+  choir_b_f:{42:[-1.4,3.3,-3,-0,1.9],44:[-1.7,2.6,-0.4,-2,1.7],46:[-1.6,0.8,1,-1.9,1.7],48:[1.5,-1.8,-0.3,1.7,-1.3],50:[1.7,-3.2,0.3,2.7,-1.5],52:[0.7,-0.2,0.3,-0.9,0.3],54:[-0.9,1.5,1.7,-0.5,-2.9],56:[0.2,-0.6,0,0,0.4],58:[-2.2,1.1,0.9,-2.9,3.8],60:[1.9,-1.1,0.1,0.6,-1.7],62:[2.6,-2.1,-1.6,3.5,-2.9],64:[-2.1,2.2,-1.4,-0.2,2.2]},
+  ee_s:{58:[2.9,0.7,-2.7,-0.6,0],60:[-0,1.9,-0.2,-0.2,-2.2],62:[-3.2,-0.4,4.6,-0.8,-1],64:[1.2,3.5,-2.4,-1,-1.7],66:[0.9,-2.2,2,-0.9,0.3],68:[-1.2,-0.8,-0.8,2,1.5],70:[0.5,0.7,1.1,-0.5,-2.5],72:[-1.5,2.5,-1.5,0.6,-0.3],74:[-3.3,1,1.9,0,-0.1],76:[0.5,-1.8,-2.8,0.4,5.4],78:[1.4,-1.4,-0.5,-1.4,2.8],80:[2.5,-1.9,1.2,-0.1,-2.1],82:[2.2,-3,-1,3.5,-1.8]},
+  ee_a:{56:[2.3,1.9,-4.6,0.5,0.4],58:[2.3,0.6,-1.9,-0.7,-0.5],60:[-2.2,-0,2.4,-0.5,0],62:[-2.4,0.7,2.7,1.5,-3.4],64:[1.8,1.1,-1,-2,0.1],66:[-1.7,-0.2,2.5,-1.8,1.2],68:[1,-0.7,1.5,-0.8,-1.2],70:[0.1,1.6,-1.5,0.8,-1.4],72:[-1.7,1.2,-1.1,0.9,0.8],74:[-1,-1.6,1.2,1.1,0.2],76:[1.2,-2.3,-2.9,1.5,3.8],78:[3.4,-3.6,-0.4,0,1.5]},
+  ee_t:{46:[5,-0,-3.1,-1.8,0.6],48:[-1.7,1.5,1.1,0,-1.6],50:[-2.4,-1,2.2,1.4,-0.5],52:[-0.5,-1,1.3,-0.8,1.1],54:[0.2,3.1,-2.9,-0.3,0.2],56:[-2.6,1.7,1.4,0.5,-1.8],58:[2.6,-0.9,-2.5,0.1,1.3],60:[1.9,1,-0.1,-1.5,-1.8],62:[-0,-0.5,1.4,-0.6,-0.4],64:[-0.4,-1.1,-3.6,1.3,5.4],66:[-2.1,-0.9,2.3,0.6,-0],68:[0.5,-1.4,1.5,0.2,-1.1],70:[1.8,-1.6,1.2,1,-3.2]},
+  ee_b:{42:[6,-2.9,-5.1,2.2,1.2],44:[2.2,1,-3.8,-0.6,2.3],46:[-0.6,1.9,-1.4,-1.6,2.1],48:[-3,0.5,3.1,0.7,-2.2],50:[-2.9,-1.2,3.8,1.5,-2.2],52:[1.3,-0.4,0.8,-1.3,-0.6],54:[1.5,0,-0.9,-0.8,0.4],56:[-3.9,3.2,2.8,-1.4,-2],58:[2.4,-0.1,-2.7,-0.3,1.6],60:[1.3,-0.8,-0.4,0.7,-0.9],62:[-2.6,-1.9,3.4,1.1,-0.4],64:[1.9,-1.5,-3.8,1.4,3.4]},
+  eh_s:{58:[-0,2.6,-1,0.3,-2.5],60:[-1.1,1.8,-1.2,-0.6,1.4],62:[2.2,-2.5,-1.5,0.2,2.7],64:[-2.1,1.5,2.5,-0.6,-2.2],66:[0.4,-0.2,0.2,-0.3,0.1],68:[2.6,-3.5,2.1,0.8,-2.6],70:[0.1,0.4,1,-0.9,-1.2],72:[-1.1,3.5,-2.9,1.9,-1.7],74:[-0.9,1.4,-2,-1.8,4.3],76:[-3.2,-0.2,0.9,-0.4,3.7],78:[-1.2,-2.4,0.2,1.4,2.7],80:[2.5,-1,1.1,-0.3,-3],82:[3.6,-0.8,0.2,0.9,-4.9]},
+  eh_a:{54:[0.3,0.5,-2.8,1,2],56:[1.4,0.4,-1.9,-0.7,1.2],58:[-4.1,1.3,1.3,0.2,1.3],60:[1.3,0.1,-0.7,-0.3,-0.4],62:[0.5,0.1,0.3,-0.5,-0.8],64:[-1.1,-0,3,-0.6,-2.1],66:[0.6,-1.1,-0.8,0.4,1.5],68:[2.1,-2.2,1.1,1.5,-3],70:[-0.2,1.8,-0.4,-1.1,-0.4],72:[-0.9,1.8,-1.4,0.3,0.3],74:[1.8,1.6,-0.7,-1.5,-1.5],76:[-1.9,-2.3,0.6,1.3,3],78:[-0.1,-3.3,1.3,1,1.6]},
+  eh_t:{46:[3.6,0.7,-2.4,-1.9,0.5],48:[-2.7,2.8,1.4,-0.7,-1.7],50:[0.6,-1.3,0.8,0.7,-1.1],52:[-1.9,0.6,-0.1,-0.3,1.9],54:[-0.4,1.4,-1.1,1.6,-1.9],56:[0.4,-0.2,0.1,-1.5,1.7],58:[0.3,0.9,-1.1,-0.6,0.9],60:[-0.9,-2.7,0.3,2.7,1],62:[0.3,-0.3,-0.5,1.7,-1.6],64:[-1.8,2.1,-0.1,-3.3,3.8],66:[0.3,-1.3,2.1,-0.7,-0.6],68:[3.1,-1.6,0.7,-0,-2.8],70:[1.7,-1.5,-0.5,2.2,-1.9]},
+  eh_b:{42:[4,-2.4,-3.3,1.8,1.2],44:[2.6,0.1,-3.1,-0.3,1.5],46:[-2,2.5,-1.6,-0.4,2],48:[0,1.5,3.1,-2,-4.3],50:[-2.4,-1,2.9,0.9,-1.2],52:[-3.1,1,-0.1,0.5,2.1],54:[0.8,0.2,-1.6,-0.1,1.2],56:[0.1,-0.8,1.7,-0.9,-0.4],58:[1.9,-0,-1.2,-0.4,0],60:[1.3,0.4,-0.8,1.4,-2.9],62:[-0.2,-3,1.2,2.3,-0.4],64:[-1.2,0.2,1,-2.5,3.1]},
+  oh_s:{58:[-0.2,1.2,1.7,-1.6,-1.8],60:[-5.6,1.4,0.7,2,1.6],62:[3.1,-0.5,1.1,-4.7,1.1],64:[-0.3,-0.6,-0.4,1.6,-0.4],66:[1.1,-0.2,0.2,0.2,-1.5],68:[0.2,-0.2,-0.9,3.4,-2.9],70:[0.2,0.7,3.4,-3.6,-1.7],72:[-0.4,-1.8,1.2,2,-1.1],74:[-1.4,-0.8,0.3,2.1,-0.3],76:[-0.9,-0.4,-0.8,-0.9,4],78:[-0.4,-0.2,-3,0.7,4.2],80:[2,1.3,-2.6,-0.4,-0.2],82:[3.4,2.4,-1.7,-3,-1.1]},
+  oh_a:{56:[-1.1,3,1.2,-4.3,0.9],58:[-0.9,0.5,1.8,-1.6,-0.4],60:[-3,-1.6,1.3,1.6,2],62:[0.9,0.1,-2.8,4.7,-3],64:[1.2,0.2,1.7,-2.6,-1.1],66:[1.4,-1.6,-1.1,0.1,1.9],68:[-0.8,-0.2,1,1.7,-2.3],70:[-0.9,1.8,2.2,-1.5,-2.7],72:[0.6,-2.3,2.7,-0.9,-0.2],74:[0.9,-0.7,-1.9,1.5,0.6],76:[-0.5,0.9,-3,-0.4,4.2],78:[1.9,2.1,-5.1,-0.7,2.9]},
+  oh_t:{46:[-0.3,4.2,-1.5,-3.6,1.3],48:[-2.2,1.3,2.5,-0.9,-1.5],50:[1.6,-2,0,1.3,-0.9],52:[-0.8,0,-0.5,-0.1,1.6],54:[-1.5,1.1,-0.7,0.5,0.8],56:[-0.4,-0.1,1.9,-1,-0.7],58:[0.1,-0.7,2.3,-1.1,-1.1],60:[-0.7,-1.3,-0.8,3.2,-0.3],62:[2.2,-2,-2.3,2.2,0.3],64:[-1.4,1.6,1.1,-4.5,3.8],66:[-0,-0.2,0.7,-0.2,-0.5],68:[2.6,-0.4,-1.4,0.5,-1.5],70:[1.7,0.6,-3.2,3.6,-2.8]},
+  oh_b:{42:[1,3.2,-6,1.4,2.3],44:[0.7,3.6,-2.8,-2.2,1],46:[-0.9,1.7,0.4,-2.6,1.5],48:[-0,-1.7,4,0.1,-3.5],50:[-3.6,-1.2,1.7,2.7,0.1],52:[1.8,-1.5,0.9,-1.8,0.9],54:[-0.5,0.4,-0.4,0.4,0.1],56:[-1.1,0.1,3.3,-0.9,-2.2],58:[1.2,0,-0.6,-1.1,0.7],60:[0.1,-2.6,-0.6,4.3,-1.2],62:[1.5,-0.6,-2.7,3,-1.3],64:[1.1,1.2,-1.3,-4.1,4.1]},
+  oo_s:{58:[-0.1,1.8,-0.1,-1,-0.8],60:[1.9,0.1,1.4,-2.8,-1],62:[2.1,0.2,-0.9,-2.3,1.3],64:[-3.4,-0.4,1.6,2.4,-0.5],66:[-2.4,1.7,-0.3,-1.6,3.5],68:[0.5,-2.3,1.5,3.7,-4.2],70:[-0.2,2.2,-0.6,-0.1,-2.1],72:[-1.8,-0.3,3,0.7,-2.5],74:[0.2,-0.9,-0,-0,1.1],76:[0.7,-2.5,-0.5,1.3,1.7],78:[-0,-0.7,-2.8,0.3,4.6],80:[1.8,0.8,-1.6,-0.2,-0.8],82:[3.4,2.3,-2.1,-2.8,-0.7]},
+  oo_a:{56:[-0.1,3.2,0.8,-2.5,-2.4],58:[0.7,-1.9,0,-1.1,2.9],60:[-2.8,-0.3,1.6,0.7,0.8],62:[2.2,-1.7,-2,3.3,-1.2],64:[-0.1,2.2,1.1,-2.3,-1.5],66:[-2.8,-0.3,1,0.2,2.1],68:[0.8,0.3,-1.3,1.9,-1.9],70:[-0.1,1.6,2,-2.9,-1.4],72:[-0.8,-1.3,2.7,-0.7,-0],74:[0.9,-1.4,-1,3.9,-2.5],76:[1,0.1,-2,-1.7,3.5],78:[2.4,0.4,-5.1,0.1,3.5]},
+  oo_t:{46:[4.1,1,-1.9,-2.5,-0.8],48:[-2.6,0.9,0.4,-0.1,1.8],50:[0.1,-0.1,0.8,0.3,-1.5],52:[-0.6,-1.9,0.5,1,1.4],54:[-0.5,1,-1.4,1.2,0.2],56:[-2.3,1.5,2.1,0.1,-2.3],58:[1.5,1,-1.4,-2.7,2.1],60:[0.6,-0.3,0.6,-0.6,-0.7],62:[-1,0.3,-0.4,0.6,0.4],64:[0.1,-0.6,1.1,-2.8,2.9],66:[-0.5,-1.8,2.6,0.6,-1.3],68:[2.2,-0.9,-1,1.5,-2.2],70:[1.1,0.4,-4.9,5,-1.3]},
+  oo_b:{42:[-1.1,2.7,-5.9,4,0.8],44:[2.3,1.7,-2.9,-0.8,-0.2],46:[-2,2.2,-0.3,-1.9,2.6],48:[-0,-3.1,3.9,-0.6,-0.5],50:[-1.4,-1.1,2.5,1.9,-2.8],52:[2.3,-0.5,-1,-1.6,1.3],54:[-0.4,0.8,-0.2,0.1,-0],56:[-1.5,0.5,2.2,-1.1,-0.3],58:[0,-0.1,-2,0.3,2.5],60:[0.9,-0.1,1,0.3,-2.9],62:[0.9,-1,0,1.7,-2.3],64:[0.4,-0.6,-0.9,-0.7,2.7]}}};
+/* sung or declaimed (2026-12-22, Vincent「尾音還是會像是短促音」, then of Hallelujah「容易感覺較弱，是不是也要將真正速度考慮進去」). The oratorio's MIDI
+   holds a syllable for 90% of its time; every syllable then started from the breath again (a 4 dB hole), and the last note
+   before a rest stood at full voice and stopped. On a long line the vowel now fills the gap (`join`, plus `lap` s), the
+   next syllable goes on from a voice already open (attack `atk`), and the last note eases by `db` from `from` of its length
+   and rings on (`hold`, release `rel`). A short cry between rests keeps its syllables apart. Which of the two is decided
+   by how long the breath lasts as heard, at the speed being played: apart up to `lo` s, joined from `hi` s; the end of a
+   short one still gets `end` of the easing. gap/part: the longest silence (score s, share of the note) that is only articulation */
+const SUNG_LINE={on:true,lo:2.6,hi:5,end:.15,gap:.13,part:.16,lap:.06,atk:.055,db:-3,from:.45,hold:.05,rel:.26},
+ /* marks every note once: ln = how long its breath lasts, jg = the articulation gap after it, on = it goes on from the note
+    before, fin = nothing follows it (all score seconds) */
+ markLines=ns=>{const cur={},close=g=>{const d=g[g.length-1].e-g[0].s;for(const x of g)x.ln=d;g[g.length-1].fin=true};
+  for(const x of ns){const g=cur[x.part],a=g&&g.filter(q=>q.s<x.s-1e-3).pop();x.ln=0;x.jg=0;x.on=x.fin=false;
+   if(!g){cur[x.part]=[x];continue}if(!a){g.push(x);continue}
+   const d=x.s-a.e,art=d>LEGATO.gap&&d<=SUNG_LINE.gap&&d<=SUNG_LINE.part*(x.s-a.s);
+   if(d<=LEGATO.gap||art){x.on=true;if(art)a.jg=d;g.push(x)}else{close(g);cur[x.part]=[x]}}
+  for(const k in cur)close(cur[k])},
+ /* 0 = apart, 1 = joined, for a note played at speed tp */
+ lineOf=(n,tp)=>{if(!SUNG_LINE.on)return 0;const x=Math.max(0,Math.min(1,((n.ln||0)/tp-SUNG_LINE.lo)/(SUNG_LINE.hi-SUNG_LINE.lo)));return x*x*(3-2*x)},
+ /* how much longer (real s) a note is held towards the next syllable */
+ lineTail=(n,tp)=>n.jg?lineOf(n,tp)*(n.jg/tp+SUNG_LINE.lap):0;
 const CHOIR_PACE={short:.25,long:.9,depth:.6,rel:.45,relMin:.08,lap:.2,db:-1.5},
  choirPace=(dur,body,env)=>{const f=Math.max(0,Math.min(1,(CHOIR_PACE.long-dur)/(CHOIR_PACE.long-CHOIR_PACE.short)));if(!f)return null;
   return{skip:f*CHOIR_PACE.depth*(body||0),atk:env.atk,rel:Math.min(env.rel,Math.max(CHOIR_PACE.relMin,env.rel+(dur*CHOIR_PACE.rel-env.rel)*f)),gain:Math.pow(10,f*CHOIR_PACE.db/20)}};
@@ -795,7 +854,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  widthFor(i){if(!this.staged(i))return[1,0];const k=stageGain(partPan(i,this.enabled.length),this.panFor(i));return[STAGE.width*k,(1-STAGE.width)*k]},
  sendFor(i){return sendGain(baseOf(this.partInst(i)))},
  applyPans(){const t=this.ctx?this.ctx.currentTime:0,to=(q,v)=>{if(q.setTargetAtTime)q.setTargetAtTime(v,t,.015);else q.value=v};
-  this.gains.forEach((g,i)=>{if(g.pan){to(g.pan.pan,this.panFor(i));const w=this.widthFor(i);to(g.wd.gain,w[0]);to(g.md.gain,w[1])}if(g.rv)to(g.rv.gain,this.sendFor(i))})},
+  this.gains.forEach((g,i)=>{if(g.pan){to(g.pan.pan,this.panFor(i));const w=this.widthFor(i);to(g.wd.gain,w[0]);to(g.md.gain,w[1])}if(g.rv){g.rv.gain.cancelScheduledValues(0);to(g.rv.gain,this.sendFor(i))}})},
  buildGains(){if(!this.ctx)return;this.gains.forEach(unwire);
   this.gains=this.enabled.map((_,i)=>{const c=this.ctx,g=c.createGain();g.gain.value=this.gainFor(i);let out=g;
    if(c.createStereoPanner){g.pan=c.createStereoPanner();g.pan.pan.value=this.panFor(i);const w=this.widthFor(i);
@@ -807,7 +866,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  /* the level between the compressor and the limiter: the headroom, less what a dense song needs (DENSE).
     2026-12-20（backlog #44）：原本也叫 setRoom，把上面換殘響錄音的 setRoom 蓋掉了，按「空間」沒有作用 */
  setLevel(){if(this.room)this.room.gain.value=Math.pow(10,(LIMIT.headroom-(this.fl?denseTrim(this.fl):0))/20)},
- load(song){this.halt();this.saveMix();this.song=song;this.alignOn=!!(song&&song.sung);if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.setLevel();this.pos=0;
+ load(song){this.halt();this.saveMix();this.song=song;this.alignOn=!!(song&&song.sung);if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);const sc=hasScore(song)?getScore(song):null;this.fl=sc?flatten(sc,S.settings.expr):null;this.setLevel();if(this.fl)markLines(this.fl.notes);this.pos=0;
   const n=this.fl?sc.parts.length:0,m=this.mixes[song.id];this.mel=this.fl?melodyOf(sc.parts):-1;this.bass=this.fl?bassOf(sc.parts):-1;this.ibass=this.fl?instrBassOf(sc.parts):-1;
   if(m&&m.enabled.length===n){this.enabled=m.enabled.slice();this.vol=m.vol.slice();this.pinst=m.pinst.slice()}
   else{this.enabled=Array(n).fill(true);this.vol=Array(n).fill(1);this.pinst=Array(n).fill('')}
@@ -821,7 +880,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   this.ensCache=null;if(hit)this.reflatten()},
  setInterp(id){S.settings.interp=applyInterp(id);save.st();if(this.wet&&this.ctx)this.wet.gain.setTargetAtTime(reverbWet(S.settings.reverb),this.ctx.currentTime,.02);this.reflatten()},
  reflatten(){const sc=this.song&&hasScore(this.song)?getScore(this.song):null;if(!sc||!this.fl)return;
-  const was=this.active(),tail=this.now()>=this.fl.dur,beat=this.fl.T.toBeat(this.now());this.halt();this.fl=flatten(sc,S.settings.expr);this.setLevel();this.pos=Math.min(this.fl.dur,this.fl.T.toSec(beat));
+  const was=this.active(),tail=this.now()>=this.fl.dur,beat=this.fl.T.toBeat(this.now());this.halt();this.fl=flatten(sc,S.settings.expr);this.setLevel();markLines(this.fl.notes);this.pos=Math.min(this.fl.dur,this.fl.T.toSec(beat));
   /* 最後一個音已經結束、還在收尾的那一瞬間切換：照常結束（或換下一首），不要從頭再播 */
   if(was&&tail)this.ended();else if(was)this.play();else UI.player()},
  /* the voice mix (on/off, volume, instrument) survives repeats, playlist loops and stop; only resetMix() clears it
@@ -947,9 +1006,10 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const k0=set[want]?want:ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),k=desk&&desk.other?deskKey(ks,want,k0):k0,b=set[k];if(!b||desk&&desk.distinct&&k===k0)return 0;
   const c=this.ctx,src=c.createBufferSource(),tn=this.tuneOf(lay,k)||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k)/12);
   src.buffer=b;src.offsetSec=tn.offset;src.playbackRate.value=rate;if(desk&&desk.cents)src.detune.value=desk.cents;oscs.push(src);
-  const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(end-when,tn.body,env0):null,env1=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0,
-   env=desk&&(desk.atk||desk.rel)?{...env1,...(desk.atk?{atk:desk.atk}:{}),...(desk.rel?{rel:Math.min(env1.rel,desk.rel)}:{})}:env1;
-  if(pace)src.offsetSec=tn.offset+pace.skip;
+  const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(end-when,tn.body,env0):null,env1=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0;
+  let env=desk&&(desk.atk||desk.rel)?{...env1,...(desk.atk?{atk:desk.atk}:{}),...(desk.rel?{rel:Math.min(env1.rel,desk.rel)}:{})}:env1;
+  if(desk&&desk.end)env={...env,rel:Math.max(env.rel,desk.end)};
+  if(pace)src.offsetSec=tn.offset+pace.skip;if(desk&&desk.on)src.offsetSec=tn.offset+Math.max(pace?pace.skip:0,(tn.body||0)*desk.on);
   let head=src;if(STRING_TONE.sets.has(inst)&&STRING_TONE.db){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=STRING_TONE.f;h.gain.value=STRING_TONE.db;src.connect(h);head=h;if(STRING_TONE.lp){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=STRING_TONE.lp;h.connect(l);head=l}}
   head=this.keyTone(head,lay,k,rate);
   if(VOICE_HI.on&&VOICE_D.p.includes(p)&&VOICE_D.sets.test(lay)){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=VOICE_D.f;h.Q.value=VOICE_D.q;h.gain.value=VOICE_D.db;head.connect(h);head=h}
@@ -1017,48 +1077,43 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const c=this.ctx,ns=this.fl.notes,tp=S.settings.tempo,tr=p-n.p,L=this.loopSec(),lim=L?L.b:Infinity,run=[n];
   for(let cur=n;;){const x=melNext(ns,cur);if(!x||x.s>=lim||(this.merged&&this.merged.has(x))||melStop(x,n))break;run.push(x);if((Math.min(x.e,lim)-x.s)/tp>MELISMA.max)break;cur=x}
   if(run.length<MELISMA.min)return false;
-  const last=run[run.length-1],T0=run.map(x=>when+(x.s-n.s)/tp),T=T0,E=run.map((x,i)=>i<run.length-1?T[i+1]:T[i]+(Math.min(x.e,lim)-x.s)/tp),
+  const last=run[run.length-1],T=run.map(x=>when+(x.s-n.s)/tp),E=run.map((x,i)=>i<run.length-1?T[i+1]:T[i]+(Math.min(x.e,lim)-x.s)/tp),
    dc=dictionOf(ns,n,last,E[E.length-1]-T[T.length-1]),env0=SAMPLE_ENV[inst]||{atk:.03,rel:.2},
-   env=dc?{...env0,...(dc.atk?{atk:dc.atk}:{}),...(dc.rel?{rel:Math.min(env0.rel,dc.rel)}:{})}:env0,tEnd=E[E.length-1]+(dc&&dc.cut!=null?-dc.cut:legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):0),
+   env=dc?{...env0,...(dc.atk?{atk:dc.atk}:{}),...(dc.rel?{rel:Math.min(env0.rel,dc.rel)}:{})}:env0,tEnd=E[E.length-1]+(dc&&dc.cut!=null?-dc.cut:legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):lineTail(last,tp)),
    v0=n.g??velGain(n.v??.8),tv=n.gl??v0,G=run.map(x=>x.g??velGain(x.v??.8)),g=c.createGain(),oscs=[];
   g.gain.value=1;let sh=null;if(tv<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-tv)/CHOIR_SOFT.span);sh.connect(dest)}g.connect(sh||dest);
   const l0=layerOf(inst,XFADE[inst]?0:v0,k=>!!this.samples[k]),xl=XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,tv):0,
-   layers=xw>0?[[l0,Math.cos(xw*Math.PI/2)],[xl,Math.sin(xw*Math.PI/2)]]:[[l0,1]],dipK=Math.pow(10,MELISMA.dip/20),gl=MELISMA.glide,xf=MELISMA.xf;
+   layers=xw>0?[[l0,Math.cos(xw*Math.PI/2)],[xl,Math.sin(xw*Math.PI/2)]]:[[l0,1]],other=k=>k.endsWith('_f')?k.slice(0,-2):k+'_f',
+   M=MELISMA,N=run.length,R=(a,b)=>a+Math.random()*(b-a),
+   mean=Math.exp(G.reduce((q,x)=>q+Math.log(Math.max(x,1e-3)),0)/N),lvl=G.map(x=>Math.pow(mean,M.even)*Math.pow(x,1-M.even)),
+   /* an equal-power fade as short straight lines */
+   fade=(a,t,d,f)=>{a.setValueAtTime(f(0),t);for(let q=1;q<=6;q++)a.linearRampToValueAtTime(q<6?f(q/6):Math.round(f(1)*1e6)/1e6,t+d*q/6)};
   let stopAt=when;
   const sungV=baseOf(this.partInst(n.part))==='choir'&&VOWEL_F[inst],fw=sungV?vowelW(inst,tv):0;
-  for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,cl=(x,r)=>Math.min(r[1],Math.max(r[0],x)),
-   /* the same two groups of singers as the plain notes (CHOIR_CAST): the second takes the part's lag and pitch lean */
-   lag=cast&&sg0.lag?cl(cast.lag,sg0.lag):rnd(sg0.lag),cents=cast?(sg0.cents?Math.sign(cast.side)*cl(Math.abs(cast.side),sg0.cents):cast.cents):rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g,
-   T=T0.map((t,i)=>t+lag+(i?(Math.random()*2-1)*MELISMA.jit:0));
-  for(const[lay0,w0]of layers){const lay=sg0.alt?(this.samples[lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f']?(lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f'):lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
-   const P=run.map(x=>foldInto(x.p+tr,ks));
-   /* the recorded key nearest the middle of lo..hi that is within reach of both; null if none */
-   const fit=(lo,hi)=>{let q=null;for(const x of ks)if(set[x]&&x>=hi-MELISMA.reach&&x<=lo+MELISMA.reach&&(q==null||Math.abs(x-(lo+hi)/2)<Math.abs(q-(lo+hi)/2)))q=x;return q},
-    xfe=Math.min(xf,...T.slice(1).map((t,i)=>.8*(t-T[i]))),segs=[];
-   for(let a=0;a<run.length;){let lo=P[a],hi=P[a],b=a+1;
-    while(b<run.length&&fit(Math.min(lo,P[b]),Math.max(hi,P[b]))!=null){lo=Math.min(lo,P[b]);hi=Math.max(hi,P[b]);b++}
-    const mid=(lo+hi)/2,k=fit(lo,hi)??(set[Math.round(mid)]?Math.round(mid):ks.reduce((q,x)=>Math.abs(x-mid)<Math.abs(q-mid)?x:q,ks[0]));
-    if(set[k])segs.push({a,b,k});a=b}
-   /* one breath: every recording the run needs starts with the run and keeps sounding (looped) to its end, gliding
-      along the same pitch; only the weights pass between them, so a hand-over is never a new start */
-   for(const k of new Set(segs.map(q=>q.k))){const buf=set[k],mine=segs.filter(q=>q.k===k),
-     tn=this.tuneOf(lay,k)||{offset:0,gain:1},src=c.createBufferSource(),sg=c.createGain(),rt=q=>Math.pow(2,(q-k)/12),
-     t0=T[0],off=tn.offset+(segs[0].k===k?0:(tn.body||0)),pk=i=>.5*G[i]*w*tn.gain*instTrim(inst);
-    src.buffer=buf;if(cents)src.detune.value=cents;src.playbackRate.setValueAtTime(rt(P[0]),t0);
-    for(let i=1;i<run.length;i++)src.playbackRate.setTargetAtTime(rt(P[i]),T[i]-gl/2,gl/4);
-    if(tn.loop){src.loop=true;src.loopStart=tn.loop.start;src.loopEnd=tn.loop.end}
-    const out=tn.loop?Infinity:t0+(buf.duration-off)/Math.max(...P.map(rt));let end=t0;
-    sg.gain.setValueAtTime(0,t0);
-    for(const{a,b}of mine){
-     /* equal power at a hand-over: each side at .71 (with the note's dip) where the other is, so the two add up to the
-        level of one recording instead of leaving a hole */
-     if(a){sg.gain.setValueAtTime(0,T[a]-xfe/2);sg.gain.linearRampToValueAtTime(pk(a)*dipK*Math.SQRT1_2,T[a]);sg.gain.linearRampToValueAtTime(pk(a),T[a]+xfe/2)}
-     else sg.gain.linearRampToValueAtTime(pk(0),t0+Math.min(env.atk,(E[0]-T[0])/2));
-     for(let i=a+1;i<b;i++){sg.gain.setTargetAtTime(pk(i)*dipK,T[i]-MELISMA.dipT,MELISMA.dipT/3);sg.gain.setTargetAtTime(pk(i),T[i],MELISMA.dipT/2)}
-     if(b<run.length){end=T[b]+xfe/2;sg.gain.setValueAtTime(pk(b-1),T[b]-xfe/2);sg.gain.linearRampToValueAtTime(pk(b-1)*dipK*Math.SQRT1_2,T[b]);sg.gain.linearRampToValueAtTime(0,end)}
-     else{sg.gain.setTargetAtTime(0,Math.min(tEnd,out-.15),env.rel);end=Math.min(tEnd+5*env.rel,out)}}
-    this.keyTone(src,lay,k,rt(P[mine[0].a])).connect(sg);sg.connect(tg);src.start(t0,off);src.stopT=Math.min(end+.02,out);src.stop(src.stopT);oscs.push(src);stopAt=Math.max(stopAt,end)}}}
+  M.groups.forEach((sg0,gi)=>{const cl=(x,q)=>Math.min(q[1],Math.max(q[0],x)),side=cast?Math.sign(cast.side):Math.random()<.5?-1:1,
+   /* the same groups of singers as the plain notes (CHOIR_CAST): the later ones take the part's lag and pitch lean */
+   lag=sg0.lag?cast&&gi===1?cl(cast.lag,sg0.lag):R(...sg0.lag):0,cents=sg0.cents?side*(cast?cl(Math.abs(cast.side),sg0.cents):R(...sg0.cents)):cast?cast.cents:0,
+   tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g;
+   for(const[lay0,w0]of layers){const lay=sg0.alt&&this.samples[other(lay0)]?other(lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
+    const P=run.map(x=>foldInto(x.p+tr,ks)),C=T.map((t,i)=>t+lag+(i?(Math.random()+Math.random()-1)*M.jit:0)),
+     X=T.map((_,i)=>i?Math.min(R(...M.xf),.45*(T[i]-T[i-1])):0),ph=R(0,1.2);
+    for(let i=0;i<N;i++){const k=ks.reduce((a,x)=>Math.abs(x-P[i])<Math.abs(a-P[i])?x:a,ks[0]),buf=set[k];if(!buf)continue;
+     const tn=this.tuneOf(lay,k)||{offset:0,gain:1},src=c.createBufferSource(),up=c.createGain(),dn=c.createGain(),rt=q=>Math.pow(2,(q-k)/12),end1=i===N-1,
+      a=i?C[i]-X[i]/2:C[0],fi=Math.max(.012,i?X[i]:Math.min(env.atk,(E[0]-T[0])/2)),z=end1?tEnd:Math.max(a+.002,C[i+1]-X[i+1]/2),fo=end1?0:X[i+1]*M.tail,
+      pk=.5*lvl[i]*w*tn.gain*instTrim(inst)*Math.pow(10,R(-M.lv,M.lv)/20),body=tn.offset+(i?Math.max(.3,tn.body||0):0),lim=buf.duration-.35-(z+fo-a)*rt(P[i]);
+     /* each note comes in where the singers would be by now, so a pitch that returns is not the same moment again */
+     let off=body+(i?(a-C[0]+ph)*rt(P[i]):0);if(i&&off>lim)off=body+(off-body)%Math.max(.05,lim-body);
+     src.buffer=buf;src.detune.value=cents+(i?R(-5,5):0);src.playbackRate.setValueAtTime(rt(i?P[i]-M.lean*(P[i]-P[i-1]):P[i]),a);if(i)src.playbackRate.linearRampToValueAtTime(rt(P[i]),a+R(.02,.045));
+     if(end1&&tn.loop){const ls=tn.loop.start,le=tn.loop.end;if(off>le-.1)off=ls+(off-ls)%(le-ls-.1);src.loop=true;src.loopStart=ls;src.loopEnd=le}
+     const out=src.loop?Infinity:a+(buf.duration-off)/rt(P[i]);let end;
+     /* starts at 0: a gain's default is 1, and a source that begins one sample early would leak through at full level */
+     up.gain.value=0;fade(up.gain,a,fi,q=>pk*Math.sin(q*Math.PI/2));
+     if(end1){const rl=Math.max(env.rel,M.rel);up.gain.setTargetAtTime(0,Math.max(a+fi+.001,Math.min(tEnd,out-.15)),rl);end=Math.min(tEnd+5*rl,out)}
+     else{const tp=Math.pow(10,-M.taper/20);dn.gain.setValueAtTime(1,a);dn.gain.linearRampToValueAtTime(tp,z);fade(dn.gain,z,fo,q=>tp*Math.cos(q*Math.PI/2));end=z+fo+.01}
+     let hd=this.keyTone(src,lay,k,rt(P[i]));(RUN_EQ.sets[lay]?.[k]||[]).forEach((db,q)=>{if(!db)return;const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=RUN_EQ.f[q];h.Q.value=RUN_EQ.q;h.gain.value=db;hd.connect(h);hd=h});
+     hd.connect(up);up.connect(dn);dn.connect(tg);src.start(a,off);src.stopT=Math.min(end+.02,out);src.stop(src.stopT);oscs.push(src);stopAt=Math.max(stopAt,end)}}});
   if(!oscs.length){g.disconnect();if(sh)sh.disconnect();return false}
+  const rv=this.gains[n.part].rv;if(rv&&N>=M.long){const lv=this.sendFor(n.part);rv.gain.setTargetAtTime(lv*M.rev,when,.08);rv.gain.setTargetAtTime(lv,E[N-2],.15)}
   this.melCov[n.part]={keys:new Set(run.slice(1).map(x=>x.s)),end:tEnd};
   const v={g,oscs,ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);
   /* the voice is done when the recording that stops last ends: recordings now stop at different times, so not simply the last one made */
@@ -1073,10 +1128,12 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):n.mo?{dt:0,vg:n.mo.vg}:cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
   if(live&&!n.mo&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest,cast))return;
-  const dic0=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,dur):null,dic=n.mo?{...dic0,atk:n.mo.xf}:dic0,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{})}:{};
-  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),tv=n.gl!=null&&n.g?v0*n.gl/n.g:v0,vel=v0*hu.vg;
+  const dic0=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,dur):null,dic=n.mo?{...dic0,atk:n.mo.xf}:dic0,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{})}:{},choir=live&&CHOIR_SEC.has(inst),lq=choir?lineOf(n,S.settings.tempo):0,fin=choir&&SUNG_LINE.on&&n.fin,fq=fin?Math.max(SUNG_LINE.end,lq):0;
+  /* SUNG_LINE: `on` = how far into the open voice the note starts, `end` = the release of a last note */
+  if(lq&&n.on&&!n.mo){const at=art.atk||.03;art.on=lq;art.atk=at+lq*Math.max(0,SUNG_LINE.atk-at)}if(fin)art.end=(.09+dur*.1)*(1-fq)+Math.min(SUNG_LINE.rel,.12+dur*.35)*fq;
+  const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):fin?fq*Math.min(SUNG_LINE.hold,dur*.15):choir?lineTail(n,S.settings.tempo):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),tv=n.gl!=null&&n.g?v0*n.gl/n.g:v0,vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):live&&se.ring?Math.max(end,when+se.ring):end;
-  g.gain.setValueAtTime(0,when);let out=n.mo?n.mo.bus:dest,sw=null;
+  g.gain.value=0;g.gain.setValueAtTime(0,when);let out=n.mo?n.mo.bus:dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
   if(n.sw){sw=c.createGain();sw.gain.setValueAtTime(1,when);const tp=S.settings.tempo;for(const x of n.sw){const at=when+x.s/tp;if(at<when+dur)sw.gain.setTargetAtTime(x.r,at,SWELL.tc)}sw.connect(dest);out=sw}
   /* a tied-over suspension leans in when it starts to clash (n.lean from harmonyLean) */
@@ -1085,6 +1142,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    sg.gain.setValueAtTime(db(W.start),when);sg.gain.linearRampToValueAtTime(db(W.up),when+dur*W.peak);sg.gain.linearRampToValueAtTime(db(W.end),when+dur);sg.connect(out);out=sg}
   if(live&&inst==='piano'&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pitchPan(p);pn.connect(out);out=pn}
   /* the turn to the second vowel: this vowel fades out, the next one sings on from the same point of the chain */
+  if(fin&&!n.sw&&!n.mo&&dur>.2){const e=c.createGain();e.gain.setValueAtTime(1,when+dur*SUNG_LINE.from);e.gain.linearRampToValueAtTime(Math.pow(10,fq*SUNG_LINE.db/20),when+dur);e.connect(out);out=e}
   const gl=live?(n.mo?(n.mo.path.length?n.mo:null):this.glideOf(n,when,dur,inst,inst0,p)):null,bus=out;
   if(gl){const fg=c.createGain(),cv=new Float32Array(17).map((_,i)=>Math.cos(i/16*Math.PI/2));fg.gain.setValueAtTime(1,when);fg.gain.setValueCurveAtTime(cv,Math.max(when,gl.at[0]),gl.xf);fg.connect(out);out=fg;
    this.voice({...n,vw:gl.path[0],v2:null,cs:null,sw:null,lean:null,mo:{bus,path:gl.path.slice(1),at:gl.at.slice(1),xf:gl.xf,vg:hu.vg}},gl.at[0],when+dur-gl.at[0])}
@@ -1102,9 +1160,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const xl=live&&XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,tv):0;let xg=null,xStop=0;
   const dk=CHOIR_SEC.has(inst)?CHOIR_ENS:DESK,ens=live&&dk.on&&(dk===CHOIR_ENS||DESK.sets.has(inst)),drift=ens||dic?{...(ens?{cents:cast?cast.cents+(Math.random()*2-1)*CHOIR_CAST.wob:(Math.random()*2-1)*dk.drift}:{}),...art}:null,vm=ens?vel*dk.main:vel;
   const sp=live?(xw>0?this.sampleVoice(inst,p,vm*Math.cos(xw*Math.PI/2),when,end,g,oscs,damp,0,drift):this.sampleVoice(inst,p,vm,when,end,g,oscs,damp,XFADE[inst]?0:v0,drift)):0;
-  if(sp&&xw>0){xg=c.createGain();xg.gain.setValueAtTime(0,when);xg.connect(out);xStop=this.sampleVoice(inst,p,vm*Math.sin(xw*Math.PI/2),when,end,xg,oscs,damp,1e9,drift);if(!xStop){xg.disconnect();xg=null}}
+  if(sp&&xw>0){xg=c.createGain();xg.gain.value=0;xg.gain.setValueAtTime(0,when);xg.connect(out);xStop=this.sampleVoice(inst,p,vm*Math.sin(xw*Math.PI/2),when,end,xg,oscs,damp,1e9,drift);if(!xStop){xg.disconnect();xg=null}}
   let eg=null,eStop=0,eo=[];if(sp&&ens){const C=CHOIR_CAST,lag=cast?Math.max(.004,cast.lag+(Math.random()+Math.random()-1)*C.lagNote):Array.isArray(dk.lag)?dk.lag[0]+Math.random()*(dk.lag[1]-dk.lag[0]):Math.random()*dk.lag,
-    ec=cast?cast.side+(Math.random()*2-1)*C.wob:(dk.cents[0]+Math.random()*(dk.cents[1]-dk.cents[0]))*(Math.random()<.5?-1:1);eg=c.createGain();eg.gain.setValueAtTime(0,when);
+    ec=cast?cast.side+(Math.random()*2-1)*C.wob:(dk.cents[0]+Math.random()*(dk.cents[1]-dk.cents[0]))*(Math.random()<.5?-1:1);eg=c.createGain();eg.gain.value=0;eg.gain.setValueAtTime(0,when);
    /* the second group's own colour (CHOIR_CAST.bright), then the vowel tone like the first group */
    let bs=null;if(cast&&Math.abs(cast.bright)>.05){bs=c.createBiquadFilter();bs.type='highshelf';bs.frequency.value=C.f;bs.gain.value=cast.bright;bs.connect(tgt);eg.connect(bs)}else eg.connect(tgt);
    eStop=this.sampleVoice(inst,p,vel*dk.side,when+lag,end,eg,eo,damp,v0,{other:true,cents:ec,distinct:!!dk.distinct,...art});if(eStop)eo.forEach(o=>{o.start(when+lag,o.offsetSec||0);o.stop(eStop);o.onended=()=>{try{eg.disconnect();if(bs)bs.disconnect()}catch(e){}}});else{eg.disconnect();if(bs)bs.disconnect();eg=null}}
@@ -1132,7 +1190,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    const pk=.085*vel;g.gain.setTargetAtTime(pk,when,.045);g.gain.setTargetAtTime(pk*.8,when+.25,.4);g.gain.setTargetAtTime(0,end,.08);stopAt=end+.7}
   }
   if(xStop)stopAt=Math.max(stopAt,xStop);if(eStop)stopAt=Math.max(stopAt,eStop);
-  const dbl=BASS_DOUBLE[inst];let ped=null;if(sp&&dbl&&n.part===this.bass&&this.samples[dbl.set]&&p-12>=(dbl.lo??0)){ped=c.createGain();ped.gain.setValueAtTime(0,when);ped.connect(out);
+  const dbl=BASS_DOUBLE[inst];let ped=null;if(sp&&dbl&&n.part===this.bass&&this.samples[dbl.set]&&p-12>=(dbl.lo??0)){ped=c.createGain();ped.gain.value=0;ped.gain.setValueAtTime(0,when);ped.connect(out);
    const s2=this.sampleVoice(dbl.set,p-12,vel*Math.pow(10,dbl.db/20)*instTrim(inst),when,end,ped,oscs,damp,v0);if(s2)stopAt=Math.max(stopAt,s2);else{ped.disconnect();ped=null}}
   const v={g,oscs,ped,xg,eg,eo,rel:sp&&se.pedal?this.releaseVoice(p,v0,when,damp,out):null};this.voices.add(v);
   oscs.forEach(o=>{if(o.offsetSec)o.start(when,o.offsetSec);else o.start(when);o.stop(stopAt)});oscs[0].onended=()=>{this.voices.delete(v);try{g.disconnect();if(ped)ped.disconnect();if(xg)xg.disconnect();if(sw)sw.disconnect();if(sh)sh.disconnect()}catch(e){}}},
