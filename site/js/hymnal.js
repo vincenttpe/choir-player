@@ -233,6 +233,10 @@ const MELISMA={on:true,max:.45,min:3,reach:1,glide:.05,dip:-2.5,dipT:.03,xf:.07,
 /* the next note x ends a melisma run that started at n: it starts a new syllable (a lyric mark, or a hymn syllable from
    applySung, n.sy), or sings another vowel */
 const melStop=(x,n)=>x.lb!=null||!!x.sy||(x.vw||'ah')!==(n.vw||'ah');
+/* how a syllable turns to its second vowel (n.v2, see SUNG_GLIDE): over the last `len` s of the note (at most `part` of
+   it; a note under `min` s stays on one vowel: at .46 s the turn was heard as "wah" in 704, 2026-12-22), each vowel cross-fades into the next with equal power over `xf` of its
+   share. The next vowel is the same section, on the same pitch, with the same singers' lean, already in full voice */
+const GLIDE={on:true,min:.6,len:.32,part:.4,xf:.75};
 const CHOIR_PACE={short:.25,long:.9,depth:.6,rel:.45,relMin:.08,lap:.2,db:-1.5},
  choirPace=(dur,body,env)=>{const f=Math.max(0,Math.min(1,(CHOIR_PACE.long-dur)/(CHOIR_PACE.long-CHOIR_PACE.short)));if(!f)return null;
   return{skip:f*CHOIR_PACE.depth*(body||0),atk:env.atk,rel:Math.min(env.rel,Math.max(CHOIR_PACE.relMin,env.rel+(dur*CHOIR_PACE.rel-env.rel)*f)),gain:Math.pow(10,f*CHOIR_PACE.db/20)}};
@@ -548,8 +552,20 @@ const KEY_TRIM={strings:{36:-3,40:-7,43:-3.5,50:-3.5,53:-1,55:-1,59:3,62:4,69:2,
    照 tuneSamples 的增益量 EBU R128 仍比前後兩鍵平均小約 2.4 dB，VOICE_BAND_MAKEUP 照舊補 2 dB（這鍵現在只有補償沒有濾波器）。
    表是量檔案得來的：換了錄音就要重量。2026-12-21 強音層 choir_{s,a,t,b}_f 換成整段音高拉平的版本（backlog #50），
    照 VOICE_HI_TRIM 的量法重量 _f 四套：3.4–5 kHz 比值新舊差 ≤1.4 dB，VOICE_HI_TRIM 的 _f 照新值調整（女低 78 −8、男低多 62），
-   choir_a_f 62 的 VOICE_BANDS／MAKEUP 沒重量（只改音高，頻譜與響度變化 ≤1.4 dB、≤0.1 LU）*/
-const VOICE_HI={on:true,f:4200,q:.8},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5},eh_a:{62:2}},VOICE_BANDS={choir_a:{74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-8},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-5.5,50:-3.5,56:-5.5,62:-3.5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{62:-3.5,74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-9,60:-5.5,64:-3.5,66:-4.5,70:-3,78:-3},oo_b:{42:-6,48:-7,50:-6.5,58:-3,62:-4},oo_s:{64:-6,66:-7,70:-4,74:-5,78:-7},oo_t:{48:-6.5,62:-6.5,70:-4.5}};
+   choir_a_f 62 的 VOICE_BANDS／MAKEUP 沒重量（只改音高，頻譜與響度變化 ≤1.4 dB、≤0.1 LU）。
+   2026-12-22 女高音的 D（Vincent：「女高音在D(Re)的音色確認，會有較強高頻泛音不自然」）：逐條泛音跟前後兩鍵比，D4、D5 在 4.4–5.3 kHz
+   有突出的泛音（D5 啊 4.7 kHz 多 15 dB、欸多 19 dB，D4 伊多 16 dB），VOICE_HI_TRIM 用 3.4–5 kHz 整塊的能量看不出來。
+   D5 加上這裡的窄濾波器後，1.2 kHz 以上聽得到的泛音最多比鄰鍵多 5 dB，整鍵響度少 0–0.6 dB，不另補。
+   低音區改用換錄音解決（同日，Vincent：「704女聲音色Re跟其他音做個比較，會明顯不同」「還是不同，有點像哇哇音」）：女高音 58–62 的
+   原錄音起頭音高沒對齊，而且「啊」唱到約 0.7 秒才打開（亮度重心升 7–15 個半音，64 以上約 1），就是「哇」；第二組歌手唱 Re 時借 60，
+   只換 62 還聽得到。改由沒有這兩個毛病的錄音移調、保留共鳴；一個鍵和它下面那一鍵取自不同錄音，兩組歌手疊起來才不會互相抵消：
+   啊 58←女低 E4、60←E4、62←F#4；欸 60←E4、62←F#4；喔 62←F#4；嗚 58←E4、60←女低 E4、62←F#4。伊照舊（62 用上面的窄濾波器）。
+   啊的 58、60 移得遠、共鳴曲線差 4–5 dB，另在檔案裡用等化對到 64、66、68 的平均（Vincent：「#704第三個音需要優化」＝啊的 Do）；
+   來源與等化數值在詩歌播放器 epic_choir_to_samples.py 的 SKIP／BORROW／EQ。強音層的 E4 原錄音更不齊，choir_s_f 不換。
+   花腔（melisma）原本沒有套每鍵的修整，同日起經 keyTone 一起套。
+   VOICE_D（D5）：只修錄音，實際輸出在 4.7 kHz 只少約 3 dB（第二組歌手唱的是鄰鍵錄音、還有殘響），所以女高音只要唱的音是 D5，
+   不論用哪一鍵的錄音，再柔化 4.2 kHz 附近 6 dB（508 獨唱實際輸出共少約 8 dB；Vincent 聽三版後選「加強版」）。花腔的音高一直在滑，不套這一層 */
+const VOICE_HI={on:true,f:4200,q:.8},VOICE_D={sets:/^(choir|ee|eh|oh|oo)_s(_f)?$/,p:[74],f:4200,q:.9,db:-6},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5},eh_a:{62:2}},VOICE_BANDS={choir_s:{74:[[4700,-9,4],[4700,-3,2.5]]},choir_s_f:{62:[[4990,-7.5,2.5]]},ee_s:{62:[[4700,-9,1.5],[4990,-6,4]],74:[[5290,-4.5,4]]},eh_s:{74:[[4700,-9,1.5],[5290,-7.5,1.5]]},oh_s:{74:[[4700,-3,2.5]]},oo_s:{74:[[4110,-4.5,1.5]]},choir_a:{74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-8},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-5.5,50:-3.5,56:-5.5,62:-3.5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-9,60:-5.5,64:-3.5,66:-4.5,70:-3,78:-3},oo_b:{42:-6,48:-7,50:-6.5,58:-3,62:-4},oo_s:{64:-6,66:-7,70:-4,74:-5,78:-7},oo_t:{48:-6.5,62:-6.5,70:-4.5}};
 function tuneSamples(bufs,sustain,more={},eff=null){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
  for(const[k,b]of Object.entries(bufs)){const d=monoOf(b);m[k]=T.measureSample(d,b.sampleRate);lv[k]=m[k].rms;
   if(sustain&&T.findLoop&&lv[k]>quiet){const L=T.findLoop(d,b.sampleRate);if(L){lp[k]=L;if(T.loopCrossfade)for(let ch=0;ch<b.numberOfChannels;ch++){const{at,tail}=T.loopCrossfade(b.getChannelData(ch),b.sampleRate,L);b.copyToChannel(tail,ch,at)}}}}
@@ -764,9 +780,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     alone, past what an iPhone keeps in a tab). A set another instrument plays in full (oo) is not limited */
  vowelNeed(){const fl=this.fl;if(!fl||!fl.vowels||!fl.vowels.length)return{};const tr=trFor(this.song),sig=this.enabled.map((_,i)=>this.partInst(i)).join()+'|'+tr;
   if(this.vNeed&&this.vNeed.fl===fl&&this.vNeed.sig===sig)return this.vNeed.r;const r={};
-  for(const n of fl.notes){if(!n.vw||n.vw==='ah')continue;const b=baseOf(this.partInst(n.part));if(b!=='choir'||!isChoir(b))continue;
-   const p=n.p+tr,sec=this.choirSec(b,n.part,p),k=vowelSet(sec,n.vw);if(k===sec||!SAMPLE_SETS[k])continue;const q=foldInto(p,choirSpan(k)),x=r[k]||(r[k]=[q,q]);
-   if(q<x[0])x[0]=q;if(q>x[1])x[1]=q}
+  for(const n of fl.notes){const vs=[n.vw,...(n.v2||[])];for(const vw of vs){if(!vw||vw==='ah')continue;const b=baseOf(this.partInst(n.part));if(b!=='choir'||!isChoir(b))continue;
+   const p=n.p+tr,sec=this.choirSec(b,n.part,p),k=vowelSet(sec,vw);if(k===sec||!SAMPLE_SETS[k])continue;const q=foldInto(p,choirSpan(k)),x=r[k]||(r[k]=[q,q]);
+   if(q<x[0])x[0]=q;if(q>x[1])x[1]=q}}
   this.vNeed={fl,sig,r};return r},
  /* keys to decode of a set: all of them, or for a vowel set nobody plays in full only those this song sings */
  /* a vowel set decoded for another song whose keys don't reach this one's notes: decode it again */
@@ -935,9 +951,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    env=desk&&(desk.atk||desk.rel)?{...env1,...(desk.atk?{atk:desk.atk}:{}),...(desk.rel?{rel:Math.min(env1.rel,desk.rel)}:{})}:env1;
   if(pace)src.offsetSec=tn.offset+pace.skip;
   let head=src;if(STRING_TONE.sets.has(inst)&&STRING_TONE.db){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=STRING_TONE.f;h.gain.value=STRING_TONE.db;src.connect(h);head=h;if(STRING_TONE.lp){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=STRING_TONE.lp;h.connect(l);head=l}}
-  const ht=VOICE_HI.on&&VOICE_HI_TRIM[lay]?.[k];if(ht){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=Math.min(16000,VOICE_HI.f*rate);h.Q.value=VOICE_HI.q;h.gain.value=ht;head.connect(h);head=h}
-  if(VOICE_HI.on)for(const[bf,bg,bq]of VOICE_BANDS[lay]?.[k]||[]){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=Math.min(16000,bf*rate);h.Q.value=bq;h.gain.value=bg;head.connect(h);head=h}
-  const mk=VOICE_HI.on&&VOICE_BAND_MAKEUP[lay]?.[k];if(mk){const h=c.createGain();h.gain.value=Math.pow(10,mk/20);head.connect(h);head=h}
+  head=this.keyTone(head,lay,k,rate);
+  if(VOICE_HI.on&&VOICE_D.p.includes(p)&&VOICE_D.sets.test(lay)){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=VOICE_D.f;h.Q.value=VOICE_D.q;h.gain.value=VOICE_D.db;head.connect(h);head=h}
   const sf=SOFT_STANDIN[inst],L0=LAYERS[inst];if(sf&&L0&&lv<L0[0][1]&&l0!==L0[0][0]){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=sf.f;h.gain.value=sf.db;head.connect(h);head=h}
   if(env.bright&&vel<1){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=Math.min(20000,brightCut(vel,440*Math.pow(2,(p-69)/12)));head.connect(l);l.connect(g)}else head.connect(g);
   /* the attack never runs past half the note; playback lasts until the release has died away (5 time constants) */
@@ -953,6 +968,12 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(tn.loop){src.loop=true;src.loopStart=tn.loop.start;src.loopEnd=tn.loop.end;return damp+tail}
   if(out<damp+tail)g.gain.setTargetAtTime(0,Math.max(top,out-.15),.04);
   return Math.max(when+.05,Math.min(damp+tail,out))},
+ /* one recorded key's own correction (VOICE_HI_TRIM, VOICE_BANDS, VOICE_BAND_MAKEUP), for plain notes and melismas */
+ keyTone(head,lay,k,rate){
+  const c=this.ctx,ht=VOICE_HI.on&&VOICE_HI_TRIM[lay]?.[k];if(ht){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=Math.min(16000,VOICE_HI.f*rate);h.Q.value=VOICE_HI.q;h.gain.value=ht;head.connect(h);head=h}
+  if(VOICE_HI.on)for(const[bf,bg,bq]of VOICE_BANDS[lay]?.[k]||[]){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=Math.min(16000,bf*rate);h.Q.value=bq;h.gain.value=bg;head.connect(h);head=h}
+  const mk=VOICE_HI.on&&VOICE_BAND_MAKEUP[lay]?.[k];if(mk){const h=c.createGain();h.gain.value=Math.pow(10,mk/20);head.connect(h);head=h}
+  return head},
  /* the key-up noise of one piano note, at the moment the damper falls (damp: key-up, or later while the pedal holds).
     Borrows the nearest recorded key, pitch-shifted like the notes. null when the release set is not loaded yet, or when
     no recorded key is within 3 semitones: the Accurate-Salamander set (2026-12-15) has key-up noise only up to MIDI 87,
@@ -1036,29 +1057,37 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
      for(let i=a+1;i<b;i++){sg.gain.setTargetAtTime(pk(i)*dipK,T[i]-MELISMA.dipT,MELISMA.dipT/3);sg.gain.setTargetAtTime(pk(i),T[i],MELISMA.dipT/2)}
      if(b<run.length){end=T[b]+xfe/2;sg.gain.setValueAtTime(pk(b-1),T[b]-xfe/2);sg.gain.linearRampToValueAtTime(pk(b-1)*dipK*Math.SQRT1_2,T[b]);sg.gain.linearRampToValueAtTime(0,end)}
      else{sg.gain.setTargetAtTime(0,Math.min(tEnd,out-.15),env.rel);end=Math.min(tEnd+5*env.rel,out)}}
-    src.connect(sg);sg.connect(tg);src.start(t0,off);src.stopT=Math.min(end+.02,out);src.stop(src.stopT);oscs.push(src);stopAt=Math.max(stopAt,end)}}}
+    this.keyTone(src,lay,k,rt(P[mine[0].a])).connect(sg);sg.connect(tg);src.start(t0,off);src.stopT=Math.min(end+.02,out);src.stop(src.stopT);oscs.push(src);stopAt=Math.max(stopAt,end)}}}
   if(!oscs.length){g.disconnect();if(sh)sh.disconnect();return false}
   this.melCov[n.part]={keys:new Set(run.slice(1).map(x=>x.s)),end:tEnd};
   const v={g,oscs,ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);
   /* the voice is done when the recording that stops last ends: recordings now stop at different times, so not simply the last one made */
   const lastSrc=oscs.reduce((q,o)=>!q||o.stopT>q.stopT?o:q,null);lastSrc.onended=()=>{this.voices.delete(v);try{g.disconnect();if(sh)sh.disconnect()}catch(e){}};
   return true},
+ /* the turn of note n: the vowels still to come and when each one starts, or null */
+ glideOf(n,when,dur,inst,inst0,p){if(!GLIDE.on||!n.v2||inst0!=='choir'||dur<GLIDE.min)return null;
+  const path=n.v2.filter(v=>{const k=this.sungSec(inst0,n.part,p,v);return k!==inst&&/^(ee|eh|oh|oo)_/.test(k)});if(!path.length)return null;
+  const len=Math.min(GLIDE.len,dur*GLIDE.part),st=len/path.length;return{path,at:path.map((_,i)=>when+dur-len+i*st),xf:st*GLIDE.xf}},
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;if(this.partInst(n.part)==='drums')return this.drumVoice(n,when,dest);
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
-  const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
-  if(live&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest,cast))return;
-  const dic=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,dur):null,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{})}:{};
+  const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):n.mo?{dt:0,vg:n.mo.vg}:cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
+  if(live&&!n.mo&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest,cast))return;
+  const dic0=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,dur):null,dic=n.mo?{...dic0,atk:n.mo.xf}:dic0,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{})}:{};
   const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,dur*CHOIR_PACE.lap):LEGATO.lap):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),tv=n.gl!=null&&n.g?v0*n.gl/n.g:v0,vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):live&&se.ring?Math.max(end,when+se.ring):end;
-  g.gain.setValueAtTime(0,when);let out=dest,sw=null;
+  g.gain.setValueAtTime(0,when);let out=n.mo?n.mo.bus:dest,sw=null;
   /* CC11 inside the note (n.sw from flatten): one more gain after the note, so the crossfade layer and the bass double follow it too */
   if(n.sw){sw=c.createGain();sw.gain.setValueAtTime(1,when);const tp=S.settings.tempo;for(const x of n.sw){const at=when+x.s/tp;if(at<when+dur)sw.gain.setTargetAtTime(x.r,at,SWELL.tc)}sw.connect(dest);out=sw}
   /* a tied-over suspension leans in when it starts to clash (n.lean from harmonyLean) */
   if(n.lean&&SUSTAIN.has(inst)){const lg=c.createGain(),at=when+n.lean.s/S.settings.tempo;lg.gain.setValueAtTime(1,when);if(at<when+dur)lg.gain.setTargetAtTime(n.lean.r,Math.max(when,at-LEAN.tc),LEAN.tc);lg.connect(out);out=lg}
-  if(live&&CHOIR_SWELL.on&&CHOIR_SEC.has(inst)&&!n.sw&&S.settings.expr&&dur>=CHOIR_SWELL.min){const W=CHOIR_SWELL,f=Math.min(1,(dur-W.min)/(W.full-W.min)),db=x=>Math.pow(10,x*f/20),sg=c.createGain();
+  if(live&&CHOIR_SWELL.on&&CHOIR_SEC.has(inst)&&!n.sw&&!n.mo&&S.settings.expr&&dur>=CHOIR_SWELL.min){const W=CHOIR_SWELL,f=Math.min(1,(dur-W.min)/(W.full-W.min)),db=x=>Math.pow(10,x*f/20),sg=c.createGain();
    sg.gain.setValueAtTime(db(W.start),when);sg.gain.linearRampToValueAtTime(db(W.up),when+dur*W.peak);sg.gain.linearRampToValueAtTime(db(W.end),when+dur);sg.connect(out);out=sg}
   if(live&&inst==='piano'&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pitchPan(p);pn.connect(out);out=pn}
+  /* the turn to the second vowel: this vowel fades out, the next one sings on from the same point of the chain */
+  const gl=live?(n.mo?(n.mo.path.length?n.mo:null):this.glideOf(n,when,dur,inst,inst0,p)):null,bus=out;
+  if(gl){const fg=c.createGain(),cv=new Float32Array(17).map((_,i)=>Math.cos(i/16*Math.PI/2));fg.gain.setValueAtTime(1,when);fg.gain.setValueCurveAtTime(cv,Math.max(when,gl.at[0]),gl.xf);fg.connect(out);out=fg;
+   this.voice({...n,vw:gl.path[0],v2:null,cs:null,sw:null,lean:null,mo:{bus,path:gl.path.slice(1),at:gl.at.slice(1),xf:gl.xf,vg:hu.vg}},gl.at[0],when+dur-gl.at[0])}
   let sh=null;if(live&&CHOIR_SEC.has(inst)&&tv<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-tv)/CHOIR_SOFT.span);sh.connect(out)}const tgt=live&&inst0==='choir'?vowelTone(c,inst,vowelW(inst,tv),sh||out):sh||out;g.connect(tgt);
   if(live&&se.pedal&&dest.res&&damp>end+.05)g.connect(dest.res);
   const osc=(type,freq,amp,det=0,target=g)=>{const o=c.createOscillator();o.type=type;o.frequency.value=freq;o.detune.value=det;
@@ -1166,15 +1195,22 @@ function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){co
    without lyrics */
 const SUNG_CS={p:'hp',f:'hf'};
 const SUNG_V={a:'ah',e:'eh',i:'ee',o:'oh',u:'oo'},SUNG_SNAP={tol:.1,part:.4};
+/* the second vowel of a compound final (2026-12-22, backlog #56, Vincent「試做字內母音漸變」): a syllable was one steady vowel,
+   so 愛 (ai) stayed "ah". sung.json's 4th item names where the final ends: i (ai ei), o (ao), u (ou). Singers hold
+   the main vowel and turn to the second only at the end; the vowels it passes through are listed here, so ai goes
+   ah → eh → ee instead of blending two far-apart mouths. The part's last note of the syllable turns (n.v2) */
+const SUNG_GLIDE={i:{a:['eh','ee'],e:['ee']},o:{a:['oh']},u:{o:['oo']}};
 function applySung(sc,sg){const s=sg&&Array.isArray(sg.s)?sg.s:null;if(!sc||!s||!s.length)return sc;
  const tolAt=k=>Math.min(SUNG_SNAP.tol,SUNG_SNAP.part*Math.min(k>0?s[k][0]-s[k-1][0]:1/0,k+1<s.length?s[k+1][0]-s[k][0]:1/0));
- for(const pt of sc.parts){if(pt.notes.some(n=>n.vw||n.lb!=null))continue;
+ for(const pt of sc.parts){if(pt.notes.some(n=>n.vw||n.lb!=null))continue;const last={};
   for(const n of pt.notes){let lo=0,hi=s.length-1;
    while(lo<hi){const m=(lo+hi+1)>>1;if(s[m][0]<=n.t)lo=m;else hi=m-1}
    let k=lo,on=Math.abs(s[k][0]-n.t)<=tolAt(k);
    if(k+1<s.length&&s[k+1][0]-n.t<=tolAt(k+1)&&(!on||s[k+1][0]-n.t<n.t-s[k][0])){k++;on=true}
    if(n.t<s[0][0]&&!on||n.t>=sg.e-SUNG_SNAP.tol)continue;
-   const x=s[k];n.vw=SUNG_V[x[1]]||'ah';if(on){n.sy=1;if(x[2]&&SUNG_CS[x[2]])n.cs=SUNG_CS[x[2]]}}}
+   const x=s[k];n.vw=SUNG_V[x[1]]||'ah';if(on){n.sy=1;if(x[2]&&SUNG_CS[x[2]])n.cs=SUNG_CS[x[2]]}
+   if(x[3]){const l=last[k];if(!l||n.t>l[0].t)last[k]=[n];else if(n.t===l[0].t)l.push(n)}}
+  for(const k in last){const v2=(SUNG_GLIDE[s[k][3]]||{})[s[k][1]];if(v2)for(const n of last[k])n.v2=v2}}
  return sc}
 function parseMidi(buf,gm){
  const d=new DataView(buf),u8=new Uint8Array(buf);let p=0;
