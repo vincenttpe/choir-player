@@ -439,6 +439,16 @@ const DENSE={win:40,bin:.5,cap:6.5,max:3},denseTrim=fl=>{if(fl.dense!=null)retur
    〈哈利路亞〉 by 40-60% (LRA 5.7→9.1, 3.1→4.7, 4.0→5.8 LU) at the same integrated loudness (±1 dB) and peak */
 const COMP={threshold:-20,ratio:2,knee:12,attack:.005,release:.25};
 const PAN_WIDTH=.25,partPan=(i,n)=>n>1?-PAN_WIDTH+2*PAN_WIDTH*i/(n-1):0;
+/* where the choir's sections stand (2026-12-22, Vincent「以音樂專業人士眼光，將人聲音色處理優化」): each section's recording is
+   almost two unrelated channels (side 1-3 dB under mid, median over every set), so every section filled the whole
+   stage by itself: the pan above hardly placed it, the four sections lay on top of each other, and on one phone
+   speaker the choir lost about 2 dB more than a normal stereo mix does. As a choir is mixed, each section is first narrowed
+   (`width` of its side signal kept) and then placed, S to B from left to right, further out (`pan`). A section heard
+   alone (or over the others turned low) stands in the centre. stageGain keeps each section as loud as it was before (power of the old and the new
+   placing; `sm` = side/mid power of the recordings), so the balance between sections does not move. on:false reverts */
+const STAGE={on:true,width:.45,pan:.4,sm:.68},
+ stagePower=(x,w)=>{const e=w*w*STAGE.sm;return 1+e+Math.sin(Math.abs(x)*Math.PI/2)*(1-e)},
+ stageGain=(was,x)=>Math.sqrt(stagePower(was,1)/stagePower(x,STAGE.width));
 /* piano: placed by pitch, as heard from the bench (low notes left, high notes right), instead of by voice; a piano
    voice's own part sits in the centre. The Salamander files are left/right balanced for this (salamander_to_samples.py) */
 const PITCH_PAN={width:.3,lo:36,hi:96},pitchPan=p=>PITCH_PAN.width*Math.max(-1,Math.min(1,(2*p-PITCH_PAN.lo-PITCH_PAN.hi)/(PITCH_PAN.hi-PITCH_PAN.lo)));
@@ -495,7 +505,7 @@ const REVERB={sec:2.2,decay:4,def:.25,max:.6,wet:.5,lpf:5000},reverbDef=()=>Math
 const REVERB_SEND_DB={organ:3,organ_soft:2,choir:3,oo:2.5,strings:2,violin:2,viola:2,cello:2,brass:1,horn:1,flute:1,clarinet:1,sax:1,trumpet:1,trombone:1,tuba:1,oboe:1,bassoon:1,epiano:-2,guitar:-3},sendGain=k=>Math.pow(10,(REVERB_SEND_DB[k]||0)/20);
 function makeImpulse(c,sec,decay){const sr=c.sampleRate,n=Math.round(sr*sec),b=c.createBuffer(2,n,sr);for(let ch=0;ch<2;ch++){let s=ch?987654321:123456789;const d=b.getChannelData(ch);for(let i=0;i<n;i++){s=(Math.imul(s,1664525)+1013904223)>>>0;d[i]=(s/2147483648-1)*Math.pow(1-i/n,decay)}}return b}
 /* a part's nodes: gain → panner → master, plus its reverb send and its pedal-resonance tap */
-const unwire=g=>{for(const n of [g,g.pan,g.rv,g.res])if(n)try{n.disconnect()}catch(e){}};
+const unwire=g=>{for(const n of [g,g.wd,g.md,g.pan,g.rv,g.res])if(n)try{n.disconnect()}catch(e){}};
 /* 'sampled' was the single sampled piano before every instrument had its own set; saved settings may still say so */
 const instKey=k=>k==='sampled'?'piano':k;
 function monoOf(b){if(b.numberOfChannels<2)return b.getChannelData(0);const l=b.getChannelData(0),r=b.getChannelData(1),o=new Float32Array(l.length);for(let i=0;i<l.length;i++)o[i]=(l[i]+r[i])/2;return o}
@@ -763,15 +773,21 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  missingKeys(k){const kk=this.keysToLoad(k),lk=this.sampleKeys[k];return!!(kk&&kk.length&&lk&&lk.length&&(kk[0]<lk[0]||kk[kk.length-1]>lk[lk.length-1]))},
  keysToLoad(inst){const ks=[...(ensOf(S.settings.inst)?[]:[instKey(S.settings.inst)]),...this.enabled.map((_,i)=>this.partInst(i))].filter(Boolean);
   if(!/^(ee|eh|oh|oo)_[satb]$/.test(inst)||ks.flatMap(setsFor).includes(inst))return null;const r=this.vowelNeed()[inst];return r?vowelKeys(inst,r):null},
- panFor(i){return baseOf(this.partInst(i))==='piano'?0:partPan(i,this.enabled.length)},
+ panFor(i){const x=partPan(i,this.enabled.length);return baseOf(this.partInst(i))==='piano'?0:this.staged(i)?this.enabled[i]&&this.enabled.filter(Boolean).length===1?0:x*STAGE.pan/PAN_WIDTH:x},
+ staged(i){return STAGE.on&&isChoir(baseOf(this.partInst(i)))},
+ /* [side path, mono path] of a part: the two add up to width × side + mid */
+ widthFor(i){if(!this.staged(i))return[1,0];const k=stageGain(partPan(i,this.enabled.length),this.panFor(i));return[STAGE.width*k,(1-STAGE.width)*k]},
  sendFor(i){return sendGain(baseOf(this.partInst(i)))},
- applyPans(){this.gains.forEach((g,i)=>{if(g.pan)g.pan.pan.value=this.panFor(i);if(g.rv)g.rv.gain.value=this.sendFor(i)})},
+ applyPans(){const t=this.ctx?this.ctx.currentTime:0,to=(q,v)=>{if(q.setTargetAtTime)q.setTargetAtTime(v,t,.015);else q.value=v};
+  this.gains.forEach((g,i)=>{if(g.pan){to(g.pan.pan,this.panFor(i));const w=this.widthFor(i);to(g.wd.gain,w[0]);to(g.md.gain,w[1])}if(g.rv)to(g.rv.gain,this.sendFor(i))})},
  buildGains(){if(!this.ctx)return;this.gains.forEach(unwire);
   this.gains=this.enabled.map((_,i)=>{const c=this.ctx,g=c.createGain();g.gain.value=this.gainFor(i);let out=g;
-   if(c.createStereoPanner){g.pan=c.createStereoPanner();g.pan.pan.value=this.panFor(i);g.connect(g.pan);out=g.pan}out.connect(this.master);
+   if(c.createStereoPanner){g.pan=c.createStereoPanner();g.pan.pan.value=this.panFor(i);const w=this.widthFor(i);
+    g.wd=c.createGain();g.wd.gain.value=w[0];g.md=c.createGain();g.md.channelCount=1;g.md.channelCountMode='explicit';g.md.gain.value=w[1];
+    g.connect(g.wd);g.wd.connect(g.pan);g.connect(g.md);g.md.connect(g.pan);out=g.pan}out.connect(this.master);
    if(this.send){g.rv=c.createGain();g.rv.gain.value=this.sendFor(i);out.connect(g.rv);g.rv.connect(this.send)}
    if(this.res){g.res=c.createGain();g.res.gain.value=PEDAL_RES.amt*this.gainFor(i);g.res.connect(this.res)}return g})},
- applyGains(){this.weighMine();if(!this.ctx)return;const t=this.ctx.currentTime;this.gains.forEach((g,i)=>{g.gain.setTargetAtTime(this.gainFor(i),t,.015);if(g.res)g.res.gain.setTargetAtTime(PEDAL_RES.amt*this.gainFor(i),t,.015)})},
+ applyGains(){this.weighMine();if(!this.ctx)return;const t=this.ctx.currentTime;this.gains.forEach((g,i)=>{g.gain.setTargetAtTime(this.gainFor(i),t,.015);if(g.res)g.res.gain.setTargetAtTime(PEDAL_RES.amt*this.gainFor(i),t,.015)});this.applyPans()},
  /* the level between the compressor and the limiter: the headroom, less what a dense song needs (DENSE).
     2026-12-20（backlog #44）：原本也叫 setRoom，把上面換殘響錄音的 setRoom 蓋掉了，按「空間」沒有作用 */
  setLevel(){if(this.room)this.room.gain.value=Math.pow(10,(LIMIT.headroom-(this.fl?denseTrim(this.fl):0))/20)},
