@@ -183,15 +183,12 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
    own f recording changes instead: epic-choir's f against mf of the same vowel and key puts 1.5-9 dB more of the sound
    above 2 kHz (ah 2.5-6), so a high shelf from 2 kHz sized to give that same rise through this engine (dB, at most 6, so
    oo and oh keep their colour), then a level change that keeps a forte vowel as loud next to forte ah as it is at mf.
-   The forte weight (CHOIR_F) scales both; both singers of a melisma get the same weight. Until 2026-12-20 the second
-   singer sang the other ah layer (the f recording at mf) and took the other weight; with no f layer (backlog #50) it
-   sings the same one, a few cents off. Since 2026-12-20 ah gets this too. VOWEL_F: [shelf dB, level dB]
+   The cross-fade weight of ah scales both; in a melisma the second singer, who sings the other ah layer, gets the other
+   weight. VOWEL_F: [shelf dB, level dB]
    VOWEL_ALIGN.trim (dB): with alignVowels on (hymns), the bass sets measured again on hymns 382, 343 and 326 against
    the same notes sung on ah want eh_b and oh_b .7 dB up and oo_b 1.5 dB down from VOWEL_LEVEL (2026-12-16). */
 const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,oh_b:-2.5,oo_b:3},VOWEL_ALIGN={on:true,max:6,lead:.45,trim:{eh_b:.7,oh_b:.7,oo_b:-1.5}},
- /* ah (2026-12-20): its f recordings against mf of the same key put a median 5 dB more above 2 kHz for sopranos and
-    altos, 2 dB for tenors and basses; the shelf raises the level about .1 dB */
- VOWEL_F={choir_s:[5,-.1],choir_a:[5,-.1],choir_t:[2,-.1],choir_b:[2,-.1],ee_s:[4,-.5],eh_s:[2.9,-.6],oh_s:[6,-.6],oo_s:[6,-.4],ee_a:[3.8,.1],eh_a:[5.6,-.2],oh_a:[6,.2],oo_a:[6,.6],
+ VOWEL_F={ee_s:[4,-.5],eh_s:[2.9,-.6],oh_s:[6,-.6],oo_s:[6,-.4],ee_a:[3.8,.1],eh_a:[5.6,-.2],oh_a:[6,.2],oo_a:[6,.6],
   ee_t:[4.2,-1.1],eh_t:[4.6,-1],oh_t:[4,-.3],oo_t:[6,-.1],ee_b:[3.2,-1.6],eh_b:[2.5,-1.1],oh_b:[4.6,-.8],oo_b:[5.3,-.9]},
  VOWEL_FQ={shelf:2000},
  /* the node a sung-vowel note feeds (w = forte weight 0-1): level, then the forte shelf; `to` when nothing to do */
@@ -230,7 +227,7 @@ const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,
    pass from one to the next. No recording starts again inside a run, so the run no longer has a breath per hand-over
    and is no longer cut every 3 s (the old `len`) */
 const MELISMA={on:true,max:.45,min:3,reach:1,glide:.05,dip:-2.5,dipT:.03,xf:.07,jit:.012,
- singers:[{w:.85},{w:.55,cents:[5,10],lag:[.01,.025]}]},
+ singers:[{w:.85},{w:.55,alt:true,cents:[5,10],lag:[.01,.025]}]},
  melNext=(ns,n)=>{const t=n.e;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t-LEGATO.gap)lo=m+1;else hi=m}
   let r=null;for(let i=lo;i<ns.length&&ns[i].s<=t+LEGATO.gap;i++){const x=ns[i];if(x===n||x.part!==n.part)continue;if(r)return null;r=x}return r};
 /* the next note x ends a melisma run that started at n: it starts a new syllable (a lyric mark, or a hymn syllable from
@@ -315,21 +312,20 @@ const LAYERS={piano:[['piano_p',.8],['piano',1.1],['piano_f',Infinity]],strings:
    from lo to hi (equal power), so an accent only brings in some of the brighter bow or breath. Strings start later and
    fade in more slowly (listened 2026-11-21: 1-1.25 still stood out on strong beats); the electric piano's loud layer
    barks, so it fades in as late (2026-12-05) */
-/* choir sections: no f recording layer any more (2026-12-20, backlog #50, Vincent「改用高音模擬強聲」). From 2026-12-15
-   the f recordings (choir_{s,a,t,b}_f) faded in from a forte, but their pitch is unsteady: against the mf of the same
-   key 25 of 51 keys sit more than 20 cents off, and within one recording the pitch jumps up to 220 cents in 0.1 s
-   (mf: about 40), so a loud chord seemed to waver or go out of tune as it faded in. Forte ah is now made the way the
-   sung vowels always made it: a 2 kHz shelf and a level change (VOWEL_F), weighted by CHOIR_F below */
+/* choir sections: an mf and an f recording; from a forte (velocity gain .84) the f layer fades in, so a loud chorus
+   gets the brighter singer's formant without a jump between notes */
+/* 2026-12-20 removed (pitch of the f recordings unsteady, backlog #50); 2026-12-21 back, with the f recordings re-made
+   with whole-note pitch flattening (Vincent listened:「處理後比較好」「改回用強音層」) */
+for(const[c,secs]of Object.entries(CHOIR))for(const s of Object.values(secs))if(c==='choir')LAYERS[s]=[[s,.84],[s+'_f',Infinity]];
 const XFADE={strings:[1.1,1.4],epiano:[1.1,1.4],brass:[1,1.25],horn:[1,1.25],flute:[1,1.25],clarinet:[1,1.25],sax:[1,1.25]},xfadeOf=(inst,vel)=>{const r=XFADE[inst];return r?Math.max(0,Math.min(1,(vel-r[0])/(r[1]-r[0]))):0};
 /* pedal (piano): hymn accompaniment is played with the sustain pedal, and a piano whose every note is damped the
    moment its key is let go sounds like a machine (2026-11-20 listening test). A released note keeps sounding until
    the next note anywhere strikes (the pedal change), plus `lap` so the two overlap; a rest longer than `gap`
    (a breath, the end of a phrase) and the last chord release normally; never held more than `max` past the key.
    Times are score seconds; ns is sorted by start */
-/* the forte weight of a choir note (0 at velocity gain .84, 1 at .97): how much of the forte shelf it gets. The same
-   range the f recording used to fade in over; its own constant so dropping that layer does not drop the vowels' forte */
-const CHOIR_F={from:.84,to:.97},choirFW=v=>Math.max(0,Math.min(1,(v-CHOIR_F.from)/(CHOIR_F.to-CHOIR_F.from)));
-const vowelW=(set,v0)=>choirFW(v0);
+for(const s of CHOIR_SEC)if(LAYERS[s])XFADE[s]=[.84,.97];
+/* the forte weight of a sung vowel: its section's ah cross-fade at the same velocity gain */
+const vowelW=(set,v0)=>xfadeOf('choir_'+set.slice(-1),v0);
 const PEDAL={gap:.6,lap:.03,max:4},pedalUntil=(ns,n)=>{const t=Math.max(n.e-1e-3,n.s+1e-6);let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<t)lo=m+1;else hi=m}const nx=lo<ns.length?ns[lo].s:Infinity;return nx-n.e<=PEDAL.gap?Math.min(nx+PEDAL.lap,n.e+PEDAL.max):n.e};
 /* sympathetic resonance: with the pedal down every string is free, so the held notes ring on in the others. Notes the
    pedal holds past their key-up also feed a short, dark diffuse tail (amt of the part's level), mixed in dry */
@@ -540,8 +536,10 @@ const KEY_TRIM={strings:{36:-3,40:-7,43:-3.5,50:-3.5,53:-1,55:-1,59:3,62:4,69:2,
    再之後（2026-12-17，Vincent：「這幾個音用女高音降低頻率（原來聲音還是不理想）測試一下」「換成女高音」）：
    choir_a-62 改借女高音 E4 降兩個半音（詩歌播放器 BORROW），1.4–2 kHz、5 kHz 都不再比鄰鍵多，choir_a 62 的濾波器拿掉；
    照 tuneSamples 的增益量 EBU R128 仍比前後兩鍵平均小約 2.4 dB，VOICE_BAND_MAKEUP 照舊補 2 dB（這鍵現在只有補償沒有濾波器）。
-   表是量檔案得來的：換了錄音就要重量 */
-const VOICE_HI={on:true,f:4200,q:.8},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5},eh_a:{62:2}},VOICE_BANDS={choir_a:{74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-7.5},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-6,50:-3.5,56:-5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5.5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{62:-3.5,74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-9,60:-5.5,64:-3.5,66:-4.5,70:-3,78:-3},oo_b:{42:-6,48:-7,50:-6.5,58:-3,62:-4},oo_s:{64:-6,66:-7,70:-4,74:-5,78:-7},oo_t:{48:-6.5,62:-6.5,70:-4.5}};
+   表是量檔案得來的：換了錄音就要重量。2026-12-21 強音層 choir_{s,a,t,b}_f 換成整段音高拉平的版本（backlog #50），
+   照 VOICE_HI_TRIM 的量法重量 _f 四套：3.4–5 kHz 比值新舊差 ≤1.4 dB，VOICE_HI_TRIM 的 _f 照新值調整（女低 78 −8、男低多 62），
+   choir_a_f 62 的 VOICE_BANDS／MAKEUP 沒重量（只改音高，頻譜與響度變化 ≤1.4 dB、≤0.1 LU）*/
+const VOICE_HI={on:true,f:4200,q:.8},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5},eh_a:{62:2}},VOICE_BANDS={choir_a:{74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-8},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-5.5,50:-3.5,56:-5.5,62:-3.5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{62:-3.5,74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-9,60:-5.5,64:-3.5,66:-4.5,70:-3,78:-3},oo_b:{42:-6,48:-7,50:-6.5,58:-3,62:-4},oo_s:{64:-6,66:-7,70:-4,74:-5,78:-7},oo_t:{48:-6.5,62:-6.5,70:-4.5}};
 function tuneSamples(bufs,sustain,more={},eff=null){const T=window.HymnalSampleTune;if(!T)return{};const m={},lv={},lp={},quiet=T.SILENT_RMS??0;
  for(const[k,b]of Object.entries(bufs)){const d=monoOf(b);m[k]=T.measureSample(d,b.sampleRate);lv[k]=m[k].rms;
   if(sustain&&T.findLoop&&lv[k]>quiet){const L=T.findLoop(d,b.sampleRate);if(L){lp[k]=L;if(T.loopCrossfade)for(let ch=0;ch<b.numberOfChannels;ch++){const{at,tail}=T.loopCrossfade(b.getChannelData(ch),b.sampleRate,L);b.copyToChannel(tail,ch,at)}}}}
@@ -993,9 +991,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const sungV=baseOf(this.partInst(n.part))==='choir'&&VOWEL_F[inst],fw=sungV?vowelW(inst,tv):0;
   for(const sg0 of MELISMA.singers){const rnd=(r)=>r?r[0]+Math.random()*(r[1]-r[0]):0,cl=(x,r)=>Math.min(r[1],Math.max(r[0],x)),
    /* the same two groups of singers as the plain notes (CHOIR_CAST): the second takes the part's lag and pitch lean */
-   lag=cast&&sg0.lag?cl(cast.lag,sg0.lag):rnd(sg0.lag),cents=cast?(sg0.cents?Math.sign(cast.side)*cl(Math.abs(cast.side),sg0.cents):cast.cents):rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,fw,g):g,
+   lag=cast&&sg0.lag?cl(cast.lag,sg0.lag):rnd(sg0.lag),cents=cast?(sg0.cents?Math.sign(cast.side)*cl(Math.abs(cast.side),sg0.cents):cast.cents):rnd(sg0.cents)*(Math.random()<.5?-1:1),tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g,
    T=T0.map((t,i)=>t+lag+(i?(Math.random()*2-1)*MELISMA.jit:0));
-  for(const[lay0,w0]of layers){const lay=lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
+  for(const[lay0,w0]of layers){const lay=sg0.alt?(this.samples[lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f']?(lay0.endsWith('_f')?lay0.slice(0,-2):lay0+'_f'):lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
    const P=run.map(x=>foldInto(x.p+tr,ks));
    /* the recorded key nearest the middle of lo..hi that is within reach of both; null if none */
    const fit=(lo,hi)=>{let q=null;for(const x of ks)if(set[x]&&x>=hi-MELISMA.reach&&x<=lo+MELISMA.reach&&(q==null||Math.abs(x-(lo+hi)/2)<Math.abs(q-(lo+hi)/2)))q=x;return q},
