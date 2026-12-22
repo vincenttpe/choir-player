@@ -276,8 +276,8 @@ function drumNotes(m,out,T,dur){let any=false;m.parts.forEach((pt,pi)=>{if(!pt.d
 export function flatten(m,expr,bassUnder){
  const out=[];
  m.parts.forEach((pt,pi)=>{if(pt.drum)return;let prev=null;for(const n of pt.notes){
-  if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;continue}
-  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{}),...(n.sy?{sy:1}:{})};out.push(prev)}});
+  if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;if(n.v2)prev.v2=n.v2;continue}
+  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.v2?{v2:n.v2}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{}),...(n.sy?{sy:1}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
  const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){const plain=plainDyn(m);exprShape(out,m.parts.length,plain);exprBeats(m,out,T,plain);harmonyLean(out,m.parts);lineBreaths(out,m.parts,T)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
@@ -285,5 +285,5 @@ export function flatten(m,expr,bassUnder){
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
- if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);if(bassUnder)bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,vowels:[...new Set(out.map(n=>n.vw).filter(v=>v&&v!=='ah'))]};
+ if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);if(bassUnder)bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,vowels:[...new Set(out.flatMap(n=>[n.vw,...(n.v2||[])]).filter(v=>v&&v!=='ah'))]};
 }

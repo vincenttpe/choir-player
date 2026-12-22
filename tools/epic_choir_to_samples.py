@@ -48,11 +48,25 @@ MAX_SHIFT = 4
 # 2026-12-16，Vincent：「女低音期望還能優化」：A_eh_mf_C4、D4 開頭有一大段從低約兩個半音滑上來，拉平後仍剩兩團音高
 # （C4 低 70 音分、D4 高 90 音分各一組，和正中一樣大聲），起音 0.6 秒內離中心 70–250 音分的能量比中心多 8–13 dB，
 # 旁邊的 As3、E4 在 +1、-4 dB。拿掉（原由 As3、E4 移過去補，2026-12-17 起改借女高音，見 BORROW）。
-SKIP = {("A", "ee", "mf"): ["As3"], ("A", "oh", "mf"): ["As3"], ("A", "ah", "mf"): ["D4"], ("A", "eh", "mf"): ["C4", "D4"]}
+SKIP = {("A", "ee", "mf"): ["As3"], ("A", "oh", "mf"): ["As3"], ("A", "ah", "mf"): ["D4"], ("A", "eh", "mf"): ["C4", "D4"],
+        ("S", "ah", "mf"): ["C4", "D4"], ("S", "eh", "mf"): ["C4", "D4"], ("S", "oh", "mf"): ["D4"], ("S", "oo", "mf"): ["C4", "D4"]}
 # 借別聲部的錄音補（2026-12-17，Vincent：「這幾個音用女高音降低頻率（原來聲音還是不理想）測試一下」「母音E的c音也是有兩個聲音」
 # 「換成女高音」）：由女低音自己的鄰鍵移過去的啊 D4、欸 C4、欸 D4 仍聽得出兩個音高（欸 C4 由 As3 移上，0.3–0.6 秒有三團），
 # 女高音 C4 原錄音開頭也有兩團。女高音 E4 全程只有一個音高，降 2、4 個半音補上（共鳴位置保留，見 encode 的 formant）。
-BORROW = {("A", "ah", "mf"): {62: ("S", "E4")}, ("A", "eh", "mf"): {60: ("S", "E4"), 62: ("S", "E4")}}
+BORROW = {("A", "ah", "mf"): {62: ("S", "E4")}, ("A", "eh", "mf"): {60: ("S", "E4"), 62: ("S", "E4")},
+          # 女高音低音區（2026-12-22，Vincent：和聲詩歌本 704「女聲音色Re跟其他音做個比較，會明顯不同」「有點像哇哇音」）：
+          # C4、D4 原錄音起頭音高沒對齊，「啊」還由暗慢慢打開（亮度重心升 7–13 個半音，E4 以上約 1）。第二組歌手唱一個音時
+          # 借下一個鍵，所以相鄰兩鍵取自不同的錄音，疊起來才不會互相抵消。欸 58 照舊由 C4 移（替代的都更差）
+          ("S", "ah", "mf"): {58: ("A", "E4"), 60: ("S", "E4"), 62: ("S", "Fs4")},
+          ("S", "eh", "mf"): {58: ("S", "C4"), 60: ("S", "E4"), 62: ("S", "Fs4")},
+          ("S", "oh", "mf"): {62: ("S", "Fs4")},
+          ("S", "oo", "mf"): {58: ("S", "E4"), 60: ("A", "E4"), 62: ("S", "Fs4")}}
+BORROW_MAX = 6           # 借來的錄音最多移幾個半音（保留共鳴；一般補音仍是 MAX_SHIFT）
+# 移下來的音再用等化把共鳴曲線對到 E4、F#4、G#4 的平均（2026-12-22，Vincent：「#704第三個音需要優化」，就是啊的 Do）：
+# 移 4–6 個半音後曲線差 4–5 dB，對完約 1.3 dB。{音高: [(Hz, dB)…]}
+EQ = {("S", "ah", "mf"): {
+    58: [(250, -7.2), (400, -2.8), (550, 0.2), (750, -0.3), (1000, 4.4), (1300, 8.5), (1700, 0.8), (2300, -10), (3000, 2.1), (3800, 10), (4800, 1.6)],
+    60: [(250, -4.3), (400, -4), (550, -1.4), (750, 0.4), (1000, 2.2), (1300, 5.2), (1700, 5.4), (2300, -6.3), (3000, -1.2), (3800, 7.9), (4800, 5.5)]}}
 TUNE_TOL = 10            # 音分
 # 起音滑音拉平（flatten_onset）：SCOOP_UNTIL 秒內最後一次偏離中心 SCOOP_TOL 音分以上之前都拉回；最多拉 SCOOP_MAX 音分
 SCOOP_TOL = 25
@@ -242,11 +256,14 @@ def write_wav(y: np.ndarray, tmp: Path, sr=48000):
     return tmp
 
 
-def encode(src: Path, dst: Path, shift=0.0, target=60, offset=OFFSET):
+def encode(src: Path, dst: Path, shift=0.0, target=60, offset=OFFSET, eq=None):
     af = [f"atrim=start={offset:.5f}", "asetpts=PTS-STARTPTS"]
     if abs(shift) > 1e-3:
         formant = ":formant=preserved" if 440 * 2 ** ((target - 69) / 12) < FORMANT_MAX_HZ else ""
         af.append(f"rubberband=pitch={2 ** (shift / 12):.6f}{formant}:pitchq=quality:transients=smooth")
+    if eq:
+        pts = [(0, 0), (150, eq[0][1]), *eq, (7000, eq[-1][1] / 2), (20000, 0)]
+        af.append("firequalizer=gain_entry='" + ";".join(f"entry({f},{g})" for f, g in pts) + "':zero_phase=on")
     af += [f"atrim=end={LENGTH}", f"afade=t=out:st={LENGTH - FADE}:d={FADE}"]
     dst.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", ",".join(af), "-ar", "44100", "-ac", "2",
@@ -285,12 +302,12 @@ def main(epic: Path, out: Path, only=None):
                     osec, onm = BORROW[(sec, vowel, layer)][k]
                     f = epic / "samples" / osec / f"{osec}_{vowel}_{layer}_{onm}.wav"
                     ok = midi(onm)
-                    assert abs(k - ok) <= MAX_SHIFT, (sec, vowel, k, onm)
+                    assert abs(k - ok) <= BORROW_MAX, (sec, vowel, k, onm)
                     c = centre_cents(f, ok)
                     fx = -c / 100 if abs(c) > TUNE_TOL else 0.0
                     y, _ = straighten(decode_stereo(f), ok, c, layer)
                     w = write_wav(flatten_level(y), Path(tmpdir) / f"{name}-{k}-{osec}.wav")
-                    encode(w, out / name / f"{k}.mp3", k - ok + fx, k); n += 1
+                    encode(w, out / name / f"{k}.mp3", k - ok + fx, k, eq=EQ.get((sec, vowel, layer), {}).get(k)); n += 1
                     added.append(f"{k}←{osec}{onm}")
                     continue
                 frm = min(have, key=lambda x: (abs(x - k), x))
