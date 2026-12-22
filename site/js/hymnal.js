@@ -252,6 +252,13 @@ const GLIDE={on:true,min:.6,len:.32,part:.4,xf:.75};
    they resonate, so the tone flickered. In runs each recording goes through these five peaking filters (dB at f), which
    bring it to the trend of its own section (steps between neighbours 1.8-3.1 dB → 1.1-2.2). Measured from the files by
    scripts/bin/hymnal_run_eq.py: run it again when a recording changes */
+/* the soprano around D4 (2026-12-22, Vincent: 383 開始時女生 Re 音色優化): 「似乎你已禱」 is five syllables on one D4, each from
+   another vowel's recording. ee and oo hold nearly all their energy in the fundamental there (loud and dull), eh and ah in
+   1-2.2 kHz (soft and bright), so one repeated note jumped 4.8 dB and from dull to bright on each syllable. These bands
+   bring the vowels toward each other (1.5 dB apart after, measured on the page), in full up to `p` 62, half at 63-64, a
+   quarter at 65. `db` makes up part of the level. Plain notes only: runs have RUN_EQ */
+const VOICE_LOW={p:[[62,1],[64,.5],[65,.25]],sets:{ee_s:{eq:[[300,-5,1],[2700,3,.9]],db:.5},oo_s:{eq:[[300,-4,1],[800,3,.9]],db:.5},
+ oh_s:{eq:[[300,-2,1]],db:.3},choir_s:{eq:[[1500,-2.5,1]],db:1.2},eh_s:{eq:[[1500,-2,1]],db:1.5}}};
 const RUN_EQ={f:[500,900,1500,2400,3700],q:1.1,sets:{choir_s:{58:[-0.4,0.3,-0.2,0.5,-0.4],60:[1.2,-0.6,-0.7,1.7,-1.7],62:[0.9,-0.4,2.6,-5.5,2.6],64:[-3.1,0.4,0,2.1,0.6],66:[0.7,-0.9,1.2,-0.3,-1],68:[-0.1,-0.9,-0.9,2.6,-0.4],70:[2.6,0.6,-0.3,-1.6,-2],72:[-1.3,0.6,2,0.7,-3],74:[0.9,-0.3,-1.9,0.8,1.3],76:[-2.4,-1.1,2.3,-0.1,1.2],78:[-0.8,-0.2,-1.7,1.6,1.7],80:[1.1,1.5,-2,-0.3,-0.2],82:[1.9,2.4,-1.9,-3.9,2.2]},
   choir_a:{54:[-1,1.5,2.1,-4.5,1.7],56:[1.7,-0.7,2.2,-3,-0.7],58:[-0.6,-2,1.6,1.2,-0.3],60:[0.3,0.7,-2.9,3.9,-1.8],62:[-0.4,0.6,-0.6,-0.7,1.3],64:[-1.9,0.7,0.8,-0.4,0.6],66:[-0.5,-2.5,2.3,0.3,0.4],68:[1.1,-1.3,-1,1.7,-0.3],70:[3.1,3.3,-2.1,-2.9,-1.9],72:[-0.6,-0.2,0.8,0.7,-1],74:[0,-1.2,-0.3,2,-0.2],76:[-1.9,0.4,0.7,-0.9,2],78:[-0,1.9,-3.1,-0.1,2.1]},
   choir_t:{46:[1.1,1,0.2,-2.8,0.5],48:[-0.8,-0.8,1.1,2.1,-2.3],50:[0.1,-1.8,1.2,0.2,0.5],52:[-0.3,2.1,-1,-0.2,-0.8],54:[-2.2,0.8,0.9,0.4,-0.1],56:[2.4,-2.1,-1.8,1,1.1],58:[-0.3,2.1,-0.2,-3.6,2.6],60:[-2.1,-0.2,2.1,-0.5,0.7],62:[1.4,-2.3,0.3,2.1,-1.8],64:[-1.7,0.7,2.2,-3.4,2.3],66:[0.4,-1.1,-0.5,2,-0.8],68:[1.7,1.6,-2.8,1.3,-2.1],70:[2,0.6,-3.4,2.1,-1]},
@@ -1011,7 +1018,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(desk&&desk.end)env={...env,rel:Math.max(env.rel,desk.end)};
   if(pace)src.offsetSec=tn.offset+pace.skip;if(desk&&desk.on)src.offsetSec=tn.offset+Math.max(pace?pace.skip:0,(tn.body||0)*desk.on);
   let head=src;if(STRING_TONE.sets.has(inst)&&STRING_TONE.db){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=STRING_TONE.f;h.gain.value=STRING_TONE.db;src.connect(h);head=h;if(STRING_TONE.lp){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=STRING_TONE.lp;h.connect(l);head=l}}
-  head=this.keyTone(head,lay,k,rate);
+  head=this.keyTone(head,lay,k,rate);head=this.lowTone(head,lay,p);
   if(VOICE_HI.on&&VOICE_D.p.includes(p)&&VOICE_D.sets.test(lay)){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=VOICE_D.f;h.Q.value=VOICE_D.q;h.gain.value=VOICE_D.db;head.connect(h);head=h}
   const sf=SOFT_STANDIN[inst],L0=LAYERS[inst];if(sf&&L0&&lv<L0[0][1]&&l0!==L0[0][0]){const h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=sf.f;h.gain.value=sf.db;head.connect(h);head=h}
   if(env.bright&&vel<1){const l=c.createBiquadFilter();l.type='lowpass';l.Q.value=.7;l.frequency.value=Math.min(20000,brightCut(vel,440*Math.pow(2,(p-69)/12)));head.connect(l);l.connect(g)}else head.connect(g);
@@ -1028,6 +1035,10 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(tn.loop){src.loop=true;src.loopStart=tn.loop.start;src.loopEnd=tn.loop.end;return damp+tail}
   if(out<damp+tail)g.gain.setTargetAtTime(0,Math.max(top,out-.15),.04);
   return Math.max(when+.05,Math.min(damp+tail,out))},
+ /* the soprano's low notes, syllable to syllable (VOICE_LOW); a note's own pitch decides, whatever key it borrows */
+ lowTone(head,lay,p){const q=VOICE_LOW.sets[lay],w=q?(VOICE_LOW.p.find(x=>p<=x[0])||[0,0])[1]:0;if(!w)return head;const c=this.ctx;
+  for(const[f,db,Q]of q.eq){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=f;h.Q.value=Q;h.gain.value=db*w;head.connect(h);head=h}
+  const g=c.createGain();g.gain.value=Math.pow(10,q.db*w/20);head.connect(g);return g},
  /* one recorded key's own correction (VOICE_HI_TRIM, VOICE_BANDS, VOICE_BAND_MAKEUP), for plain notes and melismas */
  keyTone(head,lay,k,rate){
   const c=this.ctx,ht=VOICE_HI.on&&VOICE_HI_TRIM[lay]?.[k];if(ht){const h=c.createBiquadFilter();h.type='peaking';h.frequency.value=Math.min(16000,VOICE_HI.f*rate);h.Q.value=VOICE_HI.q;h.gain.value=ht;head.connect(h);head=h}
@@ -1259,6 +1270,7 @@ const SUNG_V={a:'ah',e:'eh',i:'ee',o:'oh',u:'oo'},SUNG_SNAP={tol:.1,part:.4};
    ah → eh → ee instead of blending two far-apart mouths. The part's last note of the syllable turns (n.v2) */
 const SUNG_GLIDE={i:{a:['eh','ee'],e:['ee']},o:{a:['oh']},u:{o:['oo']}};
 function applySung(sc,sg){const s=sg&&Array.isArray(sg.s)?sg.s:null;if(!sc||!s||!s.length)return sc;
+ const BR=(sg.b||[]).filter(k=>k+1<s.length);
  const tolAt=k=>Math.min(SUNG_SNAP.tol,SUNG_SNAP.part*Math.min(k>0?s[k][0]-s[k-1][0]:1/0,k+1<s.length?s[k+1][0]-s[k][0]:1/0));
  for(const pt of sc.parts){if(pt.notes.some(n=>n.vw||n.lb!=null))continue;const last={};
   for(const n of pt.notes){let lo=0,hi=s.length-1;
@@ -1268,6 +1280,12 @@ function applySung(sc,sg){const s=sg&&Array.isArray(sg.s)?sg.s:null;if(!sc||!s||
    if(n.t<s[0][0]&&!on||n.t>=sg.e-SUNG_SNAP.tol)continue;
    const x=s[k];n.vw=SUNG_V[x[1]]||'ah';if(on){n.sy=1;if(x[2]&&SUNG_CS[x[2]])n.cs=SUNG_CS[x[2]]}
    if(x[3]){const l=last[k];if(!l||n.t>l[0].t)last[k]=[n];else if(n.t===l[0].t)l.push(n)}}
+  /* n.le: the part's last note in a lyric line (sg.b), over before the next line starts; it may have begun on an earlier
+     syllable (a lower part holding one note through the last words). A note that sounds on into the next line is no
+     ending; the note before it is one only if it sings the line's last syllable (the part comes in early for the next line) */
+  BR.forEach((k,i)=>{const t0=i?s[BR[i-1]+1][0]:s[0][0],t1=s[k+1][0],tol=SUNG_SNAP.tol,all=pt.notes.filter(n=>n.t>=t0-tol&&n.t<t1-tol),
+    ns=all.filter(n=>n.t+n.d<=t1+tol),t=Math.max(...ns.map(n=>n.t));
+   if(ns.length&&(ns.length===all.length||t>=s[k][0]-tol))for(const n of ns)if(n.t===t)n.le=1});
   for(const k in last){const v2=(SUNG_GLIDE[s[k][3]]||{})[s[k][1]];if(v2)for(const n of last[k])n.v2=v2}}
  return sc}
 function parseMidi(buf,gm){

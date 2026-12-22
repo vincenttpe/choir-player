@@ -203,6 +203,8 @@ export function lineCuts(a,se){const Q=ARCH;if(a.length<2*Q.minN)return[a];const
  a.forEach((n,i)=>{cur.push(n);const nx=a[i+1];if(nx&&n.d>=lim-1e-6&&nx.t>=n.t+n.d-1e-6){out.push(cur);cur=[]}});if(cur.length)out.push(cur);
  const span=p=>se(p[p.length-1])[1]-se(p[0])[0],small=p=>p.length<Q.minN||span(p)<Q.minS,m=[];
  for(const p of out){if(m.length&&(small(p)||small(m[m.length-1])))m[m.length-1].push(...p);else m.push(p)}return m}
+export function lyricLines(ns){const out=[];let cur=[];const a=[...ns].sort((x,y)=>x.s-y.s);
+ a.forEach((n,i)=>{cur.push(n);const nx=a[i+1];if(n.le&&nx&&nx.s>n.s+1e-6){out.push(cur);cur=[]}});if(cur.length)out.push(cur);return out}
 export function archLines(ns){return lineCuts([...ns].sort((x,y)=>x.s-y.s),n=>[n.s,n.e])}
 /* breaths between lines (2026-12-16, Vincent: 詩歌本換氣): a hymn MIDI has no rest and no lyric events between its lines, so
    a sung part only took the short EXPR breath and never ended a phrase. In a sung part with no lyric marks, a run longer
@@ -211,15 +213,26 @@ export function archLines(ns){return lineCuts([...ns].sort((x,y)=>x.s-y.s),n=>[n
    PHRASE.cap of the note) and the phrase-end fade, and phraseNums starts the next phrase there. Expression only.
    Every `every`-th line end only (2026-12-16, Vincent: 樂句若無指定兩句換氣一次): the choir sings two lines on one breath,
    counted from the start of each run (a real rest starts the count again) */
-export const LINE={near:.3,every:2,group:1,maxS:14};
-export function lineBreaths(notes,parts,T){const voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),by={},cuts=[],
+/* where the lyrics are timed to the tune, their own line ends are used instead of guessing from held notes (2026-12-22,
+   Vincent: 383 樂句分段; n.le on the last note of a lyric line, set by applySung): the guess breathed in the middle of
+   「主關心｜而且瞭解」 and ran through 「力量殆盡，」. The choir breathes at each line end, except that a short line runs on when
+   the next one ends within `one` s of the last breath, and the parts take the breath together; phraseArch shapes each lyric line on its own. */
+export const LINE={near:.3,every:2,group:1,maxS:14,one:10};
+export function lineBreaths(notes,parts,T){const voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),by={},cuts=[],lyr=[],
   se=n=>[T.toSec(n.t),T.toSec(n.t+(n.len??n.d))];
  for(const n of notes)if(voc[n.part])(by[n.part]||(by[n.part]=[])).push(n);
  for(const k of Object.keys(by)){const a=by[k].sort((x,y)=>x.t-y.t||y.p-x.p);if(a.some(n=>n.lb!=null||n.pf))continue;
+  if(a.some(n=>n.le)){const ends=a.filter(n=>n.le);let t0=null;
+   a.forEach(n=>{if(t0==null)t0=se(n)[0];const nx=a.find(x=>x.t>n.t+1e-6);if(!nx)return;
+    if(se(nx)[0]-se(n)[1]>=PHRASE_GAP){t0=null;return}
+    if(!n.le)return;const z=ends.find(x=>x.t>n.t+1e-6)||a[a.length-1],c={a,n,nt:nx.t,on:se(z)[1]-t0>LINE.one};lyr.push(c);if(c.on)t0=null});continue}
   const runs=[];let cur=[],end=-Infinity;
   a.forEach((n,i)=>{cur.push(n);end=Math.max(end,se(n)[1]);const nx=a[i+1];if(!nx||se(nx)[0]-end>=PHRASE_GAP){runs.push([cur,end]);cur=[];end=-Infinity}});
   for(const[r,e0]of runs){if(e0-se(r[0])[0]<=ARCH.maxS)continue;const ps=lineCuts(r,se);
    for(let i=0;i+1<ps.length;i++){const p=ps[i],l=p[p.length-1];cuts.push({part:+k,p,t0:l.t,x:l.t+l.d,nt:ps[i+1][0].t,r0:r[0].t})}}}
+ /* lyric line ends: when one part breathes, the parts ending the same line there breathe with it */
+ for(const c of lyr)if(lyr.some(x=>x.on&&Math.abs(x.nt-c.nt)<LINE.near)){const e=c.nt-PHRASE.comma;
+  for(const n of c.a)if(Math.abs(n.t-c.n.t)<1e-6){n.pf=1;if(n.t+(n.len??n.d)>e)n.len=Math.max(n.d*(1-PHRASE.cap),e-n.t)}}
  /* the choir breathes together: a line end is kept where at least half of the sung parts singing across it end a line
     within `near` beats too (a part holding on while the tune breathes does not breathe alone) */
  const sing=(k,x)=>by[k].some(n=>n.t<x-1e-6&&n.t+n.d>x-1e-6||Math.abs(n.t+n.d-x)<LINE.near),
@@ -239,7 +252,7 @@ export function lineBreaths(notes,parts,T){const voc=parts.map(pt=>!INSTR_PART.t
    for(const n of c.p)if(Math.abs(n.t-c.t0)<1e-6){n.pf=1;if(n.t+(n.len??n.d)>e)n.len=Math.max(n.d*(1-PHRASE.cap),e-n.t)}}}}
 export function phraseArch(notes,parts){if(!ARCH.on)return;const Q=ARCH,voc=parts.map(pt=>!INSTR_PART.test(pt.name||'')),by=new Map();
  for(const n of notes)if(voc[n.part]&&n.g!=null){const k=n.part+':'+(n.ph||0);if(!by.has(k))by.set(k,[]);by.get(k).push(n)}
- const groups=[];for(const ns of by.values()){const sp=Math.max(...ns.map(n=>n.e))-Math.min(...ns.map(n=>n.s));if(sp>Q.maxS)groups.push(...archLines(ns));else groups.push(ns)}
+ const groups=[];for(const ns of by.values()){const sp=Math.max(...ns.map(n=>n.e))-Math.min(...ns.map(n=>n.s));if(ns.some(n=>n.le))groups.push(...lyricLines(ns));else if(sp>Q.maxS)groups.push(...archLines(ns));else groups.push(ns)}
  for(const ns of groups){if(ns.length<Q.minN)continue;let s0=Infinity,e0=-Infinity,hi=-Infinity,lo=Infinity,pk=null;
   for(const n of ns){s0=Math.min(s0,n.s);e0=Math.max(e0,n.e);hi=Math.max(hi,n.p);lo=Math.min(lo,n.p)}
   if(e0-s0<Q.minS||e0-s0>Q.maxS||hi-lo<Q.range)continue;
@@ -260,6 +273,20 @@ export function phraseArch(notes,parts){if(!ARCH.on)return;const Q=ARCH,voc=part
    follows the passage, the geometric mean of the note and its neighbours, never brighter than the note itself (n.gl).
    A loud passage still sings from the f recordings, and a crescendo still grows, because its neighbours grow with it.
    n.hc is the factor a capped note's gain was scaled by (<1), as n.ar is for the phrase arch */
+/* a line comes to rest on its last held note (2026-12-22, Vincent: 367 bar 8 and 338 bar 4, the soprano "突然太強"): the
+   downbeat lift, and the phrase arch when the short piece after the line was joined to it, made that note the loudest
+   of its line. A sung note held at least `held` times as long as each of the `n` notes before it, and lower than the
+   highest of them (a line may still end on its high point), is no louder than their mean, lowered by at most `max` dB. Only
+   in songs with no written dynamics (plainDyn): there a loud arrival is an accident of the meter, elsewhere it is the
+   composer's. Runs before hymnAccents, which then takes the note's timbre from the new level */
+export const REST={on:true,held:1.5,n:3,minS:1.2,max:2};
+export function lineRests(ns,parts){if(!REST.on||ns.some(n=>n.lb!=null))return;const by={},g=n=>n.g??velGain(n.v);
+ for(const n of ns)if(!INSTR_PART.test(parts[n.part].name||''))(by[n.part]=by[n.part]||[]).push(n);
+ for(const a of Object.values(by)){a.sort((x,y)=>x.s-y.s);const g0=a.map(g);
+  a.forEach((n,i)=>{const len=n.e-n.s;if(i<REST.n||len<REST.minS)return;const pv=[];
+   for(let j=i-1;j>=0&&pv.length<REST.n;j--){if((pv.length?a[pv[pv.length-1]].s:n.s)-a[j].e>ACCENT.gap)break;pv.push(j)}
+   if(pv.length<REST.n||pv.some(j=>(a[j].e-a[j].s)*REST.held>len)||n.p>=Math.max(...pv.map(j=>a[j].p)))return;
+   const top=Math.pow(pv.reduce((q,j)=>q*g0[j],1),1/pv.length);if(g0[i]>top)n.g=Math.max(top,g0[i]*Math.pow(10,-REST.max/20))})}}
 export const ACCENT={on:true,cap:2,gap:1};
 export function hymnAccents(ns,parts){if(!ACCENT.on||ns.some(n=>n.lb!=null))return;
  const by={},g=n=>n.g??velGain(n.v);for(const n of ns){if(INSTR_PART.test(parts[n.part].name||''))continue;(by[n.part]=by[n.part]||[]).push(n)}
@@ -276,14 +303,14 @@ function drumNotes(m,out,T,dur){let any=false;m.parts.forEach((pt,pi)=>{if(!pt.d
 export function flatten(m,expr,bassUnder){
  const out=[];
  m.parts.forEach((pt,pi)=>{if(pt.drum)return;let prev=null;for(const n of pt.notes){
-  if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){prev.d+=n.d;prev.tie=n.tie;if(n.v2)prev.v2=n.v2;continue}
-  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.v2?{v2:n.v2}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{}),...(n.sy?{sy:1}:{})};out.push(prev)}});
+  if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){if(n.le)prev.le=1;prev.d+=n.d;prev.tie=n.tie;if(n.v2)prev.v2=n.v2;continue}
+  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.v2?{v2:n.v2}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{}),...(n.sy?{sy:1}:{}),...(n.le?{le:1}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
- const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);if(expr){const plain=plainDyn(m);exprShape(out,m.parts.length,plain);exprBeats(m,out,T,plain);harmonyLean(out,m.parts);lineBreaths(out,m.parts,T)}
+ const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);let plain=false;if(expr){plain=plainDyn(m);exprShape(out,m.parts.length,plain);exprBeats(m,out,T,plain);harmonyLean(out,m.parts);lineBreaths(out,m.parts,T)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
   if(n.lean)n.lean={s:T.toSec(n.lean.b)-n.s,r:n.lean.r};
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));
   /* end of a phrase: the long last note dies away over its second half (see PHRASE) */
   else if(n.pf&&n.e-n.s>=PHRASE.fadeMin){const len=n.e-n.s,r=n.pf>1?PHRASE.fadeStop:PHRASE.fade;n.sw=[1,2,3,4].map(i=>({s:len*(.4+.13*i),r:1-(1-r)*i/4}))}}
- if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);if(bassUnder)bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,vowels:[...new Set(out.flatMap(n=>[n.vw,...(n.v2||[])]).filter(v=>v&&v!=='ah'))]};
+ if(expr)subjectLift(out,m.parts);phraseNums(out);out.sort((a,b)=>a.s-b.s);if(bassUnder)bassUnder(out,m.parts);if(expr)phraseArch(out,m.parts);if(plain)lineRests(out,m.parts);if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,vowels:[...new Set(out.flatMap(n=>[n.vw,...(n.v2||[])]).filter(v=>v&&v!=='ah'))]};
 }
