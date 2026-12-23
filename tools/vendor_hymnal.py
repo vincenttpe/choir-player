@@ -12,6 +12,8 @@
 import shutil, sys
 from pathlib import Path
 
+from stamp_version import stamp
+
 APP = "合唱分部練唱"
 
 PATCHES = [
@@ -189,7 +191,7 @@ def main(bsg: Path, site: Path):
     if "/static/" in css:
         css = css.replace("/static/hymnal/", "")
         (site / "hymnal.css").write_text(css, encoding="utf-8")
-    print("ok")
+    print("ok，版本號", stamp(site))
 
 
 if __name__ == "__main__":

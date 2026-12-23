@@ -41,6 +41,7 @@ python3 tools/update_catalog_samples.py                                      # �
 python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
 python3 tools/build_interpretations.py build/mid <Messiah 資料夾> <cmudict.dict>  # 預設以外的詮釋：site/interp/（畫面右上角的選單）
 python3 tools/make_ppt_template.py                                           # 歌單輸出投影片的內建範本（需要 python-pptx）
+python3 tools/stamp_version.py                                               # 手改 site/ 的檔案之後：更新 index.html 的版本號，瀏覽器才會換成新檔
 python3 tools/check_site.py                                                  # 發布前檢查（GitHub 部署前也會跑）
 ```
 
@@ -64,7 +65,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改；開本機 MIDI 時照 GM 樂器與第 10 聲道打擊樂播放的修改，測試在 `tools/test_midi_gm.mjs`（測試的 MIDI 在測試程式裡自己寫，不放任何現成的曲子） |
 | `site/js/local-score.js` | 開啟本機樂譜檔：把使用者選的 MusicXML（含 .mxl）轉成 MIDI，只在瀏覽器裡讀，不上傳、不存；測試在 `tools/test_local_score.mjs`（測試樂譜 `tools/fixtures/` 只放公共領域的曲子） |
 | `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |
-| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`vsco_percussion_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`build_interpretations.py`、`make_ppt_template.py`、`check_site.py`、`test_local_score.mjs`、`test_midi_gm.mjs`、`vendor_hymnal.py` |
+| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`vsco_percussion_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`build_interpretations.py`、`make_ppt_template.py`、`stamp_version.py`（網址版本號，產生 `site/` 檔案的腳本跑完會自己呼叫）、`check_site.py`、`test_local_score.mjs`、`test_midi_gm.mjs`、`vendor_hymnal.py` |
 | `interpretations/` | 詮釋檔：`default.json`（網站預設，MIDI 在 catalog.js）與練唱、室內合唱、大型合唱、抒情四套（`extends` 預設，只寫不同處；`build_interpretations.py` 產生 `site/interp/`，播放器右上角選了才下載） |
 | `data/messiah.json` | 21 首合唱的曲名、調性、拍號、英文歌詞與和合本經文 |
 | `build/` | 重新產生時的中間檔，不進版控 |

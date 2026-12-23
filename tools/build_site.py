@@ -67,6 +67,8 @@ def main(midi_dir: Path, sample_dir: Path):
           f"window.HYMNAL_SAMPLES_VERSION={json.dumps(versions)};\n"
           f"window.HYMNAL_INSTS={json.dumps(INSTS)};\n")
     (SITE / "catalog.js").write_text(js, encoding="utf-8")
+    from stamp_version import stamp
+    stamp(SITE)
     print(f"ok: {len(songs)} 首、{len(samples)} 套音色，catalog.js {len(js)//1024} KB")
 
 
