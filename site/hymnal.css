@@ -310,7 +310,7 @@ input[type=range]{height:var(--ctl-md);margin-block:calc(-1 * var(--space-5));cu
 .sheet h3{font-family:var(--f-display);margin:var(--space-1) 0 var(--space-5);font-size:var(--fs-6)}
 .np-title{font-family:var(--f-display);font-size:var(--fs-7);font-weight:700;margin:0;line-height:1.3}
 .prog{margin:var(--space-7) 0 var(--space-2)}
-.prog input{width:100%;accent-color:var(--gold)}
+.prog input,.prog progress{width:100%;accent-color:var(--gold)}
 .times{display:flex;justify-content:space-between;font-size:var(--fs-3);color:var(--ink-2);font-variant-numeric:tabular-nums}
 .transport{display:flex;justify-content:space-between;align-items:center;gap:var(--space-1);max-width:420px;margin-inline:auto;margin:var(--space-2) 0 var(--space-6)}
 .tog[aria-pressed="true"]{color:var(--gold-ink)}

@@ -155,6 +155,11 @@ EXPR_PATCHES = [
     ('if(expr)hymnAccents(out,m.parts);return{notes:out,dur,T,',
      'if(expr)hymnAccents(out,m.parts);dur=drumNotes(m,out,T,dur);return{notes:out,dur,T,'),
 ]
+# 做成音檔（2026-12-23）：這裡的曲目可以自由使用，拿掉和聲詩歌本「僅供教會內部」的提醒
+PATCHES += [
+    ('\n  <p class="hint">僅供教會內部練唱使用，請勿公開發布。</p><div class="prog" id="afProg" hidden>', '\n  <div class="prog" id="afProg" hidden>'),
+    ("做的是那一段連播 4 次。僅供教會內部練唱使用。</li>", "做的是那一段連播 4 次。</li>"),
+]
 GLOBAL = [
     ("和聲詩歌本", APP),
     ("管理者（給你存取金鑰的人）", "維護者"),
@@ -183,7 +188,7 @@ def main(bsg: Path, site: Path):
     for old, new in GLOBAL:
         ex = ex.replace(old, new)
     (site / "js/expression.js").write_text(ex, encoding="utf-8")
-    for f in ["js/sample-tune.js", "js/chip.js", "js/theme-early.js", "hymnal.css", "room-ir.mp3", "room-chapel.mp3",
+    for f in ["js/sample-tune.js", "js/chip.js", "js/audio-file.js", "js/theme-early.js", "hymnal.css", "room-ir.mp3", "room-chapel.mp3",
               "fonts/NotoMusic-Regular.ttf"]:
         (site / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(src / f, site / f)
