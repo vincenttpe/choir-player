@@ -83,7 +83,11 @@ def check_samples(samples, versions):
 
 
 def check_insts(insts, samples):
+    chip = SITE / "js/chip.js"
+    synth = set(re.findall(r"^  (chip_\w+): \{", chip.read_text(encoding="utf-8"), re.M)) if chip.is_file() else set()
     for inst in insts:
+        if inst in synth:  # 復古電玩（chip.js）是即時合成，沒有取樣
+            continue
         base = inst.removesuffix("_lite")  # 輕量版（piano_lite）用同一套取樣的部分音高
         if base in samples or any(k.startswith(base + "_") for k in samples):
             continue

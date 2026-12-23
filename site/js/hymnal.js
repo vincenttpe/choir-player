@@ -87,7 +87,10 @@ const BUILTIN=[
 const tidyCredit=w=>String(w||'').replace(/[\s\u3000]{2,}/g,'；').replace(/\s*；\s*/g,'；').trim();
 const CATALOG=Array.isArray(window.HYMNAL_CATALOG)&&window.HYMNAL_CATALOG.length?window.HYMNAL_CATALOG.map(c=>({...c,credit:tidyCredit(c.words),words:'',music:'',builtin:true,catalog:true})):null;
 const BASE=CATALOG||BUILTIN;
-const INSTS=[['choir','詩班（啊）'],['oo','詩班（嗚）'],['piano','鋼琴'],['piano_lite','鋼琴（輕量版）'],['epiano','電鋼琴'],['organ','風琴'],['organ_soft','柔和風琴'],['strings','弦樂'],['violin','小提琴'],['viola','中提琴'],['cello','大提琴'],['flute','長笛'],['oboe','雙簧管'],['clarinet','單簧管'],['bassoon','低音管'],['sax','薩克斯風'],['brass','銅管'],['trumpet','小號'],['horn','法國號'],['trombone','長號'],['tuba','低音號'],['guitar','木吉他'],['harp','豎琴'],['vibes','顫音琴'],['glock','鐘琴'],['musicbox','八音盒']].filter(x=>!window.HYMNAL_INSTS||window.HYMNAL_INSTS.includes(x[0]));
+const INSTS=[['choir','詩班（啊）'],['oo','詩班（嗚）'],['piano','鋼琴'],['piano_lite','鋼琴（輕量版）'],['epiano','電鋼琴'],['organ','風琴'],['organ_soft','柔和風琴'],['strings','弦樂'],['violin','小提琴'],['viola','中提琴'],['cello','大提琴'],['flute','長笛'],['oboe','雙簧管'],['clarinet','單簧管'],['bassoon','低音管'],['sax','薩克斯風'],['brass','銅管'],['trumpet','小號'],['horn','法國號'],['trombone','長號'],['tuba','低音號'],['guitar','木吉他'],['harp','豎琴'],['vibes','顫音琴'],['glock','鐘琴'],['chip_lead','復古電玩（主旋律）'],['chip_harm','復古電玩（和聲）'],['chip_mid','復古電玩（中音）'],['chip_bass','復古電玩（低音）'],['chip_duo','復古電玩（雙聲道）'],['musicbox','八音盒']].filter(x=>!window.HYMNAL_INSTS||window.HYMNAL_INSTS.includes(x[0]));
+/* 復古電玩（2026-12-23）：早年家用遊戲機的脈衝波與三角波，用音量巨集修飾，即時合成（chip.js，boot.js 載入）。
+   對年長使用者有特殊意義，保留原味。chip.js 載不到時 RETRO 是空的，這幾種照下面 voice() 的合成預設音播 */
+const HC=window.HymnalChip||null,RETRO=HC?HC.RETRO:{};
 /* ensembles (2026-11-21): one tap gives each part an instrument, top voice to bottom by average pitch, as a church brass
    or wind quartet would play a hymn. The alto in brass is the horn (2026-12-05): VSCO's horn has no recording between
    MIDI 60 and 74, right where an alto sings, so `brass` switched to the trumpet there; `horn` fills 61-77 with the Iowa MIS
@@ -130,7 +133,7 @@ const GM_LABEL={contrabass:'低音提琴',timpani:'定音鼓',drums:'鼓組'},
  gmSing=pt=>{if(!pt||pt.drum||pt.gm>=32&&pt.gm<40||pt.gm===43)return'';const nm=String(pt.name||'').trim();if(!nm||GM_NOT_SING.test(nm))return'';
   const m=/^(\d+[\s.:_-]*)?([SATB])\d?\.?$/.exec(nm);if(m)return m[2].toLowerCase();for(const[re,r]of GM_SING)if(re.test(nm))return r;return''},
  gmChoir=()=>{const k=instKey(S.settings.inst);return isChoir(k)?k:['choir','oo'].find(isChoir)||''};
-const ENSEMBLES={strings4:{label:'弦樂四重奏',insts:['violin','violin','viola','cello']},brass4:{label:'銅管四重奏',insts:['trumpet','horn','trombone','tuba']},winds4:{label:'木管四重奏',insts:['flute','oboe','clarinet','bassoon']}},
+const ENSEMBLES={strings4:{label:'弦樂四重奏',insts:['violin','violin','viola','cello']},brass4:{label:'銅管四重奏',insts:['trumpet','horn','trombone','tuba']},winds4:{label:'木管四重奏',insts:['flute','oboe','clarinet','bassoon']},retro4:{label:'復古電玩四重奏',insts:['chip_lead','chip_harm','chip_mid','chip_bass']}},
  ensembleInsts=(parts,insts)=>{const avg=pt=>pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:-Infinity,
   order=parts.map((_,i)=>i).filter(i=>!parts[i].drum).sort((a,b)=>avg(parts[b])-avg(parts[a])),n=order.length,out=Array(parts.length).fill('');
   order.forEach((pi,r)=>{out[pi]=insts[n<2?0:Math.round(r*(insts.length-1)/(n-1))]});return out};
@@ -946,13 +949,15 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  /* one line for the player (2026-11-21): whether this song plays real recordings or the synth, so a report of an odd
     sound from a phone can tell the two apart from a screenshot */
  statusText(){if(!this.fl)return'';const main=k=>isChoir(k)?CHOIR_ORDER.map(s=>CHOIR[k][s]):[k],insts=[...new Set(this.enabled.map((_,i)=>baseOf(this.partInst(i))))].filter(k=>main(k).every(s=>SAMPLE_SETS[s]));
+  /* 復古電玩是即時合成：只選它時沒有錄音可數，不能說成「全部是真樂器錄音」 */
+  const retro=this.enabled.some((_,i)=>RETRO[baseOf(this.partInst(i))]),rt=retro?'復古電玩即時合成，不用下載':'';if(!insts.length&&rt)return rt;
   const fail=insts.filter(k=>main(k).some(s=>this.sampleFail[s]&&!this.samples[s]));if(fail.length)return'載入失敗，改用合成音：'+fail.map(instLabel).join('、');
   if(insts.some(k=>main(k).some(s=>this.samplesLoading[s])))return'正在載入音色…';
   if(insts.some(k=>main(k).some(s=>!this.samples[s])))return'按播放時載入音色';
   /* 數的是這首實際用的音色（輕量版鋼琴只載 LITE_SETS）；用 baseOf 數會把它當完整鋼琴，永遠說還有錄音要補（2026-12-20，backlog #45） */
   const used=[...new Set(this.enabled.map((_,i)=>this.partInst(i)))].filter(k=>insts.includes(baseOf(k))),
    extra=[...new Set(used.flatMap(setsFor))].filter(k=>SAMPLE_SETS[k]&&!this.samples[k]&&laterSet(k)).length;
-  return extra?`真樂器錄音（另有 ${extra} 套力度、輪替錄音會在暫停時補上）`:'全部是真樂器錄音'},
+  return(extra?`真樂器錄音（另有 ${extra} 套力度、輪替錄音會在暫停時補上）`:'全部是真樂器錄音')+(rt?'；'+rt:'')},
  loadSamples(){this.releaseUnused();const need=this.needsSamples();return Promise.all(need.filter(k=>!laterSet(k)).map(k=>this.loadSet(k))).then(()=>{
   this.loadLater()})},
  /* the extra velocity layers and alternates (several MB to decode on top of the playing song) load only while nothing
@@ -1134,6 +1139,11 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  glideOf(n,when,dur,inst,inst0,p){if(!GLIDE.on||!n.v2||inst0!=='choir'||dur<GLIDE.min)return null;
   const path=n.v2.filter(v=>{const k=this.sungSec(inst0,n.part,p,v);return k!==inst&&/^(ee|eh|oh|oo)_/.test(k)});if(!path.length)return null;
   const len=Math.min(GLIDE.len,dur*GLIDE.part),st=len/path.length;return{path,at:path.map((_,i)=>when+dur-len+i*st),xf:st*GLIDE.xf}},
+ /* 復古電玩的一個音（chip.js）：voice() 先把 g 設成 0，模組的每一層自己管音量 */
+ retroVoice(inst,n,f,when,dur,vel,g,oscs){g.gain.setValueAtTime(1,when);return HC.playNote(this.ctx,g,RETRO[inst],f,when,dur,vel,this.retroGap(n),oscs)},
+ /* 同一聲部下一個音幾秒後開始（復古電玩的釋放在那裡切掉：一個聲道一次一個音）；同時開始的和弦音不算；null＝後面沒有 */
+ retroGap(n){const ns=this.fl.notes;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<=n.s)lo=m+1;else hi=m}
+  for(let i=lo;i<ns.length&&i<lo+256;i++)if(ns[i].part===n.part)return(ns[i].s-n.s)/S.settings.tempo;return null},
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;if(this.partInst(n.part)==='drums')return this.drumVoice(n,when,dest);
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
@@ -1177,7 +1187,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    /* the second group's own colour (CHOIR_CAST.bright), then the vowel tone like the first group */
    let bs=null;if(cast&&Math.abs(cast.bright)>.05){bs=c.createBiquadFilter();bs.type='highshelf';bs.frequency.value=C.f;bs.gain.value=cast.bright;bs.connect(tgt);eg.connect(bs)}else eg.connect(tgt);
    eStop=this.sampleVoice(inst,p,vel*dk.side,when+lag,end,eg,eo,damp,v0,{other:true,cents:ec,distinct:!!dk.distinct,...art});if(eStop)eo.forEach(o=>{o.start(when+lag,o.offsetSec||0);o.stop(eStop);o.onended=()=>{try{eg.disconnect();if(bs)bs.disconnect()}catch(e){}}});else{eg.disconnect();if(bs)bs.disconnect();eg=null}}
-  if(sp)stopAt=sp;else switch(inst0){
+  if(sp)stopAt=sp;else if(RETRO[inst0])stopAt=this.retroVoice(inst0,n,f,when,dur,vel,g,oscs);else switch(inst0){
   case 'piano':{osc('triangle',f,1);osc('sine',f*2,.28);osc('sine',f*3,.08);const pk=.34*vel,dec=Math.max(.5,2.6-f/500);
    g.gain.linearRampToValueAtTime(pk,when+.006);g.gain.setTargetAtTime(0,when+.006,dec/3);g.gain.setTargetAtTime(0,end,.07);break}
   case 'epiano':{const car=osc('sine',f,1),mod=c.createOscillator(),mg=c.createGain();mod.frequency.value=f;mg.gain.setValueAtTime(f*1.4,when);mg.gain.setTargetAtTime(f*.15,when,.25);mod.connect(mg).connect(car.frequency);oscs.push(mod);

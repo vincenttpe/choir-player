@@ -172,7 +172,7 @@ def main(bsg: Path, site: Path):
     for old, new in GLOBAL:
         ex = ex.replace(old, new)
     (site / "js/expression.js").write_text(ex, encoding="utf-8")
-    for f in ["js/sample-tune.js", "js/theme-early.js", "hymnal.css", "room-ir.mp3", "room-chapel.mp3",
+    for f in ["js/sample-tune.js", "js/chip.js", "js/theme-early.js", "hymnal.css", "room-ir.mp3", "room-chapel.mp3",
               "fonts/NotoMusic-Regular.ttf"]:
         (site / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(src / f, site / f)

@@ -14,7 +14,8 @@ SITE = ROOT / "site"
 
 # 選單上的樂器（詩班、鋼琴、管風琴、弦樂、木管、銅管），以及它們背景載入的力度層、踏板、低音提琴
 INSTS = ["choir", "oo", "piano", "piano_lite", "organ", "organ_soft", "strings", "violin", "viola", "cello",
-         "flute", "oboe", "clarinet", "bassoon", "brass", "trumpet", "horn", "trombone", "tuba"]
+         "flute", "oboe", "clarinet", "bassoon", "brass", "trumpet", "horn", "trombone", "tuba",
+         "chip_lead", "chip_harm", "chip_mid", "chip_bass", "chip_duo"]  # chip_*：復古電玩，即時合成（js/chip.js），沒有取樣
 SETS = ["piano", "piano_p", "piano_f", "piano2", "piano_p2", "piano_rel", "organ", "organ_ped", "organ_soft",
         "strings", "strings_f", "violin", "viola", "cello", "contrabass", "flute", "flute_f", "oboe",
         "clarinet", "clarinet_f", "bassoon", "brass", "brass_f", "trumpet", "horn", "horn_f", "trombone", "tuba"]

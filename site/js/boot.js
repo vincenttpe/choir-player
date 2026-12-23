@@ -174,6 +174,12 @@ async function start() {
     } catch (_e) {
         window.HymnalSampleTune = null;   // 校正載不到就照原樣播
     }
+    // 復古電玩音色（chip.js，2026-12-23）：即時合成，不用下載；載不到時這幾種音色照合成預設音播，不擋播放器
+    try {
+        window.HymnalChip = await import(`./chip.js?v=${encodeURIComponent(VERSION)}`);
+    } catch (_e) {
+        window.HymnalChip = null;
+    }
     // 表情與時間軸（expression.js，2026-12-19 和聲詩歌本自 hymnal.js 拆出）：hymnal.js 一開始就要用，載不到就不能播
     try {
         window.HymnalExpression = await import(`./expression.js?v=${encodeURIComponent(VERSION)}`);
