@@ -12,7 +12,9 @@
 8. 詮釋清單 site/interp/index.json 和 interpretations/*.json 一致，每套詮釋都有每首曲子的 MIDI，而且讀得出來。
 9. 開啟本機樂譜檔的轉換（site/js/local-score.js）通過 tools/test_local_score.mjs。
 10. 開本機 MIDI 檔時照 GM 樂器、第 10 聲道打擊樂播放（hymnal.js）通過 tools/test_midi_gm.mjs。
-11. index.html 裡程式檔的版本號（?v=）和 site/ 的內容一致，更新後瀏覽器才不會繼續用快取裡的舊程式。
+11. index.html 裡程式檔的版本號（?v=）和 site/ 的內容一致，更新後瀏覽器才不會繼續用快取裡的舊程式；
+    sw.js 的離線檔案清單和 site/ 的內容一致。
+12. 離線使用（site/sw.js、site/js/offline.js）通過 tools/test_offline.mjs。
 
 只用 Python 標準函式庫與 node；不需要 mido。
 用法：python3 tools/check_site.py
@@ -22,8 +24,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from add_lyric_vowels import CATALOG, smf_read, track_name  # noqa: E402
-from stamp_version import site_version, stamped  # noqa: E402
-from update_catalog_samples import SITE, version  # noqa: E402
+from stamp_version import OFFLINE, offline_files, site_version, stamped  # noqa: E402
+from update_catalog_samples import SITE, size, version  # noqa: E402
 
 VOICES = {"Soprano", "Soprano 1", "Soprano 2", "Alto", "Tenor", "Bass"}
 errors = []
@@ -37,7 +39,7 @@ def fail(msg):
 def catalog():
     js = CATALOG.read_text(encoding="utf-8")
     out = {}
-    for name in ("HYMNAL_CATALOG", "HYMNAL_SAMPLES", "HYMNAL_SAMPLES_VERSION", "HYMNAL_INSTS"):
+    for name in ("HYMNAL_CATALOG", "HYMNAL_SAMPLES", "HYMNAL_SAMPLES_VERSION", "HYMNAL_SAMPLES_SIZE", "HYMNAL_INSTS"):
         m = re.search(rf"^window\.{name}=(.*);$", js, flags=re.M)
         if not m:
             fail(f"catalog.js 缺少 {name}")
@@ -63,7 +65,7 @@ def check_songs(songs):
     print(f"✓ {len(songs)} 首曲子的 MIDI")
 
 
-def check_samples(samples, versions):
+def check_samples(samples, versions, sizes):
     root = SITE / "samples"
     on_disk = {p.name for p in root.iterdir() if p.is_dir()}
     for extra in sorted(on_disk - set(samples)):
@@ -80,6 +82,8 @@ def check_samples(samples, versions):
             fail(f"音色 {inst} 的音高清單和資料夾不同（要跑 update_catalog_samples.py）")
         if versions.get(inst) != v:
             fail(f"音色 {inst} 的版本雜湊不符（目錄 {versions.get(inst)}，檔案 {v}；要跑 update_catalog_samples.py）")
+        if sizes.get(inst) != size(d, keys):
+            fail(f"音色 {inst} 的下載大小不符（要跑 update_catalog_samples.py）")
         files += len(keys)
     print(f"✓ {len(samples)} 套音色、{files} 個取樣檔")
 
@@ -102,7 +106,7 @@ def check_js():
     if not node:
         fail("找不到 node，無法檢查 JavaScript 語法")
         return
-    js = sorted((SITE / "js").glob("*.js")) + [CATALOG]
+    js = sorted((SITE / "js").glob("*.js")) + [CATALOG, SITE / "sw.js"]
     for f in js:
         r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
         if r.returncode:
@@ -214,7 +218,25 @@ def check_interp(songs):
 
 
 
+def check_offline():
+    """離線使用：sw.js 存檔、換版本、沒有網路時開頁，以及說明頁的下載（tools/test_offline.mjs）"""
+    node = shutil.which("node")
+    if not node:
+        return  # check_js 已經報過
+    test = Path(__file__).resolve().parent / "test_offline.mjs"
+    r = subprocess.run([node, str(test)], capture_output=True, text=True)
+    if r.returncode:
+        bad = [ln for ln in r.stdout.splitlines() if ln.startswith("FAIL")] or (r.stderr.strip().splitlines() or ["？"])[-1:]
+        for ln in bad:
+            fail(f"離線使用：{ln}")
+        return
+    print(f"✓ 離線使用（{sum(1 for ln in r.stdout.splitlines() if ln.startswith('ok'))} 項）")
+
+
 def check_stamp():
+    listed = OFFLINE.search((SITE / "sw.js").read_text(encoding="utf-8"))
+    if not listed or listed[0] != offline_files(SITE):
+        fail("sw.js 的離線檔案清單和 site/ 的內容不一致，請跑 python3 tools/stamp_version.py")
     now, want = stamped(SITE), site_version(SITE)
     if now != {want}:
         fail(f"index.html 的版本號 {sorted(now)} 和 site/ 的內容（{want}）不一致，請跑 python3 tools/stamp_version.py")
@@ -228,7 +250,7 @@ def main():
         check_songs(c["HYMNAL_CATALOG"])
         check_interp(c["HYMNAL_CATALOG"])
     if "HYMNAL_SAMPLES" in c and "HYMNAL_SAMPLES_VERSION" in c:
-        check_samples(c["HYMNAL_SAMPLES"], c["HYMNAL_SAMPLES_VERSION"])
+        check_samples(c["HYMNAL_SAMPLES"], c["HYMNAL_SAMPLES_VERSION"], c.get("HYMNAL_SAMPLES_SIZE") or {})
         if "HYMNAL_INSTS" in c:
             check_insts(c["HYMNAL_INSTS"], c["HYMNAL_SAMPLES"])
     check_js()
@@ -236,6 +258,7 @@ def main():
     check_midi_gm()
     check_template()
     check_font_licenses()
+    check_offline()
     check_stamp()
     if errors:
         print(f"\n{len(errors)} 個問題，不部署")

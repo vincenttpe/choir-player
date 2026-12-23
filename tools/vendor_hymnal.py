@@ -160,6 +160,19 @@ PATCHES += [
     ('\n  <p class="hint">僅供教會內部練唱使用，請勿公開發布。</p><div class="prog" id="afProg" hidden>', '\n  <div class="prog" id="afProg" hidden>'),
     ("做的是那一段連播 4 次。僅供教會內部練唱使用。</li>", "做的是那一段連播 4 次。</li>"),
 ]
+# 離線使用（2026-12-23，site/js/offline.js）：說明頁多一段；把引擎存音色的地方開給它用。
+# sets：現在的音色（含各首自己分聲部選的）在全部曲目會用到的錄音；詩班連母音、伴奏聲部的弦樂都算
+PATCHES += [
+    (' <h3>資料與備份</h3>', '${window.HymnalOffline?window.HymnalOffline.card():\'\'} <h3>資料與備份</h3>'),
+    ("toast:m=>toast(m)};\n window.dispatchEvent(",
+     """toast:m=>toast(m),sounds:{ok:()=>!!DB.db,label:()=>instLabel(S.settings.inst),all:()=>Object.keys(SAMPLE_SETS),
+  sets(){const e=ensOf(S.settings.inst),ks=new Set([...(e?e.insts:[instKey(S.settings.inst)||'piano_lite']),...Object.values(P.mixes).flatMap(m=>m.pinst||[]).concat(P.pinst||[]).filter(Boolean).map(instKey)]);
+   if([...ks].some(k=>CHOIR[k]))ks.add(voiceBacking());const out=[...ks].flatMap(setsFor);if(ks.has('choir'))for(const s of CHOIR_ORDER)for(const v of CHOIR_VOWELS)out.push(vowelSet(CHOIR.choir[s],v));return[...new Set(out)].filter(k=>SAMPLE_SETS[k])},
+  kept:k=>SAMPLE_CACHE.get(k,(window.HYMNAL_SAMPLES_VERSION||{})[k]||'').then(b=>!!b),fetch:k=>PACKS.get(k,(window.HYMNAL_SAMPLES_VERSION||{})[k]||''),
+  drop:k=>new Promise(r=>{try{const t=DB.db.transaction('kv','readwrite');t.objectStore('kv').delete(SAMPLE_CACHE.key(k));t.oncomplete=t.onerror=t.onabort=()=>r()}catch(e){r()}}),
+  stray:()=>new Promise(r=>{try{const q=DB.db.transaction('kv').objectStore('kv').getAllKeys();q.onsuccess=()=>r(q.result.filter(k=>typeof k==='string'&&k.startsWith('samples:')).map(k=>k.slice(8)).filter(k=>!SAMPLE_SETS[k]));q.onerror=()=>r([])}catch(e){r([])}})}};
+ window.dispatchEvent("""),
+]
 GLOBAL = [
     ("和聲詩歌本", APP),
     ("管理者（給你存取金鑰的人）", "維護者"),

@@ -192,6 +192,13 @@ async function start() {
     } catch (_e) {
         window.HymnalAudioFile = null;
     }
+    // 離線使用（offline.js 與 sw.js，2026-12-23）：載不到時說明頁沒有這一段，不擋播放器
+    try {
+        window.HymnalOffline = await import(`./offline.js?v=${encodeURIComponent(VERSION)}`);
+        window.HymnalOffline.setup(base, VERSION);
+    } catch (_e) {
+        window.HymnalOffline = null;
+    }
     // 表情與時間軸（expression.js，2026-12-19 和聲詩歌本自 hymnal.js 拆出）：hymnal.js 一開始就要用，載不到就不能播
     try {
         window.HymnalExpression = await import(`./expression.js?v=${encodeURIComponent(VERSION)}`);

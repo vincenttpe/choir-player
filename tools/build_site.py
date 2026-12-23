@@ -57,7 +57,7 @@ def main(midi_dir: Path, sample_dir: Path):
     for s in SETS:
         samples[s], versions[s] = pack(sample_dir, s)
         assert samples[s], s
-    from update_catalog_samples import version
+    from update_catalog_samples import size, version
     for s in CHOIR_SETS:
         samples[s], versions[s] = version(SITE / "samples" / s)
         assert samples[s], f"{s}：先執行 epic_choir_to_samples.py"
@@ -65,6 +65,7 @@ def main(midi_dir: Path, sample_dir: Path):
           f"window.HYMNAL_CATALOG={json.dumps(songs, ensure_ascii=False)};\n"
           f"window.HYMNAL_SAMPLES={json.dumps(samples)};\n"
           f"window.HYMNAL_SAMPLES_VERSION={json.dumps(versions)};\n"
+          f"window.HYMNAL_SAMPLES_SIZE={json.dumps({s: size(SITE / 'samples' / s, k) for s, k in samples.items()})};\n"
           f"window.HYMNAL_INSTS={json.dumps(INSTS)};\n")
     (SITE / "catalog.js").write_text(js, encoding="utf-8")
     from stamp_version import stamp
