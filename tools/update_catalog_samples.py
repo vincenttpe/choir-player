@@ -34,6 +34,8 @@ def main():
         js, n = re.subn(rf"^window\.{name}=.*;$", lambda _m: f"window.{name}={json.dumps(val)};", js, flags=re.M)
         assert n == 1, name
     path.write_text(js, encoding="utf-8")
+    from stamp_version import stamp
+    stamp(SITE)
     print(f"ok: {len(samples)} 套音色")
 
 

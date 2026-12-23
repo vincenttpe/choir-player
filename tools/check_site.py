@@ -12,6 +12,7 @@
 8. 詮釋清單 site/interp/index.json 和 interpretations/*.json 一致，每套詮釋都有每首曲子的 MIDI，而且讀得出來。
 9. 開啟本機樂譜檔的轉換（site/js/local-score.js）通過 tools/test_local_score.mjs。
 10. 開本機 MIDI 檔時照 GM 樂器、第 10 聲道打擊樂播放（hymnal.js）通過 tools/test_midi_gm.mjs。
+11. index.html 裡程式檔的版本號（?v=）和 site/ 的內容一致，更新後瀏覽器才不會繼續用快取裡的舊程式。
 
 只用 Python 標準函式庫與 node；不需要 mido。
 用法：python3 tools/check_site.py
@@ -21,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from add_lyric_vowels import CATALOG, smf_read, track_name  # noqa: E402
+from stamp_version import site_version, stamped  # noqa: E402
 from update_catalog_samples import SITE, version  # noqa: E402
 
 VOICES = {"Soprano", "Soprano 1", "Soprano 2", "Alto", "Tenor", "Bass"}
@@ -211,6 +213,15 @@ def check_interp(songs):
     print(f"✓ {len(index)} 套詮釋")
 
 
+
+def check_stamp():
+    now, want = stamped(SITE), site_version(SITE)
+    if now != {want}:
+        fail(f"index.html 的版本號 {sorted(now)} 和 site/ 的內容（{want}）不一致，請跑 python3 tools/stamp_version.py")
+    else:
+        print(f"✓ 程式版本號 {want}")
+
+
 def main():
     c = catalog()
     if "HYMNAL_CATALOG" in c:
@@ -225,6 +236,7 @@ def main():
     check_midi_gm()
     check_template()
     check_font_licenses()
+    check_stamp()
     if errors:
         print(f"\n{len(errors)} 個問題，不部署")
         sys.exit(1)

@@ -15,6 +15,8 @@ from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.util import Emu
 
+from stamp_version import stamp
+
 OUT = Path(__file__).resolve().parent.parent / "site" / "templates" / "ppt-template.pptx"
 W, H = 12192000, 6858000          # 16:9，和詩歌本範本、hymnal.js 的文字框位置相同
 BG = RGBColor(0xF4, 0xEF, 0xE6)   # 淺米色：深色歌詞與白色光暈都看得清楚
@@ -48,6 +50,7 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     prs.save(OUT)
     print(f"寫入 {OUT.relative_to(OUT.parent.parent.parent)}（{OUT.stat().st_size:,} 位元組）")
+    stamp(OUT.parent.parent)
 
 
 if __name__ == "__main__":

@@ -186,6 +186,12 @@ async function start() {
     } catch (_e) {
         window.HymnalChip = null;
     }
+    // 背景播放與做成音檔（audio-file.js，2026-12-23）：載不到時這兩項不出現，不擋播放器
+    try {
+        window.HymnalAudioFile = await import(`./audio-file.js?v=${encodeURIComponent(VERSION)}`);
+    } catch (_e) {
+        window.HymnalAudioFile = null;
+    }
     // 表情與時間軸（expression.js，2026-12-19 和聲詩歌本自 hymnal.js 拆出）：hymnal.js 一開始就要用，載不到就不能播
     try {
         window.HymnalExpression = await import(`./expression.js?v=${encodeURIComponent(VERSION)}`);

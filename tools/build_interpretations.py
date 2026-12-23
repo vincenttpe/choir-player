@@ -59,6 +59,8 @@ def main(score_dir: Path, messiah: Path, cmu: Path):
     order = {i["id"]: load_interp(ROOT / "interpretations" / f"{i['id']}.json").get("order", 99) for i in index}
     index.sort(key=lambda i: (i["id"] != "default", order[i["id"]], i["id"]))
     (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    from stamp_version import stamp
+    stamp(OUT.parent)
 
 
 if __name__ == "__main__":
