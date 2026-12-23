@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """依 site/samples/ 現有的音色資料夾，重寫 site/catalog.js 裡的音色清單（HYMNAL_SAMPLES、HYMNAL_SAMPLES_VERSION、
-HYMNAL_INSTS），曲目不動。換或加音色（例如 epic_choir_to_samples.py）之後執行，不必重跑 build_site.py。
+HYMNAL_SAMPLES_SIZE、HYMNAL_INSTS），曲目不動。換或加音色（例如 epic_choir_to_samples.py）之後執行，不必重跑 build_site.py。
 
 用法：python3 update_catalog_samples.py
 """
@@ -22,15 +22,22 @@ def version(folder: Path):
     return keys, h.hexdigest()[:12]
 
 
+def size(folder: Path, keys) -> int:
+    """一套音色的下載大小（位元組）；「離線使用」先告訴使用者要下載多少"""
+    return sum((folder / f"{k}.mp3").stat().st_size for k in keys)
+
+
 def main():
-    samples, versions = {}, {}
+    samples, versions, sizes = {}, {}, {}
     for d in sorted(p for p in (SITE / "samples").iterdir() if p.is_dir()):
         keys, v = version(d)
         if keys:
-            samples[d.name], versions[d.name] = keys, v
+            samples[d.name], versions[d.name], sizes[d.name] = keys, v, size(d, keys)
     path = SITE / "catalog.js"
     js = path.read_text(encoding="utf-8")
-    for name, val in [("HYMNAL_SAMPLES", samples), ("HYMNAL_SAMPLES_VERSION", versions), ("HYMNAL_INSTS", INSTS)]:
+    for name, val in [("HYMNAL_SAMPLES", samples), ("HYMNAL_SAMPLES_VERSION", versions), ("HYMNAL_SAMPLES_SIZE", sizes), ("HYMNAL_INSTS", INSTS)]:
+        if f"\nwindow.{name}=" not in js:   # 舊的 catalog.js 還沒有這一行
+            js = js.rstrip("\n") + f"\nwindow.{name}=null;\n"
         js, n = re.subn(rf"^window\.{name}=.*;$", lambda _m: f"window.{name}={json.dumps(val)};", js, flags=re.M)
         assert n == 1, name
     path.write_text(js, encoding="utf-8")

@@ -41,7 +41,7 @@ python3 tools/update_catalog_samples.py                                      # �
 python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
 python3 tools/build_interpretations.py build/mid <Messiah 資料夾> <cmudict.dict>  # 預設以外的詮釋：site/interp/（畫面右上角的選單）
 python3 tools/make_ppt_template.py                                           # 歌單輸出投影片的內建範本（需要 python-pptx）
-python3 tools/stamp_version.py                                               # 手改 site/ 的檔案之後：更新 index.html 的版本號，瀏覽器才會換成新檔
+python3 tools/stamp_version.py                                               # 手改 site/ 的檔案之後：更新 index.html 的版本號與 sw.js 的檔案清單，瀏覽器才會換成新檔
 python3 tools/check_site.py                                                  # 發布前檢查（GitHub 部署前也會跑）
 ```
 
@@ -75,11 +75,12 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/js/boot.js` | 獨立版的啟動程式，設定曲目來源、版權說明、音色與投影片範本的讀取 |
 | `site/js/expression.js` | 表情與時間軸（每個音何時起、多長、多大聲；2026-12-19 和聲詩歌本自 hymnal.js 拆出的 ES module），由 `tools/vendor_hymnal.py` 一起複製；打擊樂不進表情的修改套在這支。`boot.js` 在載入 hymnal.js 之前 import 它 |
 | `site/js/audio-file.js` | 背景播放與「做成音檔」：用同一個播放引擎先把整首（或反覆的那一段）算成音檔（2026-12-23 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。`boot.js` 載入；載不到時這兩項不出現 |
+| `site/sw.js`、`site/js/offline.js` | 離線使用（2026-12-23）：`sw.js` 把音色以外的檔案存在使用者的裝置（檔案清單與雜湊由 `tools/stamp_version.py` 寫進去，請勿手改）；`offline.js` 是「說明」頁的「離線使用」，按了才把現在的音色全部下載，存在播放引擎自己的 IndexedDB。測試在 `tools/test_offline.mjs` |
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改；開本機 MIDI 時照 GM 樂器與第 10 聲道打擊樂播放的修改，測試在 `tools/test_midi_gm.mjs`（測試的 MIDI 在測試程式裡自己寫，不放任何現成的曲子） |
 | `site/js/local-score.js` | 開啟本機樂譜檔：把使用者選的 MusicXML（含 .mxl）轉成 MIDI，只在瀏覽器裡讀，不上傳、不存；測試在 `tools/test_local_score.mjs`（測試樂譜 `tools/fixtures/` 只放公共領域的曲子） |
 | `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |
 | `tools/sound_check/` | 自動試聽檢查：在 Node 裡用播放引擎算出聲音再量（`render.mjs` 算、`metrics.mjs` 量、`check.mjs` 比對、`baseline.json` 是上次確認過的數字） |
-| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`vsco_percussion_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`build_interpretations.py`、`make_ppt_template.py`、`stamp_version.py`（網址版本號，產生 `site/` 檔案的腳本跑完會自己呼叫）、`check_site.py`、`test_local_score.mjs`、`test_midi_gm.mjs`、`vendor_hymnal.py` |
+| `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`vsco_percussion_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`build_interpretations.py`、`make_ppt_template.py`、`stamp_version.py`（網址版本號，產生 `site/` 檔案的腳本跑完會自己呼叫）、`check_site.py`、`test_local_score.mjs`、`test_midi_gm.mjs`、`test_offline.mjs`、`vendor_hymnal.py` |
 | `interpretations/` | 詮釋檔：`default.json`（網站預設，MIDI 在 catalog.js）與練唱、室內合唱、大型合唱、抒情四套（`extends` 預設，只寫不同處；`build_interpretations.py` 產生 `site/interp/`，播放器右上角選了才下載） |
 | `data/messiah.json` | 21 首合唱的曲名、調性、拍號、英文歌詞與和合本經文 |
 | `build/` | 重新產生時的中間檔，不進版控 |

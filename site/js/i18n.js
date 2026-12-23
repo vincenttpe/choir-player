@@ -160,6 +160,20 @@
         '還有一個下載確認視窗沒有關閉，請先處理它': 'Another download prompt is still open. Please close it first.', '這個畫面無法下載檔案。請改用 Safari（iPhone）或 Chrome 開啟詩歌本再下載。': 'Files cannot be downloaded here. Please open this site in Safari (iPhone) or Chrome.',
         '有超過 22 字的句子，投影片上會自動換行。': 'some lines are longer than 22 characters and will wrap on the slide.', '副歌': 'Chorus',
         // 說明頁
+        // 離線使用（offline.js）
+        '離線使用': 'Use offline', '停止下載': 'Stop downloading', '刪除存下的音色': 'Delete saved sounds', '下載進度': 'Download progress',
+        '這個瀏覽器不能把網頁存下來，沒有網路時打不開。': 'This browser cannot save the page, so it will not open without the internet.',
+        '手機開著「省流量」，所以沒有把網頁存下來；關掉後再開一次，就會存好。': 'Data saver is on, so the page was not saved. Turn it off and open the page again to save it.',
+        '正在把網頁和曲目存到這台裝置…': 'Saving the page and songs to this device…',
+        '網頁、曲目和詮釋已經存在這台裝置，沒有網路也能打開。': 'The page, songs and interpretations are saved on this device and open without the internet.',
+        '這次沒有把網頁存好，下次有網路時打開會再試一次。': 'The page was not saved this time. It will try again the next time you open it online.',
+        '這個瀏覽器不能存音色，播放時要有網路。': 'This browser cannot save sounds, so playing needs the internet.',
+        '播過的音色會自動存下來。換了音色要再下載一次。iPhone 的 Safari 如果很多天沒開這個網站，可能會清掉存下的東西，練唱前請先開一次確認。':
+            'Sounds you have played are saved automatically. If you change the sound, download again. Safari on iPhone may clear what is saved if you have not opened this site for many days, so open it once to check before practice.',
+        '已停止。存好的部分會留著，下次從這裡接著下載。': 'Stopped. What was saved stays, and the next download continues from here.',
+        '這台裝置的空間不夠，沒有全部存好。': 'There is not enough space on this device, so not everything was saved.',
+        '下載中斷了。存好的部分會留著，有網路時再按一次就會接著下載。': 'The download was interrupted. What was saved stays; press again when you are online to continue.',
+        '已刪除存下的音色。': 'Saved sounds deleted.',
         '關於': 'About', '找歌': 'Finding songs', '搜尋': 'Search', '看譜與移調': 'Score and transposing', '練唱': 'Practicing', '從某一小節練': 'Start from any bar', '排主日歌單': 'Planning a service', '意見回饋': 'Feedback', '資料與備份': 'Data and backup', '版權說明': 'Credits and licenses',
         '當用詩章、頌詞、靈歌，彼此對說，口唱心和地讚美主。': 'Speaking to yourselves in psalms and hymns and spiritual songs, singing and making melody in your heart to the Lord;', '以弗所書 5:19（和合本）': 'Ephesians 5:19 (KJV)',
         '：輸入編號、歌名、作者或歌詞裡的一句話。編號完全相同的排最前，接著是歌名，最後才是只在歌詞裡出現的歌（會顯示命中的那一句）。每一列右邊是這首歌的調性。':
@@ -248,6 +262,9 @@
     /* 夾著歌名、數字的句子：$1 照抄，{1} 再翻一次 */
     const n1 = (n, w) => `${n} ${w}${+n === 1 ? '' : 's'}`;
     const R = [
+        [/^音色「(.+)」是即時合成，不用下載。$/, 'The “{1}” sound is generated live, so there is nothing to download.'], [/^音色「(.+)」已經存好，每一首都能離線播放。$/, 'The “{1}” sound is saved. Every song plays offline.'],
+        [/^音色「(.+)」：要讓每一首都能離線播放，還要下載約 ([\d.]+) MB。$/, 'To play every song offline with the “{1}” sound, download about $2 MB more.'],
+        [/^下載音色（約 ([\d.]+) MB）$/, 'Download sounds (about $1 MB)'], [/^「(.+)」存好了。$/, '“{1}” is saved.'],
         [/^([A-Ga-g][♭♯b#]?) 大調$/, '$1 major'], [/^([A-Ga-g][♭♯b#]?) 小調$/, '$1 minor'], [/^(\d+\/\d+) 拍$/, '$1'],
         [/^調性 (.+)$/, 'Key: {1}'], [/^練唱設定：(.+)$/, 'Practice settings: {1}'], [/^原速 (\d+)$/, 'Original $1'], [/^升 (\d+)$/, 'up $1'], [/^降 (\d+)$/, 'down $1'],
         [/^(.+ [大小]調)（([升降] \d+)：(.+)）$/, '{1} ({2}: {3})'], [/^移調([升降] \d+)，(.+)$/, 'Transposed {1} to {2}'], [/^移調([升降] \d+)$/, 'Transposed {1}'], [/^（?已([升降] \d+)）?$/, 'transposed {1}'],
