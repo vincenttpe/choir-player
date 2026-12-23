@@ -21,10 +21,22 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="hymnal.css?v=1">
 <script src="js/theme-early.js?v=1"></script>
+<script src="js/i18n.js?v=1"></script>
 <style>/* 詮釋選單（js/boot.js）；hymnal.css 由 vendor_hymnal.py 產生，不放這裡 */
 .top .interp{flex:none;display:flex}
 .top .interp select{max-width:8.5em;min-height:var(--ctl-sm);padding:0 var(--space-3);border-radius:var(--radius-sm);border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--cover-ink);font:inherit;font-size:var(--fs-3)}
 .top .interp option{color:var(--ink);background:var(--surface)}
+.top .langbtn{flex:none;min-width:var(--ctl-sm);min-height:var(--ctl-sm);padding:0 var(--space-3);border-radius:var(--radius-sm);border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--cover-ink);font:inherit;font-size:var(--fs-3);white-space:nowrap}
+@media (hover:hover){.top .langbtn:hover{background:var(--cover-hover)}}
+/* 英文字比中文長：分頁標題不加寬字距、字小一點 */
+html[lang=en] .top h1{letter-spacing:0;font-size:var(--fs-5)}
+@media (max-width:360px){html[lang=en] .top .interp select{max-width:6em}html[lang=en] .top h1{font-size:var(--fs-4)}}
+html[lang=en] .quick{width:0;min-width:100%}   /* 不讓長的樂器名把設定框撐出畫面 */
+html[lang=en] .solo{width:auto;padding:0 var(--space-3)}
+html[lang=en] .part[aria-pressed="false"]::after{content:"Off";content:"Off"/""}
+/* 英文版給不懂中文的人用：沒有歌詞的語言鍵、中文歌名與歌詞的欄位、啟應文（要用啟／應／齊標示）不顯示 */
+html[lang=en] :is(.lyrbar .chip.none,.pladd [data-t=reading],.field:has(#f-tcht,#f-tchs,#f-ly-cht,#f-ly-chs,#f-ly-yue,#f-ly-tw)){display:none}
+html[lang=en] .field:has(#f-teng){grid-column:1/-1}
 </style>
 </head>
 <body>

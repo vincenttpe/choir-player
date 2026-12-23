@@ -1246,7 +1246,7 @@ document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='hidden'){if(P.playing){P.pause();P.bgPaused=true}P.dropCtx();return}
  if(P.bgPaused){P.bgPaused=false;toast('切到其他 App 或分頁時已自動暫停，按播放繼續')}});
 function media(){try{if(!('mediaSession' in navigator)||!P.song)return;
- navigator.mediaSession.metadata=new MediaMetadata({title:titleOf(P.song),artist:'合唱分部練唱',album:P.queue.name||''});
+ navigator.mediaSession.metadata=new MediaMetadata({title:titleOf(P.song),artist:HT('合唱分部練唱'),album:P.queue.name||''});
  navigator.mediaSession.setActionHandler('play',()=>P.play());navigator.mediaSession.setActionHandler('pause',()=>P.pause());
  navigator.mediaSession.setActionHandler('nexttrack',()=>P.next());navigator.mediaSession.setActionHandler('previoustrack',()=>P.prev());navigator.mediaSession.setActionHandler('stop',()=>P.stop())}catch(e){}}
 let rafOn=false;
@@ -1949,7 +1949,7 @@ function deviceInfo(){const ua=navigator.userAgent;
 function placeOf(v){if(v.name==='song'){const s=getSong(v.id);return s?`詩歌 ${s.no||''} ${titleOf(s)}・${({lyrics:'歌詞',score:'歌譜',video:'影片',info:'資訊'})[S.songTab]||''}`:'詩歌'}
  if(v.name==='pl'||v.name==='plitem'){const p=S.playlists.find(x=>x.id===v.id);return '歌單 '+(p?p.name:'')}
  return ({songs:'詩歌列表',pls:'歌單列表',edit:'新增／編輯詩歌'})[v.name]||v.name}
-function openFeedback(){const info=deviceInfo();
+function openFeedback(){const info=HT(deviceInfo());
  if(CFG.feedbackUrl){const url=CFG.feedbackUrl.includes('INFO')?CFG.feedbackUrl.replace('INFO',encodeURIComponent(info)):CFG.feedbackUrl;
   const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();return}
  /* 2026-11-22: in BSG the feedback goes to the server (HymnalAPI.feedback → data/feedback/); before, with no config.js,
@@ -2223,7 +2223,7 @@ function vItem(p,i){const it=p.songs[i];
   <div class="lyrbar"><span></span><div class="row"><button class="icon-btn icon-btn--bordered" data-act="fs" data-d="-2" aria-label="A− 縮小字體">A−</button><button class="icon-btn icon-btn--bordered" data-act="fs" data-d="2" aria-label="A＋ 放大字體">A＋</button><button class="icon-btn icon-btn--bordered" data-act="itemedit" data-i="${i}" aria-label="編輯${ITEM_KIND[it.type]||'程序'}" title="編輯">${IC.edit}</button></div></div>
   ${it.text?`<article class="itembody" id="lyr" style="font-size:${S.fontSize}px">${itemBodyHTML(it)}</article>`:`<div class="empty">這一項沒有內容。<br>按這一列最右邊的鉛筆圖示，可以加入說明文字。</div>`}`}
 /* add or edit an item in a bottom sheet; i = -1 adds to the end */
-function itemForm(pl,type,i){const it=i>=0?pl.songs[i]:{type,title:type==='prayer'?'禱告':'',text:''},k=ITEM_KIND[type]||'程序';
+function itemForm(pl,type,i){const it=i>=0?pl.songs[i]:{type,title:type==='prayer'?HT('禱告'):'',text:''},k=ITEM_KIND[type]||'程序';
  const el=sheet(`<h3>${i>=0?'編輯':'加入'}${k}</h3><form class="form" id="itf" novalidate><div class="field"><label for="it-title">標題</label><input id="it-title" maxlength="40" value="${esc(it.title)}" placeholder="${type==='reading'?'例：詩篇 96':type==='prayer'?'例：禱告':'例：講道、聖餐、報告、奉獻'}"></div>
   <div class="field"><label for="it-text">${type==='reading'?'經文':'內容（可留白）'}</label><textarea id="it-text" class="sharebox ${type==='reading'?'textarea--tall':'textarea--medium'}">${esc(it.text||'')}</textarea></div>
   ${type==='reading'?'<p class="hint">每行開頭寫「啟：」「應：」或「齊：」，會分別標示領讀、會眾、同聲。</p>':''}
@@ -2406,7 +2406,7 @@ const UI={full:false,
   /* filled gold is this page's own play button; the last song's button steps down to an outline */
   $('#miniPlay').classList.toggle('icon-btn--filled',!other);$('#miniPlay').classList.toggle('icon-btn--bordered',other);$('#miniPlay').setAttribute('aria-label',`${P.active()?'暫停':other?'繼續播放':'播放'}《${titleOf(P.song)}》`);
   if(this.full)this.fillFull();this.progress()},
- soundStatus(){const el=$('#sstat');if(el){const t=P.statusText();if(el.textContent!==t)el.textContent=t}},
+ soundStatus(){const el=$('#sstat');if(el){const t=HT(P.statusText());if(el.textContent!==t)el.textContent=t}},
  progress(){if(!P.song)return;this.soundStatus();const dur=P.fl?P.fl.dur:0,t=P.now(),pc=dur?Math.min(1,t/dur):0;$('#miniBar').style.width=(pc*100)+'%';
   if(this.full&&!this.dragging){const r=$('#seek');if(r){r.value=Math.round(pc*1000);$('#tcur').textContent=fmt(t/S.settings.tempo);$('#ttot').textContent=fmt(dur/S.settings.tempo);
    r.setAttribute('aria-valuetext',`${fmt(t/S.settings.tempo)}／${fmt(dur/S.settings.tempo)}`)}}}, /* a screen reader says 1:03／2:42, not 375 */
@@ -2496,7 +2496,9 @@ function fromHex(h){const b=new Uint8Array(h.length/2);for(let i=0;i<b.length;i+
 function plCode(p){const ok=id=>getSong(id)&&getSong(id).builtin;const o={n:p.name,s:plSongs(p).filter(ok)};
  if(p.songs.some(isItem))o.o=p.songs.filter(x=>isItem(x)||ok(x)).map(x=>isItem(x)?{t:x.type,ti:x.title,x:x.text||''}:x);
  return 'pl-'+toHex(JSON.stringify(o))}
-function shareText(p){const lines=p.songs.map(id=>{if(isItem(id)){const k=ITEM_KIND[id.type]||'程序';return id.type==='reading'&&!id.title.includes('啟應')?`${id.title}（${k}）`:id.title}const s=getSong(id);return s?`${s.no?s.no+' ':''}${titleOf(s)}`:''}).filter(Boolean).map((l,i)=>`${i+1}. ${l}`);
+const HT=x=>window.HYMNAL_T?window.HYMNAL_T(x):x;
+function shareText(p){return HT(shareTextZh(p))}
+function shareTextZh(p){const lines=p.songs.map(id=>{if(isItem(id)){const k=ITEM_KIND[id.type]||'程序';return id.type==='reading'&&!id.title.includes('啟應')?`${id.title}（${k}）`:id.title}const s=getSong(id);return s?`${s.no?s.no+' ':''}${titleOf(s)}`:''}).filter(Boolean).map((l,i)=>`${i+1}. ${l}`);
  let link='';try{if(window.top===window&&/^https?:/.test(location.protocol))link='\n\n開啟歌單：'+location.href.split('#')[0]+'#'+plCode(p)}catch(e){}
  return `【${p.name}】\n${lines.join('\n')}\n\n在「合唱分部練唱」的歌單頁按「匯入歌單」，貼上這段文字即可加入：\n${plCode(p)}${link}`}
 function openShare(p){const txt=shareText(p),enc=encodeURIComponent(txt);
@@ -2593,7 +2595,7 @@ function pickPlaylist(songId){
   <div class="row actions"><button class="btn" data-no>取消</button></div>`); /* the only way out used to be Esc or the thin strip of scrim */
  el.querySelector('[data-no]').onclick=closeSheet;
  el.addEventListener('click',async e=>{const b=e.target.closest('[data-pick]');if(!b)return;let p;
-  if(b.dataset.pick==='new'){const name=await promptBox('新歌單名稱','新歌單','建立');if(!name)return;p={id:'p'+Date.now().toString(36),name,songs:[]};S.playlists.push(p)}
+  if(b.dataset.pick==='new'){const name=await promptBox('新歌單名稱',HT('新歌單'),'建立');if(!name)return;p={id:'p'+Date.now().toString(36),name,songs:[]};S.playlists.push(p)}
   else p=S.playlists.find(x=>x.id===b.dataset.pick);
   if(p.songs.includes(songId)){toast(`這首詩歌已在「${p.name}」裡`);return}
   p.songs.push(songId);save.pl();closeSheet();toast(`已加入「${p.name}」`);if(view().name==='pls')render()})}
@@ -2720,7 +2722,7 @@ main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');i
    if(P.song&&P.song.id===song.id){P.halt();P.song=null;P.fl=null;UI.player()}back();toast('已刪除詩歌')}break;
  case 'clearmidi':readDraftForm();S.draft.score=null;render();break;
  case 'clearimgs':readDraftForm();S.draft.images=[];render();break;
- case 'newpl':{const name=await promptBox('新歌單名稱','新歌單','建立');if(!name)return;const p={id:'p'+Date.now().toString(36),name,songs:[]};S.playlists.push(p);save.pl();go({name:'pl',id:p.id});break}
+ case 'newpl':{const name=await promptBox('新歌單名稱',HT('新歌單'),'建立');if(!name)return;const p={id:'p'+Date.now().toString(36),name,songs:[]};S.playlists.push(p);save.pl();go({name:'pl',id:p.id});break}
  case 'openpl':S.plEdit=false;go({name:'pl',id:b.dataset.id});break;
  case 'importpl':{const el=sheet(`<h3>匯入歌單</h3><p class="muted small">貼上朋友分享的整段文字或 pl- 開頭的代碼。</p><textarea class="sharebox" id="impTxt" aria-label="歌單代碼"></textarea><div class="row actions"><button class="btn" data-no>取消</button><button class="btn primary" data-yes>匯入</button></div>`);
   el.querySelector('[data-no]').onclick=closeSheet;el.querySelector('[data-yes]').onclick=()=>{const p=importPlFrom($('#impTxt').value,m=>fieldError($('#impTxt'),m));if(p){closeSheet();go({name:'pl',id:p.id})}};setTimeout(()=>$('#impTxt').focus(),60);break}
@@ -2777,7 +2779,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.innerHTML)closeSheet()
  await DB.open();storeWarn();
  const [pl,ed,us,st]=await Promise.all([DB.get('playlists'),DB.get('edits'),DB.get('userSongs'),DB.get('settings')]);
  if(Array.isArray(pl))S.playlists=pl;
- else S.playlists=[{id:'p-demo',name:'主日敬拜（範例）',songs:BASE.filter(hasScore).slice(0,3).map(s=>s.id)}];
+ else S.playlists=[{id:'p-demo',name:HT('主日敬拜（範例）'),songs:BASE.filter(hasScore).slice(0,3).map(s=>s.id)}];
  if(ed)S.edits=ed;if(Array.isArray(us))S.userSongs=us;
  if(st){const{lang,fontSize,...rest}=st;/* 表情預設改成開之前存下的 expr:false 不是使用者關的；親手切換過（exprSet）才照存的值 */if(!rest.exprSet)delete rest.expr;/* the old single transpose for every song can't be pinned on one song; it starts again from the original key */delete rest.transpose;delete rest.tr;Object.assign(S.settings,rest);S.settings.tr={};S.settings.inst=instKey(S.settings.inst);S.settings.interp=applyInterp(S.settings.interp);if(lang)S.lang=lang;if(fontSize)S.fontSize=fontSize}
  const h=decodeURIComponent(location.hash.slice(1)),hs=history.state;navReady=true;

@@ -6,10 +6,15 @@
 const VERSION = new URL(import.meta.url).searchParams.get('v') || '';
 const base = new URL('..', import.meta.url).href;   // 網站根目錄（GitHub Pages 的網址不在網域根目錄）
 
+/* 中英文切換（js/i18n.js，index.html 先載入）：語言鍵放在畫面上方；英文版的經文換成欽定本 */
+if (window.choirCatalog) window.choirCatalog(window.HYMNAL_CATALOG);
+if (window.choirLangButton) document.querySelector('.top .wrap').appendChild(window.choirLangButton());
+
 window.HYMNAL_BASE = base;
-window.HYMNAL_ACCESS = { export: true, print: true, home: false };
+// 輸出投影片只放中文歌詞，英文版不顯示
+window.HYMNAL_ACCESS = { export: window.CHOIR_LANG !== 'en', print: true, home: false };
 window.HYMNAL_ABOUT = '韓德爾《彌賽亞》合唱曲的分部練唱：每個聲部可以單獨聽、把自己的聲部放大，播放時帶有力度起伏、樂句與速度的表情。'
-    + '畫面右上角可以換詮釋（預設、練唱版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了會重新載入頁面，記在這台裝置。'
+    + '畫面右上角可以換詮釋（預設、練唱版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了馬上生效，記在這台裝置。'
     + '在「詩歌」頁按「開啟樂譜檔」，可以開自己電腦或手機上的 MusicXML（.musicxml、.mxl，例如用 MuseScore 匯出的）或 MIDI（.mid）來分部練唱：'
     + '檔案只在這台裝置的瀏覽器裡讀，不上傳、也不存起來，重新整理頁面後要再開一次。';
 window.HYMNAL_CREDIT_SHORT = '樂譜：Nicolas Sceaux 依 Chrysander 版（1902）打譜，Mutopia Project，CC BY 4.0。';
@@ -79,6 +84,7 @@ window.HymnalLocal = {
                 const r = await readScoreFile(f);
                 // gm：直接開的 MIDI 檔照檔案裡每個聲道的樂器（GM 編號）與第 10 聲道的打擊樂播；MusicXML 轉出的 MIDI 照原本的音色選單
                 const parts = P.openLocal({ title: r.title, file: f.name, midi: toB64(r.midi), meter: r.meter, key: r.key, gm: !!r.gm });
+                window.HymnalLocal.opened = true;   // 換語言會重新載入，這首就要再開一次（i18n.js 先問）
                 P.toast(`已開啟「${r.title}」：${parts.join('、')}${r.warnings.length ? `（${r.warnings.join('；')}）` : ''}`);
             } catch (e) {
                 P.toast((e && e.message) || '這個檔案讀不出來');
@@ -160,7 +166,7 @@ function interpPicker(list, current) {
         sel.title = it ? it.description || '' : '';
     };
     lab.appendChild(sel);
-    wrap.appendChild(lab);
+    wrap.insertBefore(lab, document.getElementById('langBtn'));
 }
 
 async function start() {
