@@ -33,7 +33,7 @@ export async function openPlayer() {
     vc.on('jsdomError', e => { if (!/Not implemented/.test(e.message)) errors.push(e.message); });
     const html = readFileSync(SITE + 'index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
     const w = new JSDOM(html, { url: 'https://site.test/?lang=zh', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc }).window;
-    Object.assign(w, { AudioContext: Live, OfflineAudioContext: Offline, Blob, MessageChannel, TextEncoder, TextDecoder, structuredClone, scrollTo() {},
+    Object.assign(w, { AudioContext: Live, OfflineAudioContext: Offline, Blob, Float32Array, MessageChannel, TextEncoder, TextDecoder, structuredClone, scrollTo() {},
         matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }) });
     w.ResizeObserver = w.IntersectionObserver = class { observe() {} disconnect() {} unobserve() {} };
     w.HTMLElement.prototype.scrollIntoView = () => {};
