@@ -135,6 +135,15 @@ PATCHES = [
      ',gp=gs&&gs.parts[i],gk=gp&&(gmSing(gp)&&gmChoir()||gmInst(gp.gm));if(gk)return gk;'),
     ('if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts)}',
      'if(this.choirFor!==sc){this.choirFor=sc;this.choirRk=choirRanks(parts);if(this.song&&this.song.gm)this.choirRk=this.choirRk.map((r,j)=>gmSing(parts[j])||r)}'),
+    # 中英文切換（2026-12-23）：畫面上的字由 site/js/i18n.js 換，這裡只處理不經過畫面、或每一刻都在比對的字
+    ("function shareText(p){", "const HT=x=>window.HYMNAL_T?window.HYMNAL_T(x):x;\nfunction shareText(p){return HT(shareTextZh(p))}\nfunction shareTextZh(p){"),
+    ("artist:'和聲詩歌本'", "artist:HT('和聲詩歌本')"),
+    ("const info=deviceInfo();", "const info=HT(deviceInfo());"),
+    ("const t=P.statusText();if(el.textContent!==t)", "const t=HT(P.statusText());if(el.textContent!==t)"),
+    ("promptBox('新歌單名稱','新歌單','建立');if(!name)return;p=", "promptBox('新歌單名稱',HT('新歌單'),'建立');if(!name)return;p="),
+    ("promptBox('新歌單名稱','新歌單','建立');if(!name)return;const p=", "promptBox('新歌單名稱',HT('新歌單'),'建立');if(!name)return;const p="),
+    ("name:'主日敬拜（範例）'", "name:HT('主日敬拜（範例）')"),
+    ("title:type==='prayer'?'禱告':''", "title:type==='prayer'?HT('禱告'):''"),
 ]
 # 表情與時間軸（2026-12-19 和聲詩歌本自 hymnal.js 拆成 expression.js，ES module）：flatten 在這支，
 # 打擊樂的修改改套在這裡。flatten 前面有 export，新的 drumNotes 要插在 export 之前，flatten 才照舊匯出

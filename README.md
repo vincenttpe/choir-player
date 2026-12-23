@@ -17,6 +17,12 @@ cd site && python3 -m http.server 8000
 
 程式碼依 MIT 授權；播放引擎改寫自作者的「和聲詩歌本」。
 
+## 中英文切換
+
+畫面右上角的「EN／中文」換語言，記在這台裝置；第一次來的人照瀏覽器語言，不是中文就顯示英文。要直接給英文版的網址就加 `?lang=en`（中文 `?lang=zh`）。
+英文對照在 `site/js/i18n.js`，播放引擎的字不改。同步新版引擎或改了介面文字之後，跑 `tools/test_english_ui.mjs`，它會把每個畫面走一遍，列出還是中文的字。
+英文版不顯示只對中文使用者有用的東西：沒有歌詞的語言鍵、中文歌名與歌詞欄位、啟應文、輸出投影片（只放中文歌詞）；經文用欽定本（KJV）。
+
 ## 開啟自己的樂譜
 「詩歌」頁的「開啟樂譜檔」可以開自己電腦或手機上的 MusicXML（`.musicxml`、`.xml`、`.mxl`）或 MIDI（`.mid`），
 同樣能分部、「獨」、「我的聲部」與換詮釋。檔案只在瀏覽器裡讀（`site/js/local-score.js` 轉成 MIDI），不上傳、不存起來，
@@ -44,6 +50,7 @@ python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         #
 python3 tools/build_interpretations.py build/mid <Messiah 資料夾> <cmudict.dict>  # 預設以外的詮釋：site/interp/（畫面右上角的選單）
 python3 tools/make_ppt_template.py                                           # 歌單輸出投影片的內建範本（需要 python-pptx）
 python3 tools/check_site.py                                                  # 發布前檢查（GitHub 部署前也會跑）
+NODE_PATH=$(npm root -g) node tools/test_english_ui.mjs                      # 英文版漏翻檢查（要有 playwright；加 --zh 走中文版）
 ```
 取樣 mp3 的檔名是 `{樂器}-{MIDI 音高}.mp3`；`site/samples/` 已附上轉好的檔案，只改詮釋時不必重做取樣。
 `tools/fix_hallelujah_kingdom.py` 只是把已產生的第 17 首改成新的詮釋檔會產生的力度，整個重跑時不需要。
