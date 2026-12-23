@@ -115,6 +115,29 @@ export function beatLevels(m){const q=v=>Math.round(v*12)/12;
   const k=Math.round(ph/unit);if(Math.abs(ph-k*unit)>1e-3)return 0;
   if(k===0)return 2;
   return (mt.top===4&&k===2)||(mt.top%3===0&&mt.top>3&&k%3===0)?1:0}}
+/* 預備拍（2026-12-23，backlog #46(b)）：從 b0 那一拍開始唱之前要敲的拍子，回傳 [{s 樂譜秒, lv 強弱（同 beatLevels）}]，由早到晚。
+   敲 bars 個完整小節，b0 在小節中間（弱起、從小節中間接著播）就再加這一小節 b0 之前的拍子：四拍子第 4 拍弱起、1 小節是
+   「1 2 3 4 1 2 3（唱）」。速度用 b0 那裡的，往前固定不變（漸慢不往前推）。六、九、十二拍太快時只敲大拍（COUNT.fast 秒）。
+   離 b0 不到 near 個拍子的不敲：人彈的 MIDI 起音差一點點，拍子不能貼著第一個音 */
+export const COUNT={fast:.3,near:.25};
+export function countBeats(m,T,b0,bars,tempo=1){if(!(bars>0))return[];
+ const ms=(m.meterMap&&m.meterMap.length?m.meterMap:[{b:0,top:m.tsTop||m.beats||4,unit:m.beatUnit||4}]).slice().sort((a,b)=>a.b-b.b);
+ let i=ms.length-1;while(i>0&&ms[i].b>b0+.05)i--;
+ const top=ms[i].top,unit=4/ms[i].unit,len=top*unit,spb=(T.toSec(b0+.01)-T.toSec(b0))*100,s0=T.toSec(b0),lv=beatLevels(m),q=Math.round(b0*12)/12;
+ let bar=q;for(let k=0;k<=len*12;k++)if(lv(q-k/12)===2){bar=q-k/12;break}
+ const step=top%3===0&&top>3&&unit*spb/tempo<COUNT.fast?3:1,out=[];
+ for(let k=0;;k+=step){const b=bar-bars*len+k*unit;if(b>b0-COUNT.near*unit*step)break;const p=k%top;
+  out.push({s:s0-(b0-b)*spb,lv:p===0?2:(top===4&&p===2)||(top%3===0&&top>3&&p%3===0)?1:0})}
+ return out}
+/* 給音（2026-12-23，backlog #46(c)）：從 sec（樂譜秒）開始唱之前要先聽到的音。chord 是開頭 span 拍裡聲部最齊的第一個和弦
+   （弱起常常只有一兩部先進，那幾個音不成和弦），每部一個音；mine 是 mine 那幾部各自的第一個音。skip(part) 為真的聲部
+   （伴奏）不算；全部都是伴奏就都算。sec 之後沒有音時回傳 null */
+export function pitchNotes(ns,sec,mine=[],skip=()=>false,span=4){
+ const all=ns.filter(n=>!n.drum),voc=all.filter(n=>!skip(n.part)),use=voc.length?voc:all,first=use.find(n=>n.s>=sec-1e-4);if(!first)return null;
+ let chord=[];for(const o of use){if(o.s<sec-1e-4||o.t>=first.t+span)continue;const by=new Map();
+  for(const n of use){if(n.s>o.s+.06)break;if(n.e>o.s+.1)by.set(n.part,n)}
+  if(by.size>chord.length)chord=[...by.values()]}
+ return{chord,mine:mine.map(p=>all.find(n=>n.part===p&&n.s>=sec-1e-4)).filter(Boolean)}}
 /* 同一拍上所有聲部乘同一個係數（n.ac），聲部之間的比例不變；強拍是 1，其餘往下減，不會比原本大聲。
    減多少看這一拍上最長的音（beatFull 秒以上減足，短的按比例少減），同一拍上各聲部仍是同一個係數；
    「同一拍」跟 beatLevels 一樣先對齊到 1/12 拍（有些 MIDI 是人彈的，各聲部起音差幾十分之一拍） */

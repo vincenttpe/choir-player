@@ -6,7 +6,7 @@ document.documentElement.lang=document.documentElement.lang||'zh-Hant';
 const $=(s,r=document)=>r.querySelector(s);
 const HX=window.HymnalExpression;if(!HX)throw new Error('expression.js 沒有載入（boot.js 應該先載入它）');
 /* 表情與時間軸在 expression.js（2026-12-19 拆出，backlog #43）；名稱照舊，flatten 帶上這裡的 bassUnder */
-const {INSTR_PART,PHRASE_GAP,tempoList,makeTime,EXPR,exprKnee,PHRASE,velGain,exprTempo,PLAIN,plainDyn,exprShape,beatLevels,exprBeats,SWELL,ccSwell,phraseNums,SUBJECT,subjectLift,LEAN,harmonyLean,ARCH,lineCuts,archLines,LINE,lineBreaths,phraseArch,ACCENT,hymnAccents}=HX,flatten=(m,expr)=>HX.flatten(m,expr,bassUnder);
+const {INSTR_PART,PHRASE_GAP,tempoList,makeTime,EXPR,exprKnee,PHRASE,velGain,exprTempo,PLAIN,plainDyn,exprShape,beatLevels,countBeats,pitchNotes,exprBeats,SWELL,ccSwell,phraseNums,SUBJECT,subjectLift,LEAN,harmonyLean,ARCH,lineCuts,archLines,LINE,lineBreaths,phraseArch,ACCENT,hymnAccents}=HX,flatten=(m,expr)=>HX.flatten(m,expr,bassUnder);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IC={
  stop:'<svg class="i i--solid" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>',
@@ -745,7 +745,7 @@ const PREFETCH={delay:1200};
 function defaultLang(){const l=(navigator.language||'zh-TW').toLowerCase();
  if(/^zh-(cn|sg|hans)/.test(l))return 'chs';if(/^zh-(hk|mo)/.test(l))return 'yue';if(l.startsWith('zh'))return 'cht';return 'eng'}
 const S={stack:[{name:'songs'}],tab:'songs',query:'',lang:defaultLang(),fontSize:21,songTab:'lyrics',editingLyric:false,plEdit:false,
- playlists:[],edits:{},userSongs:[],settings:{inst:'piano_lite',soft:false,expr:true,color:true,nums:false,mine:'',zoom:1,tempo:1,interp:'',bpm:{},tr:{},repeat:false},draft:null};
+ playlists:[],edits:{},userSongs:[],settings:{inst:'piano_lite',soft:false,expr:true,color:true,nums:false,mine:'',zoom:1,tempo:1,interp:'',countIn:0,countLoop:false,bpm:{},tr:{},repeat:false},draft:null};
 /* every save reports a write that didn't land: a toast right after the action (it replaces 已加入／已儲存) and a notice
    that stays under the header until that data is written. With no database at all the notice is already up from boot */
 const STORE_MSG={open:'這次的修改不會保存：這個瀏覽器沒有讓詩歌本使用儲存空間（例如私密瀏覽），之前存的歌單也讀不到。關掉頁面前，請到「說明」匯出備份。',
@@ -781,6 +781,16 @@ const videosOf=s=>[...(s.videos||[]),...(s.video?[{url:s.video,title:''}]:[])];
 /* 從頭播放時第一個音前留多少（秒，樂譜時間）。214 首裡 155 首以弱起開頭、前面是休止，4 首開頭有整小節空白
    （906 有 15 拍），按下播放要先安靜一段（101 約 3 秒）。留一點是給起音與人味的提前量（HUMAN.jitter）（2026-12-20，backlog #46） */
 const LEAD_IN={keep:.3};
+/* the AudioContext (2026-12-23, 播放器優化策略 item 10): 'playback' asks for a bigger output buffer, so a busy phone is less
+   likely to crackle (this player never needs an instant response), and 44.1 kHz is the rate of the recordings, so decoding
+   does not resample them and the decoded buffers take 8% less memory than at 48 kHz. A browser that refuses the options
+   gets a plain context, for the rest of the page: the room recording is cached and must fit the next context's rate */
+const CTX_OPTS={latencyHint:'playback',sampleRate:44100};let ctxPlain=false;
+function newCtx(AC){if(!ctxPlain)try{return new AC(CTX_OPTS)}catch(e){ctxPlain=true}return new AC()}
+/* count-in clicks by beat level (weak, medium, strong): [Hz, gain]; dry, through the master so 總音量 applies */
+const CLICK={tone:[[1100,.22],[1320,.3],[1760,.42]],dec:.055};
+/* 給音: the chord, a breath, then my part's first note (s) */
+const PITCH={at:.1,chord:2.2,gap:.35,mine:2,v:.5};
 const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:null,idx:0,playing:false,startSec:0,t0:0,pos:0,
  queue:{ids:[],i:0,name:''},enabled:[],vol:[],pinst:[],mixes:{},samples:{},sampleTune:{},sampleKeys:{},samplesLoading:{},timer:null,voices:new Set(),wake:null,
  ensure(){
@@ -789,7 +799,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(this.ctx&&this.ctx.state!=='running')this.dropCtx();
   if(!this.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC){toast('這個瀏覽器無法播放音樂，請改用新版 Safari 或 Chrome');return false}
    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-   this.ctx=new AC();const comp=this.ctx.createDynamicsCompressor();for(const k of ['threshold','ratio','knee','attack','release'])comp[k].value=COMP[k];
+   this.ctx=newCtx(AC);const comp=this.ctx.createDynamicsCompressor();for(const k of ['threshold','ratio','knee','attack','release'])comp[k].value=COMP[k];
    const lim=this.ctx.createDynamicsCompressor();lim.threshold.value=LIMIT.threshold;lim.knee.value=LIMIT.knee;lim.ratio.value=LIMIT.ratio;lim.attack.value=LIMIT.attack;lim.release.value=LIMIT.release;
    this.master=this.ctx.createGain();this.master.gain.value=S.settings.volume??.85;const room=this.ctx.createGain();this.room=room;this.setLevel();this.master.connect(comp).connect(room).connect(lim).connect(this.ctx.destination);
    const cv=this.ctx.createConvolver(),wl=this.ctx.createBiquadFilter(),wet=this.ctx.createGain();cv.buffer=this.roomIRs[roomKey()]||makeImpulse(this.ctx,REVERB.sec,REVERB.decay);
@@ -822,7 +832,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
    const a=document.createElement('audio');a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));a.loop=true;a.setAttribute('playsinline','');a.preload='auto';this.silentEl=a}
   if(on){const p=this.silentEl.play();if(p&&p.catch)p.catch(()=>{})}else this.silentEl.pause()}catch(e){}},
- gainFor(i){return (this.enabled[i]?1:(S.settings.soft?.16:0))*(this.vol[i]??1)*(this.mineW?this.mineW[i]:i===this.mel?Math.pow(10,MELODY_DB/20):1)*(this.backBass(i)?Math.pow(10,BACKING_BASS_DB/20):1)},
+ /* 給音 plays every voice at its normal level, whatever the mix: a singer who muted their own part still needs its note */
+ gainFor(i){return this.pitching?1:(this.enabled[i]?1:(S.settings.soft?.16:0))*(this.vol[i]??1)*(this.mineW?this.mineW[i]:i===this.mel?Math.pow(10,MELODY_DB/20):1)*(this.backBass(i)?Math.pow(10,BACKING_BASS_DB/20):1)},
  backBass(i){return i===this.ibass&&!(this.pinst||[])[i]&&!!CHOIR[instKey(S.settings.inst)]&&voiceBacking()==='strings'&&this.defaultInst(i)==='strings'},
  weighMine(){this.mineW=this.fl?mineWeights(getScore(this.song).parts.map(p=>p.name),this.enabled,S.settings.mine):null},
  /* the instrument a part plays: its own choice, else the all-parts setting; an ensemble there gives each part its own
@@ -923,14 +934,52 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const L=this.loopSec();if(L&&(this.pos<L.a-1e-4||this.pos>=L.b-1e-4))this.pos=L.a;else if(!L&&this.pos<1e-4)this.pos=this.leadIn();this.prevT=null;
   this.startSec=this.pos;this.t0=this.ctx.currentTime+.06;
   const ns=this.fl.notes;let i=0;while(i<ns.length&&ns[i].s<this.pos-1e-4)i++;this.idx=i;
+  if(this.pitching)this.endPitch();if(this.cue){this.cue=false;this.t0+=this.countIn(this.pos,this.t0,!!L)}
   this.playing=true;clearInterval(this.timer);this.timer=setInterval(()=>this.tick(),30);this.tick();if(!S.settings.played){S.settings.played=true;save.st()}
   this.lock(true);UI.player();loop();
   clearTimeout(this.chk);this.chk=setTimeout(()=>{if(this.playing&&this.ctx&&this.ctx.state!=='running'){this.pause();this.dropCtx();toast('音樂沒有接上，請再按一次播放；還是沒聲音的話，請確認手機音量已調高')}},1200)},
- halt(){if(this.playing)this.pos=this.now();this.playing=false;this.wait=null;clearInterval(this.timer);this.stopVoices();this.idle()},
+ /* 預備拍 (2026-12-23, backlog #46): the clicks before the music at `sec` (see countBeats), the first one at `at` (context
+    time). Returns how much later the music starts. From the top the count leads to the first note, not to the LEAD_IN
+    before it; a practice loop counts to its first bar line. The clicks are voices like any note, so pause and stop
+    silence them */
+ countIn(sec,at,loop){const n=+S.settings.countIn||0,sc=n&&this.song&&getScore(this.song);if(!sc)return 0;const tp=S.settings.tempo,T=this.fl.T,
+   nx=loop?null:this.fl.notes.find(x=>x.s>=sec-1e-4),cl=countBeats(sc,T,nx&&nx.s-sec<=LEAD_IN.keep+.01?nx.t:T.toBeat(sec),n,tp);
+  if(!cl.length)return 0;const d=Math.max(0,(sec-cl[0].s)/tp);this.countTo=at+d;
+  for(const k of cl)this.click(at+d+(k.s-sec)/tp,k.lv);return d},
+ /* still counting: the music of this start (or loop round) has not begun */
+ counting(){return this.playing&&!!this.ctx&&this.ctx.currentTime<(this.countTo||0)&&!(this.prevT&&this.ctx.currentTime<this.prevT.until)},
+ click(when,lv){const c=this.ctx,o=c.createOscillator(),g=c.createGain(),[f,a]=CLICK.tone[lv];o.type='triangle';o.frequency.value=f;
+  g.gain.value=0;g.gain.setValueAtTime(a,when);g.gain.setTargetAtTime(0,when+.004,CLICK.dec/3);o.connect(g);g.connect(this.master);o.start(when);o.stop(when+CLICK.dec*3);
+  const v={g,oscs:[o],ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);o.onended=()=>{this.voices.delete(v);try{g.disconnect()}catch(e){}}},
+ /* 給音 (2026-12-23, backlog #46): the first chord from where 播放 would start, then the first note of 我的聲部, on the chosen
+    instrument and in the chosen key. Playing stops first. Pressing it again starts it over */
+ pitch(){if(!this.fl){toast('這首詩歌暫無音樂');return}if(this.active())this.pause();if(this.pitching)this.endPitch();if(!this.ensure())return;
+  if(this.gains.length!==this.enabled.length)this.buildGains();else this.applyPans();
+  if(this.needsSamples().some(k=>!laterSet(k))){const w=this.wait={};toast('正在載入音色…');UI.player();
+   this.loadSamples().then(()=>{if(this.wait!==w)return;this.wait=null;UI.player();this.givePitch()});return}
+  this.givePitch()},
+ givePitch(){if(!this.fl||!this.ctx)return;const L=this.loopSec(),parts=getScore(this.song).parts,p=this.pos,
+   sec=L?(p<L.a-1e-4||p>=L.b-1e-4?L.a:p):p<1e-4||p>=this.fl.dur?this.leadIn():p,
+   my=mineParts(parts),x=pitchNotes(this.fl.notes,sec,my,i=>INSTR_PART.test(parts[i].name||''));
+  if(!x){this.keepAlive(false);toast('這裡之後沒有音了');return}
+  this.pitching=true;this.applyGains();const t=this.ctx.currentTime+PITCH.at,far=this.fl.dur+60;
+  const give=(ns,at,dur)=>{const seen=new Set();for(const n of ns){const k=this.uniKey(n.part,n.p)+':'+n.p;if(seen.has(k))continue;seen.add(k);
+   /* `s` past the end of the song: no neighbour to join, slur into or pedal to */
+   this.voice({t:n.t,d:n.d,p:n.p,part:n.part,v:PITCH.v,s:far,e:far+dur},at,dur)}};
+  give(x.chord,t,PITCH.chord);let len=PITCH.at+PITCH.chord;
+  if(x.mine.length){give(x.mine,t+PITCH.chord+PITCH.gap,PITCH.mine);len+=PITCH.gap+PITCH.mine}
+  toast(x.mine.length?'給音：先是和弦，再來'+MINE[S.settings.mine]+'的第一個音':'給音：開頭的和弦');
+  clearTimeout(this.pitchT);this.pitchT=setTimeout(()=>{this.endPitch();if(!this.active())this.keepAlive(false)},(len+.8)*1000);
+  clearTimeout(this.chk);this.chk=setTimeout(()=>{if(this.pitching&&this.ctx&&this.ctx.state!=='running'){this.endPitch();this.dropCtx();toast('音樂沒有接上，請再按一次播放；還是沒聲音的話，請確認手機音量已調高')}},1200)},
+ endPitch(){clearTimeout(this.pitchT);this.pitching=false;this.stopVoices();this.applyGains()},
+ halt(){if(this.counting())this.cue=true;this.countTo=0;if(this.pitching)this.endPitch();if(this.playing)this.pos=this.now();this.playing=false;this.wait=null;clearInterval(this.timer);this.stopVoices();this.idle()},
  pause(){this.halt();this.lock(false);this.keepAlive(false);UI.player()},
  /* playing, or waiting for its recordings to start: changing tempo, expression or position keeps it going */
  active(){return this.playing||!!this.wait},
- toggle(){this.active()?this.pause():this.play()},
+ /* 播放 pressed by the user, or a song starting: with the count-in (`cue`, used up by start()). Re-scheduling (tempo, key,
+    instrument, expression, a bar tapped while playing) goes on without one, unless it comes during the count */
+ cued(){this.cue=true;this.play()},
+ toggle(){this.active()?this.pause():this.cued()},
  seek(sec){const was=this.active();this.halt();this.pos=Math.max(0,Math.min(sec,this.fl?this.fl.dur:0));if(was)this.play();else UI.player()},
  /* re-schedule from here with new settings (instrument, freshly loaded samples). Past the last note there is
     nothing left to re-schedule, and seeking to the end would make play() start the song over. */
@@ -1071,7 +1120,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    let m=this.unisonOf(ns,i);if(!m)continue;if(L&&m.e>L.b)m={...m,e:L.b};
    this.voice(m,this.t0+(m.s-this.startSec)/tp,Math.max(.04,(m.e-m.s)/tp))}
   if(L&&L.b>L.a&&hz>=L.b){const at=this.t0+(L.b-this.startSec)/tp;this.prevT={startSec:this.startSec,t0:this.t0,until:at};
-   this.startSec=L.a;this.t0=at;let i=0;while(i<ns.length&&ns[i].s<L.a-1e-4)i++;this.idx=i;this.merged=new WeakSet();return}
+   this.startSec=L.a;this.t0=at+(S.settings.countLoop?this.countIn(L.a,at,true):0);let i=0;while(i<ns.length&&ns[i].s<L.a-1e-4)i++;this.idx=i;this.merged=new WeakSet();return}
   if(!L&&this.now()>=this.fl.dur+.35)this.ended()},
  /* two parts on the same pitch at the same moment on the same instrument: a pianist strikes that key once. Played as
     two, it was the same recording twice, a few ms apart after humanize, comb-filtered into hollow, harsh highs, or
@@ -1232,9 +1281,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  playIndex(i,guard){const q=this.queue;if(!q.ids.length)return;if(guard>q.ids.length){toast('歌單裡的詩歌都沒有音樂');this.pause();return}
   i=(i+q.ids.length)%q.ids.length;q.i=i;const s=getSong(q.ids[i]);
   if(!s||!hasScore(s)){if(q.ids.length===1){if(s)this.load(s);toast('這首詩歌暫無音樂');return}return this.playIndex(i+1,guard+1)}
-  const was=this.song;this.load(s);this.play();media();UI.followSong(was,s)},
- next(){if(this.queue.ids.length>1)this.playIndex(this.queue.i+1,0);else this.seek(0)},
- prev(){if(this.now()>3||this.queue.ids.length<2)this.seek(0);else this.playIndex(this.queue.i-1,0)},
+  const was=this.song;this.load(s);this.cued();media();UI.followSong(was,s)},
+ next(){if(this.queue.ids.length>1)this.playIndex(this.queue.i+1,0);else{this.cue=true;this.seek(0)}},
+ prev(){if(this.now()>3||this.queue.ids.length<2){this.cue=true;this.seek(0)}else this.playIndex(this.queue.i-1,0)},
  async lock(on){try{if(on&&!this.wake&&navigator.wakeLock){this.wake=await navigator.wakeLock.request('screen');this.wake.addEventListener('release',()=>this.wake=null)}else if(!on&&this.wake){await this.wake.release();this.wake=null}}catch(e){this.wake=null}}
 };
 /* Notes are scheduled by a 30 ms timer a third of a beat ahead. In the background (another app, screen locked)
@@ -1247,7 +1296,7 @@ document.addEventListener('visibilitychange',()=>{
  if(P.bgPaused){P.bgPaused=false;toast('切到其他 App 或分頁時已自動暫停，按播放繼續')}});
 function media(){try{if(!('mediaSession' in navigator)||!P.song)return;
  navigator.mediaSession.metadata=new MediaMetadata({title:titleOf(P.song),artist:HT('合唱分部練唱'),album:P.queue.name||''});
- navigator.mediaSession.setActionHandler('play',()=>P.play());navigator.mediaSession.setActionHandler('pause',()=>P.pause());
+ navigator.mediaSession.setActionHandler('play',()=>P.cued());navigator.mediaSession.setActionHandler('pause',()=>P.pause());
  navigator.mediaSession.setActionHandler('nexttrack',()=>P.next());navigator.mediaSession.setActionHandler('previoustrack',()=>P.prev());navigator.mediaSession.setActionHandler('stop',()=>P.stop())}catch(e){}}
 let rafOn=false;
 function loop(){if(rafOn)return;rafOn=true;const f=()=>{UI.progress();Score.playhead();if(P.playing)requestAnimationFrame(f);else{rafOn=false;UI.progress();Score.playhead()}};requestAnimationFrame(f)}
@@ -2139,7 +2188,12 @@ function quickBar(s){const st=S.settings,b=bpmFor(s),o=Math.round(baseBpm(s)),n=
   <label class="qgrp" for="qinst">音色<select id="qinst">${instOptions(st.inst,s)}</select></label>
   <span class="qgrp"><label for="qbpm">速度</label><button class="icon-btn icon-btn--bordered" data-act="qtempo" data-d="-1" aria-label="每分鐘少 1 拍">−</button><input class="bpm" id="qbpm" type="number" inputmode="numeric" min="${BPM_MIN}" max="${BPM_MAX}" value="${b}" aria-describedby="qbpmU"><button class="icon-btn icon-btn--bordered" data-act="qtempo" data-d="1" aria-label="每分鐘多 1 拍">＋</button><span id="qbpmU">拍／分</span><button class="btn small" data-act="qbpmreset" id="qbpmreset" ${b===o?'hidden':''}>原速 ${o}</button></span>
   <span class="qgrp">移調<button class="icon-btn icon-btn--bordered" data-act="qtr" data-d="-1" aria-label="降半音">−</button><span class="num val" id="qtrV">${trNum(n)}${trKeyHTML(s)}</span><button class="icon-btn icon-btn--bordered" data-act="qtr" data-d="1" aria-label="升半音">＋</button><button class="btn small" data-act="qtrreset" id="qtrreset" ${n?'':'hidden'}>原調</button></span>
+  <label class="qgrp" for="qcount">預備拍<select id="qcount">${COUNT_BARS.map(([k,n])=>`<option value="${k}"${k===(+st.countIn||0)?' selected':''}>${n}</option>`).join('')}</select></label>
+  ${hasScore(s)?'<button class="btn" data-act="pitch" title="先聽開頭的和弦，再聽我的聲部的第一個音">給音</button>':''}
   <button class="btn" data-act="qmix">分部練唱</button></div>`}
+/* 預備拍: how many bars to count before the music (2026-12-23) */
+const COUNT_BARS=[[0,'關'],[1,'1 小節'],[2,'2 小節']];
+function setCount(n){S.settings.countIn=COUNT_BARS.some(x=>x[0]===n)?n:0;save.st();const q=$('#qcount');if(q)q.value=S.settings.countIn;UI.loopBar();UI.fillFull()}
 /* sets the chosen BPM for one song; the original tempo is stored as "no override" */
 function setBpm(s,v){if(!s||!baseBpm(s))return;const o=Math.round(baseBpm(s));v=Math.round(+v);if(!(v>0))v=o;v=Math.max(BPM_MIN,Math.min(BPM_MAX,v));
  S.settings.bpm=S.settings.bpm||{};if(v===o)delete S.settings.bpm[s.id];else S.settings.bpm[s.id]=v;
@@ -2278,6 +2332,8 @@ function vHelp(){return `<div class="help">
  <h3>練唱</h3><div class="card"><ul>
   <li><b>從某一小節練</b>：在「自動五線譜」上點任一小節，就從那一小節開始（停著的時候，按播放才開始）。每一行開頭的小數字是小節號；以弱起開頭的歌，第一個不完整的小節在選單裡寫「弱起」。</li>
   <li><b>反覆練唱</b>：在自動五線譜上方選「第幾到第幾小節」，按「反覆這段」，就會一直反覆那幾小節，五線譜上會用淡金色標出範圍；再按一次「取消反覆」。點範圍外的小節或拖動進度條到範圍外，也會取消反覆。只記在這次頁面，不會存下來。</li>
+  <li><b>預備拍</b>：在詩歌頁按練唱設定，或在播放器裡，選 1 小節或 2 小節，按播放時就先敲拍子再開始，第一拍的聲音比較高。弱起的歌會多敲弱起那一小節前面的拍子，數到第一個音為止。反覆練唱時按「每輪預備拍」，每一輪之間也會先敲。選一次就記在這台裝置。</li>
+  <li><b>給音</b>：按「給音」會先彈開頭的和弦；選了「我的聲部」，接著再彈那一部的第一個音。從中間某一小節開始或反覆一段時，給的是那裡的音；移調後給移調後的音。</li>
   <li><b>我的聲部</b>：在播放器的「分部練唱」選 S、A、T 或 B，那一部會比較大聲，其他聲部變成小聲的伴奏。選一次就記在這台裝置，換歌也有效；選「不指定」或按「還原聲部」就回到平常的音量。</li>
   <li><b>分部練唱</b>：在播放器裡點聲部名稱開關該聲部，按旁邊的「獨」（或長按聲部名稱）只聽這一部；「關閉的聲部」選「小聲」，就能留著其他聲部當伴奏。在詩歌頁按練唱設定，再按「分部練唱」也能打開。按「調整各聲部音量與音色」可分聲部調音量，並從 ${INSTS.length} 種音色中整體或分聲部選擇。預設的「鋼琴（輕量版）」少載輕聲與輪替錄音，手機比較不會因記憶體不足重新載入；新手機或電腦可改選「鋼琴」，力度變化較完整。聲部設定在反覆播放、循環歌單、按 ■ 停止時都會保留，按「還原聲部」才回到預設。</li>
   <li><b>速度</b>：以每分鐘幾拍設定，可按 −／＋ 或直接輸入數字。每首詩歌各自記住自己的速度，按「原速」即可還原。</li>
@@ -2385,11 +2441,12 @@ const UI={full:false,
  /* the practice-loop row under the auto score: updated in place, so a select keeps the keyboard focus */
  loopBar(){const el=$('#loopbar'),v=view();if(!el||v.name!=='song'||Score.songId!==v.id||!Score.barCount())return;
   const n=Score.barCount(),L=S.loop&&S.loop.id===v.id?S.loop:null,pk=S.loopPick&&S.loopPick.id===v.id?S.loopPick:null,
-   a=L?L.a:pk?pk.a:0,b=L?L.b:pk?pk.b:Math.min(n-1,a+3),btn=L?'取消反覆':'反覆這段';
+   a=L?L.a:pk?pk.a:0,b=L?L.b:pk?pk.b:Math.min(n-1,a+3),btn=L?'取消反覆':'反覆這段',cl=el.querySelector('[data-act=countloop]');
+  if(cl){cl.hidden=!+S.settings.countIn;cl.setAttribute('aria-pressed',!!S.settings.countLoop)}
   const sa=el.querySelector('#loopA'),sb=el.querySelector('#loopB'),bt=el.querySelector('[data-act=loop]');
   if(sa&&sb&&bt&&sa.options.length===n){sa.value=a;sb.value=b;bt.textContent=btn;bt.setAttribute('aria-pressed',!!L);return}
   const opts=sel=>Array.from({length:n},(_,i)=>`<option value="${i}" ${i===sel?'selected':''}>${Score.barLabel(i)}</option>`).join('');
-  el.innerHTML=`<span class="loopbar-label">反覆練唱</span><label class="nowrap">第 <select id="loopA" aria-label="反覆從第幾小節">${opts(a)}</select></label><label class="nowrap">到 <select id="loopB" aria-label="反覆到第幾小節">${opts(b)}</select> 小節</label><button class="btn tog" data-act="loop" aria-pressed="${!!L}">${btn}</button>`},
+  el.innerHTML=`<span class="loopbar-label">反覆練唱</span><label class="nowrap">第 <select id="loopA" aria-label="反覆從第幾小節">${opts(a)}</select></label><label class="nowrap">到 <select id="loopB" aria-label="反覆到第幾小節">${opts(b)}</select> 小節</label><button class="btn tog" data-act="loop" aria-pressed="${!!L}">${btn}</button><button class="btn tog" data-act="countloop" aria-pressed="${!!S.settings.countLoop}" ${+S.settings.countIn?'':'hidden'}>每輪預備拍</button>`},
  /* a playlist moving on (by itself or with prev/next) turns the page too: the song page that showed the song just
     played now shows the one playing (2026-11-29: the player said 102 while the page still showed 101's words and
     score). Replaces the page instead of adding one, so 返回 still goes back to the playlist; never while lyrics are
@@ -2425,6 +2482,7 @@ const UI={full:false,
    <div class="opts opts--top">
     ${P.fl?`<div class="opt opt--stack"><span>速度</span><span class="row"><button class="icon-btn icon-btn--bordered" data-pa="tempo" data-d="-1" aria-label="每分鐘少 1 拍">−</button><span class="num val" id="tempoV">${bpmFor(s)}</span><button class="icon-btn icon-btn--bordered" data-pa="tempo" data-d="1" aria-label="每分鐘多 1 拍">＋</button><span class="muted small">拍／分</span><button class="btn small" data-pa="bpmreset" id="tempoReset" ${bpmFor(s)===Math.round(baseBpm(s))?'hidden':''}>原速 ${Math.round(baseBpm(s))}</button></span><input type="range" id="tempo" aria-label="速度（拍／分）" min="${BPM_MIN}" max="${Math.min(BPM_MAX,Math.max(160,Math.round(baseBpm(s)*2)))}" step="1" value="${bpmFor(s)}" aria-valuetext="每分鐘 ${bpmFor(s)} 拍"></div>`:''}
     <div class="opt"><span>移調</span><span class="row"><button class="icon-btn icon-btn--bordered" data-pa="tr" data-d="-1" aria-label="降半音">−</button><span class="num val" id="trV">${trNum(trFor(s))}${trKeyHTML(s)}</span><button class="icon-btn icon-btn--bordered" data-pa="tr" data-d="1" aria-label="升半音">＋</button><button class="btn small" data-pa="trreset" id="trReset" ${trFor(s)?'':'hidden'}>原調</button></span></div>
+    ${P.fl?`<div class="opt"><span>預備拍</span><span class="row"><span class="segsm" role="radiogroup" aria-label="預備拍">${COUNT_BARS.map(([k,n])=>`<button data-pa="count${k}" ${rad(k===(+st.countIn||0))}>${n}</button>`).join('')}</span><button class="btn small" data-pa="pitch" title="先聽開頭的和弦，再聽我的聲部的第一個音">給音</button></span></div>`:''}
    </div>
    ${/* what a rehearsal reaches for: transport, tempo and transpose, the voices and how muted voices sound. The sound
        design (expression, volume, reverb, room, instrument, recording status) folds behind 聲音設定; the 2026-11-21
@@ -2640,6 +2698,8 @@ layer.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b)r
  else if(a==='song'){closeSheet();if(view().name!=='song'||view().id!==P.song.id){S.tab='songs';S.stack=[{name:'songs'},{name:'song',id:P.song.id}];S.songTab='lyrics';pushNav();render(true)}}
  else if(a==='soft0'||a==='soft1'){st.soft=a==='soft1';P.applyGains();save.st();UI.fillFull()}
  else if(a.startsWith('mine-')){st.mine=a.slice(5);P.applyGains();save.st();UI.player();UI.fillFull()}
+ else if(/^count\d$/.test(a))setCount(+a[5]);
+ else if(a==='pitch')P.pitch();
  else if(a==='expr0'||a==='expr1'){P.setExpr(a==='expr1');UI.fillFull()}
  else if(a.startsWith('room-')&&ROOMS[a.slice(5)]){st.room=a.slice(5);save.st();P.setRoom();UI.fillFull()}
  else if(a==='allon'){P.enabled=P.enabled.map(()=>true);P.applyGains();UI.refreshParts()}
@@ -2665,6 +2725,7 @@ let qSay;main.addEventListener('input',e=>{if(e.target.id==='q'){S.query=e.targe
 main.addEventListener('change',async e=>{
 if(e.target.id==='qbpm'){const v=view();setBpm(getSong(v.id),e.target.value);e.target.value=bpmFor(getSong(v.id));return}
  if(e.target.id==='qinst'){setAllInst(e.target.value,(v=>v.name==='song'?getSong(v.id):null)(view()));return}
+ if(e.target.id==='qcount'){setCount(+e.target.value);return}
  if(e.target.id==='qinterp'){P.setInterp(e.target.value);refreshQuick();return}
  if(e.target.id==='loopA'||e.target.id==='loopB'){const s=getSong(view().id);if(!s)return;let a=+$('#loopA').value,b=+$('#loopB').value;
   if(b<a){if(e.target.id==='loopA')b=a;else a=b}setLoop(s,a,b,!!(S.loop&&S.loop.id===s.id));return}
@@ -2716,6 +2777,8 @@ main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');i
  case 'scolor':S.settings.color=!S.settings.color;save.st();renderSongBody();break;
  case 'snums':S.settings.nums=!S.settings.nums;save.st();renderSongBody();break;
  case 'smode':S.scoreMode=b.dataset.k;renderSongBody();break;
+ case 'pitch':if(!P.song||P.song.id!==song.id){P.queue={ids:[song.id],i:0,name:''};P.load(song);UI.player()}P.pitch();break;
+ case 'countloop':{S.settings.countLoop=!S.settings.countLoop;save.st();UI.loopBar();break}
  case 'loop':{if(!song||!$('#loopA'))break;setLoop(song,+$('#loopA').value,+$('#loopB').value,!(S.loop&&S.loop.id===song.id));break}
  case 'editsong':S.draft=newDraft(getSong(b.dataset.id));go({name:'edit'});break;
  case 'delsong':if(await confirmBox(`刪除「${titleOf(song)}」？也會從所有歌單中移除，無法復原。`,'刪除詩歌')){S.userSongs=S.userSongs.filter(x=>x.id!==song.id);S.playlists.forEach(p=>p.songs=p.songs.filter(id=>id!==song.id));delete S.edits[song.id];save.us();save.pl();save.ed();
