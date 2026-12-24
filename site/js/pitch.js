@@ -61,10 +61,11 @@ export function pitchOf(pcm, sr) {
 
 /* ---------- 和譜上的音比 ---------- */
 
-/** ok：差多少音分以內算準；other：超過這麼多就是唱到別的音；skip／late：一個音開頭這麼久（秒）不看、還在上一個音就不算；
+/** level：差多少音分以內算準。一般人跟著唱，一個音平均差三、四十音分很常見，50（半個半音）以內多數人聽起來就是準；嚴格是 25；
+ *  other：超過這麼多就是唱到別的音；skip／late：一個音開頭這麼久（秒）不看（多半是從下面滑上來；短的音只跳過 short）、還在上一個音就不算；
  *  see：畫面上看最近多久的平均（抖音一來一回約 0.18 秒，要平均掉）；min：一個音至少聽到幾次才算進結果；
- *  wait／lead：要等超過這麼久（秒）才輪到我唱，就從進來之前 lead 秒開始 */
-export const JUDGE = { ok: 25, other: 150, skip: .12, late: .35, tail: .04, see: .35, min: 4, wait: 8, lead: 4 };
+ *  lean：整首平均偏這麼多才說「整體偏低」；wait／lead：要等超過這麼久（秒）才輪到我唱，就從進來之前 lead 秒開始 */
+export const JUDGE = { level: { easy: 50, strict: 25 }, ok: 50, other: 150, skip: .2, short: .12, late: .35, tail: .04, see: .35, min: 4, wait: 8, lead: 4, lean: 20 };
 
 /** 唱的音和譜上的音差幾音分；差整個八度的不算差 */
 export const centsOff = (midi, p) => { const c = (midi - p) * 100; return c - 1200 * Math.round(c / 1200); };
@@ -82,30 +83,31 @@ export function targetAt(notes, sec, midi, tr = 0, tempo = 1) {
     }
     if (!n) return { rest: true, since: prev ? (sec - prev.e) / tempo : 9 };
     const at = (sec - n.s) / tempo;
-    if (at < JUDGE.skip || (n.e - sec) / tempo < JUDGE.tail) return { skip: true, n, c };
-    if (at < JUDGE.late && Math.abs(c) > JUDGE.ok && prev && Math.abs(centsOff(midi, prev.p + tr)) < 80) return { skip: true, n, c };
+    if (at < Math.max(JUDGE.short, Math.min(JUDGE.skip, (n.e - n.s) / tempo * .25)) || (n.e - sec) / tempo < JUDGE.tail) return { skip: true, n, c };
+    if (at < JUDGE.late && Math.abs(c) > JUDGE.level.strict && prev && Math.abs(centsOff(midi, prev.p + tr)) < 80) return { skip: true, n, c };
     return { n, c };
 }
 
-const mean = l => l.reduce((a, b) => a + b, 0) / l.length;
-/** 去掉頭尾各一成再平均：滑進去、收掉的那一兩下不算 */
-const trimmed = l => { const s = [...l].sort((a, b) => a - b), k = Math.floor(s.length * .1); return mean(s.slice(k, s.length - k)); };
+/** 中間一半的平均：滑進去、收掉、聽錯的那幾下不算，抖音一上一下抵掉 */
+export const middle = l => { const s = [...l].sort((a, b) => a - b), k = Math.floor(s.length * .25), m = s.slice(k, s.length - k); return m.reduce((a, b) => a + b, 0) / m.length; };
 
 /** 唱完的結果：每個音取平均，數一數；worst 是最偏的（同一小節只留一個），不含唱到別的音的 */
 export function tally(byNote) {
-    const r = { n: 0, ok: 0, high: 0, low: 0, other: 0, off: [] };
-    for (const [n, l] of byNote) if (l.length >= JUDGE.min) { const c = trimmed(l), v = verdict(c); r.n++; r[v]++; if (v === 'high' || v === 'low') r.off.push({ t: n.t, c, v }); }
+    const r = { n: 0, ok: 0, high: 0, low: 0, other: 0, off: [], lean: 0 }, all = [];
+    for (const [n, l] of byNote) if (l.length >= JUDGE.min) { const c = middle(l), v = verdict(c); r.n++; r[v]++; if (v !== 'other') all.push(c); if (v === 'high' || v === 'low') r.off.push({ t: n.t, c, v }); }
     r.off.sort((a, b) => Math.abs(b.c) - Math.abs(a.c));
+    /* 大多數的音都往同一邊偏，才算整體偏高或偏低 */
+    if (all.length >= 4) { const c = middle(all); if (Math.abs(c) >= JUDGE.lean && all.filter(x => x * c > 0).length >= .75 * all.length) r.lean = c; }
     return r;
 }
 
 /** 結果說成一兩句話；bar(t) 是那一拍在第幾小節（歌譜沒有打開時是空的） */
 export function sumUp(r, bar = () => '') {
     if (!r.n) return '沒有聽到清楚的歌聲。請確認麥克風沒有被遮住，再唱一次';
-    const bits = [['ok', '準'], ['high', '偏高'], ['low', '偏低'], ['other', '唱到別的音']].filter(([k]) => r[k]).map(([k, w]) => `${w} ${r[k]} 個`);
+    const bits = [['ok', '準'], ['high', '偏高'], ['low', '偏低'], ['other', '唱到別的音']].filter(([k]) => r[k]).map(([k, w]) => `${w} ${r[k]} 個`), lean = r.lean ? `整體${r.lean > 0 ? '偏高' : '偏低'}約 ${Math.round(Math.abs(r.lean) / 5) * 5} 音分（一個半音是 100）。` : '';
     const seen = new Set(), at = [];
     for (const x of r.off) { const b = bar(x.t); if (b && !seen.has(b)) { seen.add(b); at.push(`${b}${x.v === 'high' ? '偏高' : '偏低'}`); } if (at.length === 3) break; }
-    return `聽到 ${r.n} 個音：${bits.join('、')}。` + (at.length ? `最偏的是${at.join('、')}。` : '');
+    return `聽到 ${r.n} 個音：${bits.join('、')}。` + lean + (at.length ? `最偏的是${at.join('、')}。` : '');
 }
 
 /* ---------- 接上播放引擎 ---------- */
@@ -113,7 +115,7 @@ export function sumUp(r, bar = () => '') {
 const WORD = { ok: '準', high: '偏高', low: '偏低', other: '不是這個音' };
 const TIP = '請戴耳機，在安靜的地方唱。聲音不錄下來，也不上傳。';
 
-/** E 是 hymnal.js 給的：P、S、dock（畫面下方那一塊）、mic（record.js 的 micOf）、parts()、tr()、bar(t)、closeIcon */
+/** E 是 hymnal.js 給的：P、S、dock（畫面下方那一塊）、mic（record.js 的 micOf）、parts()、tr()、bar(t)、closeIcon、save（記住選的寬嚴） */
 export function attach(E) {
     const { P, S, mic: M } = E, doc = globalThis.document;
     let box = null, quit = null;
@@ -126,9 +128,9 @@ export function attach(E) {
         el.className = 'wrap tune'; el.id = 'tune'; el.setAttribute('aria-label', '看音準');
         el.innerHTML = `<div class="tune-top"><select id="tunePart" aria-label="看哪一個聲部"></select><span class="tune-now" id="tuneNow" aria-hidden="true"><b id="tuneWord"></b><span class="num" id="tuneC"></span></span><button class="btn primary small" data-tune="go">開始</button><button class="icon-btn" data-tune="close" aria-label="關閉看音準">${E.closeIcon}</button></div>
   <canvas class="tune-roll" id="tuneRoll" role="img" aria-label="橫條是譜上的音，線是你唱的音"></canvas>
-  <p class="muted small tune-msg" id="tuneMsg" role="status"></p>`;
+  <div class="tune-foot"><p class="muted small tune-msg" id="tuneMsg" role="status"></p><select id="tuneLevel" aria-label="差多少算準"><option value="easy">一般</option><option value="strict">嚴格</option></select></div>`;
         E.dock.insertBefore(el, E.dock.firstChild); doc.body.classList.add('tuning');
-        const q = x => el.querySelector(x), sel = q('#tunePart'), go = q('[data-tune="go"]'), word = q('#tuneWord'), num = q('#tuneC'), cv = q('#tuneRoll'), msg = q('#tuneMsg');
+        const q = x => el.querySelector(x), sel = q('#tunePart'), go = q('[data-tune="go"]'), word = q('#tuneWord'), num = q('#tuneC'), cv = q('#tuneRoll'), msg = q('#tuneMsg'), lev = q('#tuneLevel');
         const say = t => { if (msg.textContent !== t) msg.textContent = t; };
 
         let mode = 'idle', tap = null, song = null, notes = [], others = [], lag = 0, ring = null, idle = 0, raf = 0, mid = null;
@@ -165,7 +167,7 @@ export function attach(E) {
             const y = p => h / 2 - (p - (mid ?? 60)) * h / span;
             g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
             for (const n of seen) {
-                const on = n.s <= now && n.e > now, t = Math.max(8, h / span * .5);   // 橫條的高度就是「準」的範圍：上下各 25 音分
+                const on = n.s <= now && n.e > now, t = Math.max(6, h / span * JUDGE.ok / 50);   // 橫條的高度就是「準」的範圍
                 g.globalAlpha = on ? .55 : .28; g.fillStyle = v('--ink-2'); g.beginPath();
                 const X = x0 + (n.s - now) * px, W = Math.max(3, (n.e - n.s) * px - 2);
                 if (g.roundRect) g.roundRect(X, y(n.p + tr) - t / 2, W, t, 3); else g.rect(X, y(n.p + tr) - t / 2, W, t);
@@ -212,7 +214,7 @@ export function attach(E) {
             if (t.skip) { trail.push({ s: sec, m, v: '' }); return; }
             near = near.filter(k => k.n === t.n); near.push({ s: sec, n: t.n, c: t.c });
             const l = byNote.get(t.n); if (l) l.push(t.c); else byNote.set(t.n, [t.c]);
-            const av = mean(near.map(k => k.c)), v = verdict(av);
+            const av = middle(near.map(k => k.c)), v = verdict(av);
             trail.push({ s: sec, m, v });
             if (near.length >= 3) paint(v, av);
         };
@@ -259,6 +261,10 @@ export function attach(E) {
         quit = () => { clearInterval(timer); const on = mode === 'on'; box = quit = null; micOff(); if (on && P.active()) P.pause(); el.remove(); doc.body.classList.remove('tuning'); };
 
         sel.onchange = () => { pick[P.song.id] = +sel.value; setPart(); };
+        /* 換寬嚴：畫面馬上照新的算，已經唱的也用新的數 */
+        const level = k => { JUDGE.ok = JUDGE.level[k] || JUDGE.level.easy; lev.value = JUDGE.level[k] ? k : 'easy'; };
+        lev.onchange = () => { S.settings.tuneLevel = lev.value; level(lev.value); if (E.save) E.save(); if (mode !== 'on' && byNote.size) say(sumUp(tally(byNote), E.bar)); draw(); };
+        level(S.settings.tuneLevel);
         go.onclick = () => { if (mode === 'on') { P.pause(); stop(); } else start(); };
         q('[data-tune="close"]').onclick = () => quit();
         load(); say(TIP); go.focus({ preventScroll: true });

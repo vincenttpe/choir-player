@@ -93,7 +93,7 @@ export function micOf(P) {
             if (P.ctx.state === 'running') return P.ctx;
             try { P.ctx.resume().catch(() => {}); } catch (_e) { /* 下一輪再試 */ }
             await sleep(100);
-            if (k === 9 && P.ctx && P.ctx.state !== 'running') P.dropCtx();
+            if (k === 9 && P.ctx && P.ctx.state !== 'running') { P.micRate = null; P.dropCtx(); }
         }
         return null;
     }
@@ -107,24 +107,26 @@ export function micOf(P) {
             if (node) node.port.onmessage = null;
             for (const n of [src, node, mute]) if (n) try { n.disconnect(); } catch (_e) { /* 已經拆掉 */ }
             if (mic) { mic.getTracks().forEach(t => { t.onended = null; t.stop(); }); session('playback'); }
-            mic = src = node = mute = null;
+            mic = src = node = mute = null; P.micRate = null;
         } };
         P.ensure(); session('play-and-record');
         try { mic = await openMic(); } catch (e) { session('playback'); if (!still()) return null; throw failed(why(e)); }
         try {
             if (!still()) { x.off(); return null; }
+            /* 播放和麥克風用同一個取樣率，收進來的聲音才不必換算（iPhone 換壞了會變低）。藍牙通話的低取樣率不照抄，用裝置的 */
+            const tr = mic.getAudioTracks()[0], set = tr.getSettings ? tr.getSettings() : {}, want = set.sampleRate >= 44100 ? set.sampleRate : 0;
+            if (!P.ctx || !want || P.ctx.sampleRate !== want) { P.micRate = want; P.dropCtx(); }
             const c = await ready();
             if (!c) throw new Error('context');
             await c.audioWorklet.addModule(import.meta.url);
             if (!still()) { x.off(); return null; }
             if (P.ctx !== c) throw failed('聲音沒有接上，請再按一次');
-            const tr = mic.getAudioTracks()[0], set = tr.getSettings ? tr.getSettings() : {};
             src = c.createMediaStreamSource(mic); node = new globalThis.AudioWorkletNode(c, 'hymnal-mic', { numberOfOutputs: 1 });
             mute = c.createGain(); mute.gain.value = 0;
             node.port.onmessage = e => hear(e.data);
             src.connect(node); node.connect(mute); mute.connect(c.destination);
             tr.onended = () => { if (x.lost) x.lost(); };
-            x.ctx = c; x.mic = +set.latency || 0;
+            x.ctx = c; x.mic = +set.latency || 0; x.rate = set.sampleRate || 0;
             return x;
         } catch (e) { console.warn('mic', e); x.off(); if (!still()) return null; throw e.say ? e : failed('麥克風沒有接上，請再按一次'); }
     }

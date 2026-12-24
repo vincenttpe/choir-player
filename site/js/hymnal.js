@@ -852,7 +852,10 @@ const LEAD_IN={keep:.3};
    does not resample them and the decoded buffers take 8% less memory than at 48 kHz. A browser that refuses the options
    gets a plain context, for the rest of the page: the room recording is cached and must fit the next context's rate */
 const CTX_OPTS={latencyHint:'playback',sampleRate:44100};let ctxPlain=false;
-function newCtx(AC){if(!ctxPlain)try{return new AC(CTX_OPTS)}catch(e){ctxPlain=true}return new AC()}
+/* 開麥克風時（P.micRate，record.js）改用麥克風自己的取樣率（0：裝置的）：iPhone 的麥克風多半是 48 kHz，接到 44.1 kHz 的 context 要靠瀏覽器換算，
+   換壞了音高會偏或聽不清楚（48 當成 44.1 就低一個半音又半），Firefox 根本不給接（2026-12-24） */
+function newCtx(AC,rate){if(rate!=null)try{return new AC(rate?{...CTX_OPTS,sampleRate:rate}:{latencyHint:CTX_OPTS.latencyHint})}catch(e){}
+ if(!ctxPlain)try{return new AC(CTX_OPTS)}catch(e){ctxPlain=true}return new AC()}
 /* count-in clicks by beat level (weak, medium, strong): [Hz, gain]; dry, through the master so 總音量 applies */
 /* 逐輪加速 (2026-12-24, backlog #46, item 18 of the MIDI player plan): a practice loop starts at `from` of the song's
    chosen tempo and each round is `step` faster, up to the chosen tempo; then it stays there */
@@ -860,15 +863,15 @@ const RAMP={from:.7,step:.05};
 const CLICK={tone:[[1100,.22],[1320,.3],[1760,.42]],dec:.055};
 /* 給音: the chord, a breath, then my part's first note (s) */
 const PITCH={at:.1,chord:2.2,gap:.35,mine:2,v:.5};
-const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:null,idx:0,playing:false,startSec:0,t0:0,pos:0,
+const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:null,idx:0,playing:false,startSec:0,t0:0,pos:0,micRate:null,
  queue:{ids:[],i:0,name:''},enabled:[],vol:[],pinst:[],mixes:{},samples:{},sampleTune:{},sampleKeys:{},samplesLoading:{},timer:null,voices:new Set(),wake:null,
  ensure(){
   /* iOS 每次進背景都會中斷 context；中斷多次後 resume() 可能失敗或「running 卻沒聲音」——
      沒在跑的舊 context 直接換新的（在這次點擊裡建，iOS 允許） */
   if(this.ctx&&this.ctx.state!=='running')this.dropCtx();
   if(!this.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC){toast('這個瀏覽器無法播放音樂，請改用新版 Safari 或 Chrome');return false}
-   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-   this.ctx=newCtx(AC);this.buses(this.ctx,this.dynamics(this.ctx));if(!this.roomIRs[roomKey()])this.loadRoom()}
+   try{if(navigator.audioSession&&this.micRate==null)navigator.audioSession.type='playback'}catch(e){}
+   this.ctx=newCtx(AC,this.micRate);for(const[k,b]of Object.entries(this.roomIRs))if(b.sampleRate!==this.ctx.sampleRate)delete this.roomIRs[k];this.buses(this.ctx,this.dynamics(this.ctx));if(!this.roomIRs[roomKey()])this.loadRoom()}
   /* iOS (and some in-app browsers) start the context "suspended" or leave it "interrupted" after a call or
      the screen locking: resume it inside the user's tap */
   if(this.ctx.state!=='running')try{this.ctx.resume().catch(()=>{})}catch(e){}
@@ -894,7 +897,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  loadRoom(){const k=roomKey(),have=this.roomIRs[k];if(have||!this.ctx)return Promise.resolve(have||null);
   const L=this.roomLoading||(this.roomLoading={});
   if(!L[k]){const c=this.ctx;L[k]=(async()=>{try{const r=await fetch(roomUrl(k));if(!r.ok)return null;const ab=await r.arrayBuffer();
-   const b=await new Promise((res,rej)=>c.decodeAudioData(ab,res,rej));this.roomIRs[k]=b;if(roomKey()===k)this.useRoom(b);return b}catch(e){return null}})().finally(()=>{delete L[k]})}
+   const b=await new Promise((res,rej)=>c.decodeAudioData(ab,res,rej));if(this.ctx&&this.ctx.sampleRate!==b.sampleRate)return null;this.roomIRs[k]=b;if(roomKey()===k)this.useRoom(b);return b}catch(e){return null}})().finally(()=>{delete L[k]})}
   return L[k]},
  /* the room chosen in the settings: swap in its recording (fetching it the first time); the other one stays cached */
  setRoom(){if(!this.ctx)return;if(this.wet)this.wet.gain.setTargetAtTime(reverbWet(S.settings.reverb),this.ctx.currentTime,.02);const b=this.roomIRs[roomKey()];if(b)this.useRoom(b);else this.loadRoom()},
@@ -1497,7 +1500,7 @@ if(HA)AF=HA.attach({P,S,melNext,pedalUntil,getScore:s=>getScore(s),getSong:id=>g
  laterSet:k=>laterSet(k),wetNow:()=>reverbWet(S.settings.reverb),media:()=>media(),loop:()=>loop(),player:()=>UI.player(),changed:()=>UI.bgStatus()});
 if(AF&&!AF.ok)AF=null;
 if(HR)REC=HR.attach({P,S,sheet:h=>sheet(h),closeSheet:()=>closeSheet(),titleOf:s=>titleOf(s),save:()=>save.st(),fmt:t=>fmt(t)});
-if(HTN&&HR)TUNE=HTN.attach({P,S,dock:$('#dock'),mic:HR.micOf(P),closeIcon:IC.x,tr:()=>trFor(P.song),
+if(HTN&&HR)TUNE=HTN.attach({P,S,dock:$('#dock'),mic:HR.micOf(P),closeIcon:IC.x,save:()=>save.st(),tr:()=>trFor(P.song),
  parts:()=>{const ps=getScore(P.song).parts,l=ps.map((p,i)=>({i,name:p.name,on:!!P.enabled[i],mine:isMine(p.name,S.settings.mine),n:p.notes.length})).filter(p=>p.n);return l},
  bar:t=>Score.model&&Score.songId===P.song.id&&Score.svg&&Score.svg.isConnected?Score.barPhrase(Score.barOf(t)):''});
 
@@ -2544,7 +2547,7 @@ function vHelp(){return `<div class="help">
   ${AF?`<li><b>背景播放</b>：在播放器裡打開後，鎖定螢幕或切到別的 App 也會繼續播，歌單會接著播下一首。按播放後會先在這台裝置準備，好了會寫在下面；還沒準備好就離開，會先暫停。換速度、音色或聲部時要重新準備。</li>
   <li><b>做成音檔</b>：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，用你設定的速度，做的是那一段連播 4 次。</li>`:''}
   ${REC?`<li><b>錄下自己</b>：在詩歌頁按「錄下自己」，或在播放器裡按「錄音」，再按「開始錄音」，敲完預備拍就跟著伴奏唱，按「停止」或唱完之後，馬上能聽自己和伴奏合在一起。正在反覆一段時，錄的是那一段，唱一次。請戴耳機，伴奏才不會一起錄進去；藍牙耳機的聲音會慢一點，對不準時按「早一點」或「晚一點」調整。錄音只留在這台裝置，不會上傳，關掉那個畫面就清掉。</li>`:''}
-  ${TUNE?`<li><b>看音準</b>：在詩歌頁按「看音準」，或在播放器的「看音準」按「打開」，選自己的聲部，再按「開始」跟著伴奏唱。橫條是譜上的音，線是你唱的音，落在橫條上就是準；太高顯示「偏高」，太低顯示「偏低」。差八度不算錯。正在反覆一段時，會一輪一輪練下去。請戴耳機，在安靜的地方唱，不然會把伴奏當成你的聲音。聲音不錄下來，也不上傳。</li>`:''}
+  ${TUNE?`<li><b>看音準</b>：在詩歌頁按「看音準」，或在播放器的「看音準」按「打開」，選自己的聲部，再按「開始」跟著伴奏唱。橫條是譜上的音，線是你唱的音，落在橫條上就是準；太高顯示「偏高」，太低顯示「偏低」。平常差半個半音以內都算準，想練得更準，把「一般」改成「嚴格」（四分之一個半音）。差八度不算錯。正在反覆一段時，會一輪一輪練下去。請戴耳機，在安靜的地方唱，不然會把伴奏當成你的聲音。聲音不錄下來，也不上傳。</li>`:''}
   <li><b>我的聲部</b>：在播放器的「分部練唱」選 S、A、T 或 B，那一部會比較大聲，其他聲部變成小聲的伴奏。選一次就記在這台裝置，換歌也有效；選「不指定」或按「還原聲部」就回到平常的音量。</li>
   <li><b>分部練唱</b>：在播放器裡點聲部名稱開關該聲部，按旁邊的「獨」（或長按聲部名稱）只聽這一部；「關閉的聲部」選「小聲」，就能留著其他聲部當伴奏。在詩歌頁按練唱設定，再按「分部練唱」也能打開。按「調整各聲部音量與音色」可分聲部調音量，並從 ${INSTS.length} 種音色中整體或分聲部選擇。預設的「鋼琴（輕量版）」少載輕聲與輪替錄音，手機比較不會因記憶體不足重新載入；新手機或電腦可改選「鋼琴」，力度變化較完整。聲部設定在反覆播放、循環歌單、按 ■ 停止時都會保留，按「還原聲部」才回到預設。</li>
   <li><b>速度</b>：以每分鐘幾拍設定，可按 −／＋ 或直接輸入數字。每首詩歌各自記住自己的速度，按「原速」即可還原。</li>

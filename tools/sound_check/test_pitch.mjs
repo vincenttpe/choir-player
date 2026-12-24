@@ -68,7 +68,7 @@ ok(!!q('[data-act=tunesong]') && /看音準/.test(q('[data-act=tunesong]').textC
 press('[data-act=tunesong]'); await rest(50);
 ok(q('#dock').firstElementChild.id === 'tune' && d.body.classList.contains('tuning'), '面板在播放列上面');
 console.log([...q('#tunePart').options].map(o=>o.textContent).join(' ')); ok(q('#tunePart').options.length === P.enabled.length, '可以選聲部', q('#tunePart').options.length);
-for (let i = 0; i < P.enabled.length; i++) for (const [c, w] of [[0, '準'], [-45, '偏低'], [45, '偏高']]) {
+for (let i = 0; i < P.enabled.length; i++) for (const [c, w] of [[-38, '準'], [-70, '偏低'], [70, '偏高']]) {
     const l = part(i); q('#tunePart').value = String(i); q('#tunePart').onchange();
     sing = s => { const n = at(l, s); return n && { p: n.p, c }; }; P.pos = Math.max(0, l[0].s - .3); await start(); await go(9);
     const m = words(), bad = Object.keys(m).filter(k => k !== w && k !== '…' && k !== '');
@@ -76,12 +76,12 @@ for (let i = 0; i < P.enabled.length; i++) for (const [c, w] of [[0, '準'], [-4
     ok(m[w] > 20 && !bad.length && new RegExp(`音：${w} \\d+ 個。`).test(msg()) && mic.open === mic.stopped, `第 ${i + 1} 部唱${c}音分：說「${w}」`, JSON.stringify(m) + msg());
 }
 const l0 = part(0); q('#tunePart').value = '0'; q('#tunePart').onchange();
-sing = s => { const n = at(l0, s); return n && { p: n.p, c: -45 }; };
+sing = s => { const n = at(l0, s); return n && { p: n.p, c: -70 }; };
 w.eval(`document.querySelector('[data-act=qtr][data-d="1"]').click()`); tr = 1; await rest(50); P.pos = Math.max(0, l0[0].s - .3); await start(); await go(6);
 ok(words()['偏低'] > 15 && !words()['不是這個音'], '移調之後照樣對', JSON.stringify(words()));
 seen = []; press('[data-act=qtempo][data-d="-1"]'); await started(); await go(14);
 ok(P.playing && words()['偏低'] > 40 && !words()['不是這個音'], '唱到一半換速度也不中斷', JSON.stringify(words()));
-press('[data-tune=go]'); await rest(30); ok(/最偏的是第 \d+ 小節偏低/.test(msg()), '結果說出是哪幾小節', msg());
+press('[data-tune=go]'); await rest(30); ok(/整體偏低約 (65|70|75) 音分/.test(msg()), '大多唱低時說整體偏低多少', msg()); ok(/最偏的是第 \d+ 小節偏低/.test(msg()), '結果說出是哪幾小節', msg());
 
 q('#loopA').value = '16'; q('#loopB').value = '17'; press('[data-act=loop]'); await rest(30);
 const L = P.loopSec(); P.pos = L.a; notes.length = 0; await start(); await go((L.b - L.a) / S.settings.tempo * 2.6 + 2);
@@ -100,7 +100,7 @@ en.eval(readFileSync(`${SITE}js/i18n.js`, 'utf8'));
 const src = readFileSync(`${SITE}js/pitch.js`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/ {2,}\/\/ .*$/gm, '');
 const help = /<b>看音準<\/b>([^<]+)<\/li>/.exec(readFileSync(`${SITE}js/hymnal.js`, 'utf8'));
 /* 結果的句子在程式裡是拼起來的，這裡寫出拼好的樣子 */
-const words2 = new Set(['聽到 5 個音：準 3 個、偏高 1 個、唱到別的音 1 個。最偏的是第 3 小節偏高、弱起小節偏低。', '聽到 1 個音：準 1 個。', '從你進來之前幾秒開始。跟著唱，線落在橫條上就是準。', '跟著伴奏唱，馬上看到偏高還是偏低', '打開', help ? help[1] : '（沒有使用說明）']);
+const words2 = new Set(['聽到 5 個音：準 3 個、偏高 1 個、唱到別的音 1 個。最偏的是第 3 小節偏高、弱起小節偏低。', '聽到 1 個音：準 1 個。', '聽到 9 個音：準 2 個、偏低 7 個。整體偏低約 65 音分（一個半音是 100）。最偏的是第 3 小節偏低。', '從你進來之前幾秒開始。跟著唱，線落在橫條上就是準。', '跟著伴奏唱，馬上看到偏高還是偏低', '打開', help ? help[1] : '（沒有使用說明）']);
 for (const m of src.matchAll(/'([^'\n]*[㐀-鿿][^'\n]*)'|>([^<>$`\n]*[㐀-鿿][^<>$`\n]*)<|"([^"\n<>]*[㐀-鿿][^"\n<>]*)"/g)) { const t = m[1] ?? m[2] ?? m[3]; if (!/[`${]/.test(t)) words2.add(t); }   // 跨過樣板字串的不是一句話
 words2.delete('唱到別的音');   // 只在結果的句子裡
 const left = [...words2].filter(t => /[㐀-鿿]/.test(en.HYMNAL_T(t)));
