@@ -72,11 +72,11 @@ export function levelOf(pcm, sr) {
 /** 從音樂的第 sec 秒（譜上）開始重聽時，要從錄音的第幾秒放起；負的是要再等多久。lag：放出來再收進去的延遲（秒） */
 export const offsetAt = (take, sec, lag) => (sec - take.from) / take.tempo + (take.t0 - take.at / take.sr) + lag;
 
-/* ---------- 接上播放引擎 ---------- */
+/* ---------- 麥克風（錄下自己與看音準共用） ---------- */
 
-/** E 是 hymnal.js 給的：P、S、sheet、closeSheet、titleOf、save、fmt */
-export function attach(E) {
-    const { P, S } = E, nav = globalThis.navigator || {}, sleep = ms => new Promise(r => setTimeout(r, ms));
+/** 和播放同一個 AudioContext 的麥克風。P 是播放引擎 */
+export function micOf(P) {
+    const nav = globalThis.navigator || {}, sleep = ms => new Promise(r => setTimeout(r, ms));
     const session = t => { try { if (nav.audioSession) nav.audioSession.type = t; } catch (_e) { /* 舊的 iPhone 沒有 */ } };
     const able = () => !!(nav.mediaDevices && nav.mediaDevices.getUserMedia && globalThis.AudioWorkletNode);
     const why = e => !e || e.name === 'NotAllowedError' || e.name === 'SecurityError' ? '沒有麥克風的使用權限。請在瀏覽器的網站設定裡允許麥克風，再按一次'
@@ -98,6 +98,45 @@ export function attach(E) {
         return null;
     }
 
+    const failed = t => Object.assign(new Error(t), { say: t });
+    /** 開始收音，每一塊交給 hear({at, pcm})。要在點擊裡叫（iPhone 只准點擊時開始出聲）。still() 變成假的就關掉、回 null；
+     *  開不了時丟出 say 是要給人看的話的錯誤。回 {ctx, mic, lost, off}：mic 是麥克風自己的延遲（秒） */
+    async function start(hear, still) {
+        let mic = null, src = null, node = null, mute = null;
+        const x = { ctx: null, mic: 0, lost: null, off() {
+            if (node) node.port.onmessage = null;
+            for (const n of [src, node, mute]) if (n) try { n.disconnect(); } catch (_e) { /* 已經拆掉 */ }
+            if (mic) { mic.getTracks().forEach(t => { t.onended = null; t.stop(); }); session('playback'); }
+            mic = src = node = mute = null;
+        } };
+        P.ensure(); session('play-and-record');
+        try { mic = await openMic(); } catch (e) { session('playback'); if (!still()) return null; throw failed(why(e)); }
+        try {
+            if (!still()) { x.off(); return null; }
+            const c = await ready();
+            if (!c) throw new Error('context');
+            await c.audioWorklet.addModule(import.meta.url);
+            if (!still()) { x.off(); return null; }
+            if (P.ctx !== c) throw failed('聲音沒有接上，請再按一次');
+            const tr = mic.getAudioTracks()[0], set = tr.getSettings ? tr.getSettings() : {};
+            src = c.createMediaStreamSource(mic); node = new globalThis.AudioWorkletNode(c, 'hymnal-mic', { numberOfOutputs: 1 });
+            mute = c.createGain(); mute.gain.value = 0;
+            node.port.onmessage = e => hear(e.data);
+            src.connect(node); node.connect(mute); mute.connect(c.destination);
+            tr.onended = () => { if (x.lost) x.lost(); };
+            x.ctx = c; x.mic = +set.latency || 0;
+            return x;
+        } catch (e) { console.warn('mic', e); x.off(); if (!still()) return null; throw e.say ? e : failed('麥克風沒有接上，請再按一次'); }
+    }
+    return { able, start };
+}
+
+/* ---------- 接上播放引擎 ---------- */
+
+/** E 是 hymnal.js 給的：P、S、sheet、closeSheet、titleOf、save、fmt */
+export function attach(E) {
+    const { P, S } = E, M = micOf(P);
+
     function open() {
         const s = P.song;
         if (!s || !P.fl) return;
@@ -118,16 +157,11 @@ export function attach(E) {
         const say = t => { if (msg.textContent !== t) msg.textContent = t; }, alive = () => el.isConnected;
         q('#recWhat').textContent = `《${E.titleOf(s)}》` + (L ? '反覆的那一段，唱一次。' : from > top ? `從 ${E.fmt(from / S.settings.tempo)} 開始，唱到哪裡都可以停。` : '從頭開始，唱到哪裡都可以停。');
 
-        let mode = 'idle', mic = null, node = null, src = null, mute = null, tape = null, take = null, buf = null, gain = 1, voice = null, vg = null, timer = null, drag = false;
+        let mode = 'idle', tap = null, tape = null, take = null, buf = null, gain = 1, voice = null, vg = null, timer = null, drag = false;
         const adj = () => (S.settings.recAdj || 0) / 1000;
 
         /* 麥克風用完就關：錄完、出錯、關視窗都會走到這裡 */
-        const micOff = () => {
-            if (node) node.port.onmessage = null;
-            for (const n of [src, node, mute]) if (n) try { n.disconnect(); } catch (_e) { /* 已經拆掉 */ }
-            if (mic) { mic.getTracks().forEach(t => { t.onended = null; t.stop(); }); session('playback'); }
-            mic = src = node = mute = null;
-        };
+        const micOff = () => { if (tap) tap.off(); tap = null; };
         const hush = () => { if (voice) { voice.onended = null; try { voice.stop(); voice.disconnect(); } catch (_e) { /* 還沒開始 */ } voice = null; } };
         const levels = () => {
             if (!P.ctx || !P.master) return;
@@ -202,9 +236,8 @@ export function attach(E) {
             started() {
                 if (mode === 'rec') {
                     const c = P.ctx;
-                    if (!node || node.context !== c) { fail('麥克風斷線了，請再按一次'); return; }
-                    const set = mic.getAudioTracks()[0].getSettings ? mic.getAudioTracks()[0].getSettings() : {};
-                    take = { t0: P.t0, from: P.startSec, tempo: S.settings.tempo, lag: (c.outputLatency || c.baseLatency || 0) + (+set.latency || 0) };
+                    if (!tap || tap.ctx !== c) { fail('麥克風斷線了，請再按一次'); return; }
+                    take = { t0: P.t0, from: P.startSec, tempo: S.settings.tempo, lag: (c.outputLatency || c.baseLatency || 0) + tap.mic };
                 } else sing();
             },
             halted() { if (mode === 'rec') { if (take && tape) finish(); else fail('還沒開始錄就停了，要錄請再按一次'); } else hush(); },
@@ -213,25 +246,15 @@ export function attach(E) {
 
         const record = async () => {
             if (mode === 'ask' || mode === 'rec') return;
-            if (!able()) { say('這個瀏覽器不能錄音，請改用 Safari（iPhone）或 Chrome 開啟'); return; }
+            if (!M.able()) { say('這個瀏覽器不能錄音，請改用 Safari（iPhone）或 Chrome 開啟'); return; }
             if (P.active()) P.pause();
             show('ask'); say('請允許使用麥克風'); take = buf = null;
-            P.ensure(); session('play-and-record');   // 趁還在這次點擊裡：iPhone 只准點擊時開始出聲
-            try { mic = await openMic(); } catch (e) { mic = null; session('playback'); if (alive() && mode === 'ask') fail(why(e)); return; }
             try {
-                if (!alive() || mode !== 'ask') { micOff(); return; }
-                const c = await ready();
-                if (!c) throw new Error('context');
-                await c.audioWorklet.addModule(import.meta.url);
-                if (!alive() || mode !== 'ask' || P.ctx !== c) { micOff(); if (alive()) fail('聲音沒有接上，請再按一次'); return; }
-                tape = new Tape(c.sampleRate);
-                src = c.createMediaStreamSource(mic); node = new globalThis.AudioWorkletNode(c, 'hymnal-mic', { numberOfOutputs: 1 });
-                mute = c.createGain(); mute.gain.value = 0;
-                node.port.onmessage = e => { if (tape) tape.add(e.data.at, e.data.pcm); };
-                src.connect(node); node.connect(mute); mute.connect(c.destination);
-                mic.getAudioTracks()[0].onended = () => { if (mode === 'rec') P.pause(); };
-                P.take = hook; P.pos = from; show('rec'); say('預備…'); P.cued();
-            } catch (e) { console.warn('record', e); if (alive()) fail('麥克風沒有接上，請再按一次'); else micOff(); }
+                const got = await M.start(d => { if (tape) tape.add(d.at, d.pcm); }, () => alive() && mode === 'ask');
+                if (!got) return;
+                tap = got; tap.lost = () => { if (mode === 'rec') P.pause(); };
+                tape = new Tape(tap.ctx.sampleRate); P.take = hook; P.pos = from; show('rec'); say('預備…'); P.cued();
+            } catch (e) { if (alive()) fail(e.say || '麥克風沒有接上，請再按一次'); else micOff(); }
         };
 
         q('[data-rec="close"]').onclick = E.closeSheet;
@@ -247,5 +270,5 @@ export function attach(E) {
         shown(); timer = setInterval(tick, 100);
         go.focus({ preventScroll: true });
     }
-    return { open, able };
+    return { open, able: M.able };
 }

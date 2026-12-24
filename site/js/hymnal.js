@@ -15,6 +15,7 @@ const IC={
  prev:'<svg class="i" viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg>',
  next:'<svg class="i" viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg>',
  repeat:'<svg class="i" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+ tune:'<svg class="i" viewBox="0 0 24 24"><path d="M4 12h16M12 4v3M12 17v3"/><path d="M4 16c3 0 3-7 6-7s3 6 6 6 2-3 4-3"/></svg>',
  mic:'<svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
  plus:'<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
  search:'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -97,6 +98,8 @@ const HC=window.HymnalChip||null,RETRO=HC?HC.RETRO:{};
 const HA=window.HymnalAudioFile||null;let AF=null;
 /* 錄下自己（record.js，2026-12-24，backlog #46）：載不到時按鈕不出現。錄音與重聽時 P.take 是它的，見 P.take */
 const HR=window.HymnalRecorder||null;let REC=null;
+/* 看音準（pitch.js，2026-12-24，backlog #46）：唱的時候看偏高或偏低，麥克風用 record.js 的；載不到時按鈕不出現 */
+const HTN=window.HymnalPitch||null;let TUNE=null;
 /* ensembles (2026-11-21): one tap gives each part an instrument, top voice to bottom by average pitch, as a church brass
    or wind quartet would play a hymn. The alto in brass is the horn (2026-12-05): VSCO's horn has no recording between
    MIDI 60 and 74, right where an alto sings, so `brass` switched to the trumpet there; `horn` fills 61-77 with the Iowa MIS
@@ -1293,10 +1296,10 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   while(this.idx<ns.length&&ns[this.idx].s<hz&&ns[this.idx].s<lim){const i=this.idx++,n=ns[i];if(n.s<this.startSec-1e-4)continue;
    let m=this.unisonOf(ns,i);if(!m)continue;if(L&&m.e>L.b)m={...m,e:L.b};
    this.voice(m,this.t0+(m.s-this.startSec)/tp,Math.max(.04,(m.e-m.s)/tp))}
-  if(L&&L.b>L.a&&hz>=L.b&&!this.take){const at=this.t0+(L.b-this.startSec)/tp;this.prevT={startSec:this.startSec,t0:this.t0,until:at,tp};
+  if(L&&L.b>L.a&&hz>=L.b&&!(this.take&&!this.take.loops)){const at=this.t0+(L.b-this.startSec)/tp;this.prevT={startSec:this.startSec,t0:this.t0,until:at,tp};
    if(this.rampPct()<1){S.loop.r=(S.loop.r||0)+1;this.pace();UI.loopBar()}
    this.startSec=L.a;this.t0=at+(S.settings.countLoop?this.countIn(L.a,at,true):0);let i=0;while(i<ns.length&&ns[i].s<L.a-1e-4)i++;this.idx=i;this.merged=new WeakSet();return}
-  if((!L||this.take)&&this.now()>=(L?L.b:this.fl.dur)+.35)this.ended()},
+  if((!L||this.take&&!this.take.loops)&&this.now()>=(L?L.b:this.fl.dur)+.35)this.ended()},
  /* two parts on the same pitch at the same moment on the same instrument: a pianist strikes that key once. Played as
     two, it was the same recording twice, a few ms apart after humanize, comb-filtered into hollow, harsh highs, or
     simply 6 dB louder (2026-11-21, iPhone headphones; 14.8% of onsets, in 148 of 173 songs, 711 on a downbeat).
@@ -1494,6 +1497,9 @@ if(HA)AF=HA.attach({P,S,melNext,pedalUntil,getScore:s=>getScore(s),getSong:id=>g
  laterSet:k=>laterSet(k),wetNow:()=>reverbWet(S.settings.reverb),media:()=>media(),loop:()=>loop(),player:()=>UI.player(),changed:()=>UI.bgStatus()});
 if(AF&&!AF.ok)AF=null;
 if(HR)REC=HR.attach({P,S,sheet:h=>sheet(h),closeSheet:()=>closeSheet(),titleOf:s=>titleOf(s),save:()=>save.st(),fmt:t=>fmt(t)});
+if(HTN&&HR)TUNE=HTN.attach({P,S,dock:$('#dock'),mic:HR.micOf(P),closeIcon:IC.x,tr:()=>trFor(P.song),
+ parts:()=>{const ps=getScore(P.song).parts,l=ps.map((p,i)=>({i,name:p.name,on:!!P.enabled[i],mine:isMine(p.name,S.settings.mine),n:p.notes.length})).filter(p=>p.n);return l},
+ bar:t=>Score.model&&Score.songId===P.song.id&&Score.svg&&Score.svg.isConnected?Score.barPhrase(Score.barOf(t)):''});
 
 /* ---------- MIDI file import ---------- */
 function decodeText(bytes){for(const enc of ['utf-8','big5','gbk']){try{return new TextDecoder(enc,{fatal:true}).decode(bytes)}catch(e){}}return String.fromCharCode(...bytes)}
@@ -1924,7 +1930,7 @@ const Score={sys:null,svg:null,songId:null,
   for(let j=0;j<xs.length;j++){const [t,px]=xs[j],nx=j+1<xs.length?xs[j+1]:[sy.t1,sy.endX-8];if(beat>=t&&beat<nx[0]){x=px+(nx[1]-px)*(beat-t)/(nx[0]-t||1);break}}
   ph.setAttribute('x',x-1);ph.setAttribute('y',sy.yTop-10);ph.setAttribute('height',sy.yBot-sy.yTop+20);
   if(P.playing&&si!==this.lastSys){this.lastSys=si;const r=ph.getBoundingClientRect(),vh=innerHeight;
-   if(r.top<70||r.bottom>vh-170)window.scrollBy({top:r.top-vh*.3,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}}
+   if(r.top<70||r.bottom>vh-(TUNE&&TUNE.on()?270:170))window.scrollBy({top:r.top-vh*.3,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}}
 };
 
 /* ---------- slides export (.pptx) ----------
@@ -2262,7 +2268,7 @@ function vSong(s){
  const tabs=[['lyrics','歌詞'],['score','歌譜'],['video','影片'],['info','資訊']];
  return `<section class="songhead"><h2>${esc(titleOf(s))}</h2>
   <div class="sub" id="keyline">${keySub(s)}</div>
-  <div class="row"><button class="btn primary" data-act="playsong" ${hasScore(s)?'':'disabled'}>${IC.play}${hasScore(s)?'播放':'暫無音樂'}</button>${hasScore(s)&&REC?`<button class="btn" data-act="recsong" title="跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起">${IC.mic}錄下自己</button>`:''}<button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="addto" data-id="${s.id}" aria-label="加入歌單" title="加入歌單"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/></svg></button>${ownActs(s)}${hasScore(s)?`<button class="btn qtog" data-act="qopen" title="練唱設定" aria-label="練唱設定：${quickSummary(s)}" aria-expanded="${!!S.quickOpen}" aria-controls="quick"><span class="qsum" id="qsum">${quickSummary(s)}</span>${IC.down}</button>`:''}</div>
+  <div class="row"><button class="btn primary" data-act="playsong" ${hasScore(s)?'':'disabled'}>${IC.play}${hasScore(s)?'播放':'暫無音樂'}</button>${hasScore(s)&&REC?`<button class="btn" data-act="recsong" title="跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起">${IC.mic}錄下自己</button>`:''}${hasScore(s)&&TUNE?`<button class="btn" data-act="tunesong" title="跟著伴奏唱，馬上看到偏高還是偏低">${IC.tune}看音準</button>`:''}<button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="addto" data-id="${s.id}" aria-label="加入歌單" title="加入歌單"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/></svg></button>${ownActs(s)}${hasScore(s)?`<button class="btn qtog" data-act="qopen" title="練唱設定" aria-label="練唱設定：${quickSummary(s)}" aria-expanded="${!!S.quickOpen}" aria-controls="quick"><span class="qsum" id="qsum">${quickSummary(s)}</span>${IC.down}</button>`:''}</div>
   ${hasScore(s)?quickBar(s):''}</section>
   <div class="seg" role="tablist" aria-label="詩歌內容">${tabs.map(([k,n])=>`<button role="tab" id="tab-${k}" aria-controls="sbody" aria-selected="${S.songTab===k}" tabindex="${S.songTab===k?0:-1}" data-act="stab" data-k="${k}">${n}</button>`).join('')}</div>
   <div id="sbody" role="tabpanel" aria-labelledby="tab-${S.songTab}">${songBody(s)}</div>`}
@@ -2538,6 +2544,7 @@ function vHelp(){return `<div class="help">
   ${AF?`<li><b>背景播放</b>：在播放器裡打開後，鎖定螢幕或切到別的 App 也會繼續播，歌單會接著播下一首。按播放後會先在這台裝置準備，好了會寫在下面；還沒準備好就離開，會先暫停。換速度、音色或聲部時要重新準備。</li>
   <li><b>做成音檔</b>：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，用你設定的速度，做的是那一段連播 4 次。</li>`:''}
   ${REC?`<li><b>錄下自己</b>：在詩歌頁按「錄下自己」，或在播放器裡按「錄音」，再按「開始錄音」，敲完預備拍就跟著伴奏唱，按「停止」或唱完之後，馬上能聽自己和伴奏合在一起。正在反覆一段時，錄的是那一段，唱一次。請戴耳機，伴奏才不會一起錄進去；藍牙耳機的聲音會慢一點，對不準時按「早一點」或「晚一點」調整。錄音只留在這台裝置，不會上傳，關掉那個畫面就清掉。</li>`:''}
+  ${TUNE?`<li><b>看音準</b>：在詩歌頁按「看音準」，或在播放器的「看音準」按「打開」，選自己的聲部，再按「開始」跟著伴奏唱。橫條是譜上的音，線是你唱的音，落在橫條上就是準；太高顯示「偏高」，太低顯示「偏低」。差八度不算錯。正在反覆一段時，會一輪一輪練下去。請戴耳機，在安靜的地方唱，不然會把伴奏當成你的聲音。聲音不錄下來，也不上傳。</li>`:''}
   <li><b>我的聲部</b>：在播放器的「分部練唱」選 S、A、T 或 B，那一部會比較大聲，其他聲部變成小聲的伴奏。選一次就記在這台裝置，換歌也有效；選「不指定」或按「還原聲部」就回到平常的音量。</li>
   <li><b>分部練唱</b>：在播放器裡點聲部名稱開關該聲部，按旁邊的「獨」（或長按聲部名稱）只聽這一部；「關閉的聲部」選「小聲」，就能留著其他聲部當伴奏。在詩歌頁按練唱設定，再按「分部練唱」也能打開。按「調整各聲部音量與音色」可分聲部調音量，並從 ${INSTS.length} 種音色中整體或分聲部選擇。預設的「鋼琴（輕量版）」少載輕聲與輪替錄音，手機比較不會因記憶體不足重新載入；新手機或電腦可改選「鋼琴」，力度變化較完整。聲部設定在反覆播放、循環歌單、按 ■ 停止時都會保留，按「還原聲部」才回到預設。</li>
   <li><b>速度</b>：以每分鐘幾拍設定，可按 −／＋ 或直接輸入數字。每首詩歌各自記住自己的速度，按「原速」即可還原。</li>
@@ -2694,6 +2701,7 @@ const UI={full:false,
     ${P.fl?`<div class="opt"><span>預備拍</span><span class="row"><span class="segsm" role="radiogroup" aria-label="預備拍">${COUNT_BARS.map(([k,n])=>`<button data-pa="count${k}" ${rad(k===(+st.countIn||0))}>${n}</button>`).join('')}</span><button class="btn small" data-pa="pitch" title="先聽開頭的和弦，再聽我的聲部的第一個音">給音</button></span></div>`:''}
     ${P.fl&&AF?`<div class="opt"><span>背景播放</span><span class="row"><span class="segsm" role="radiogroup" aria-label="背景播放">${[['0','關'],['1','開']].map(([k,n])=>`<button data-pa="bg${k}" ${rad(k===(st.bg?'1':'0'))}>${n}</button>`).join('')}</span><button class="btn small" data-pa="mkfile">做成音檔</button></span></div><p class="hint" id="bgstat" role="status" ${st.bg?'':'hidden'}>${esc(AF.status())}</p>`:''}
     ${P.fl&&REC?`<div class="opt"><span>錄下自己</span><button class="btn small" data-pa="rec" title="跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起">錄音</button></div>`:''}
+    ${P.fl&&TUNE?`<div class="opt"><span>看音準</span><button class="btn small" data-pa="tune" title="跟著伴奏唱，馬上看到偏高還是偏低">打開</button></div>`:''}
    </div>
    ${/* what a rehearsal reaches for: transport, tempo and transpose, the voices and how muted voices sound. The sound
        design (expression, volume, reverb, room, instrument, recording status) folds behind 聲音設定; the 2026-11-21
@@ -2930,7 +2938,8 @@ layer.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b)r
  else if(a==='pitch')P.pitch();
  else if((a==='bg0'||a==='bg1')&&AF){st.bg=a==='bg1';save.st();AF.sync();if(st.bg)AF.arm();UI.fillFull()}
  else if(a==='mkfile'&&AF)openAudioFile();
- else if(a==='rec'&&REC)REC.open();
+ else if(a==='rec'&&REC){if(TUNE)TUNE.close();REC.open()}
+ else if(a==='tune'&&TUNE){closeSheet();TUNE.open()}
  else if(a==='expr0'||a==='expr1'){P.setExpr(a==='expr1');UI.fillFull()}
  else if(a.startsWith('room-')&&ROOMS[a.slice(5)]){st.room=a.slice(5);save.st();P.setRoom();UI.fillFull()}
  else if(a==='allon'){P.enabled=P.enabled.map(()=>true);P.applyGains();UI.refreshParts()}
@@ -3004,7 +3013,8 @@ main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');i
  case 'qtr':setTranspose(song,trFor(song)+ +b.dataset.d);break;
  case 'qtrreset':setTranspose(song,0);break;
  case 'qmix':solo(song);UI.openFull();break;
- case 'recsong':if(REC){solo(song);REC.open()}break;
+ case 'recsong':if(REC){if(TUNE)TUNE.close();solo(song);REC.open()}break;
+ case 'tunesong':if(TUNE){solo(song);TUNE.open()}break;
  case 'zoom':S.settings.zoom=Math.max(.6,Math.min(2.2,+(S.settings.zoom+ +b.dataset.d).toFixed(2)));save.st();renderSongBody();break;
  case 'scolor':S.settings.color=!S.settings.color;save.st();renderSongBody();break;
  case 'snums':S.settings.nums=!S.settings.nums;save.st();renderSongBody();break;

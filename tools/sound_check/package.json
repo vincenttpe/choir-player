@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "description": "自動試聽檢查：在 Node 裡用播放引擎算出聲音，量響度、峰值與爆音",
-  "scripts": { "check": "node check.mjs", "test": "node test_metrics.mjs && node test_record.mjs" },
+  "scripts": { "check": "node check.mjs", "test": "node test_metrics.mjs && node test_record.mjs && node test_pitch.mjs" },
   "dependencies": { "jsdom": "^31.3.0", "node-web-audio-api": "^2.3.0" }
 }

@@ -200,6 +200,12 @@ async function start() {
     } catch (_e) {
         window.HymnalRecorder = null;
     }
+    // 看音準（pitch.js，2026-12-24）：載不到時按鈕不出現，不擋播放器
+    try {
+        window.HymnalPitch = await import(`./pitch.js?v=${encodeURIComponent(VERSION)}`);
+    } catch (_e) {
+        window.HymnalPitch = null;
+    }
     // 離線使用（offline.js 與 sw.js，2026-12-23）：載不到時說明頁沒有這一段，不擋播放器
     try {
         window.HymnalOffline = await import(`./offline.js?v=${encodeURIComponent(VERSION)}`);
