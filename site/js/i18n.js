@@ -61,11 +61,13 @@
         '關閉提示': 'Dismiss', '已複製': 'Copied', '送出': 'Send', '送出中…': 'Sending…', '未知': 'unknown', '其他': 'Other', '原調': 'original key',
         '沒有載入': 'Could not load', '程式檔讀取失敗，請確認網路連線後重新整理。': 'Part of the page failed to download. Check your connection and reload.',
         // 詮釋
-        '詮釋': 'Interpretation', '預設詮釋': 'Default', '預設': 'Default', '練唱版': 'Rehearsal', '室內合唱版': 'Chamber choir', '大型合唱版': 'Large choir', '抒情版': 'Lyrical',
+        '詮釋': 'Interpretation', '預設詮釋': 'Default', '預設': 'Default', '練唱版': 'Rehearsal', '古樂版': 'Period style', '室內合唱版': 'Chamber choir', '大型合唱版': 'Large choir', '抒情版': 'Lyrical',
         '巴洛克合唱的一般做法：依聲部多寡分層次的力度、樂句內隨旋律起伏、長音的漸強漸弱、一字一音之間留空隙而花腔連奏、進入慢板前漸慢。拍子強弱、換氣、結尾漸慢由播放器的「表情」處理。':
             'The usual Baroque choral approach: dynamics layered by how many parts are singing, phrases that rise and fall with the melody, swells on long notes, syllables slightly detached and runs joined, slowing before an Adagio. Beat accents, breaths and the final slowing come from “Expression” in the player.',
         '穩定的拍速、清楚的起音、力度對比小：適合跟著唱、數拍子。不在終止前漸慢，延長記號只停一點點。':
             'Steady tempo, clear attacks and small dynamic contrast: good for singing along and counting. No slowing before cadences, and only a short hold on fermatas.',
+        '早期樂器樂團的做法：速度稍快、咬字短而分明、句尾乾淨不拖，樂句之間強弱分明，拍子帶著走。〈哈利路亞〉約 4 分 10 秒。':
+            'In the manner of period-instrument groups: a little faster, short and distinct syllables, clean phrase endings, clear contrast between phrases, and a beat that carries the music along. “Hallelujah” takes about 4:10.',
         '透明、細緻、聲部清楚：整體力度較輕，層次細，樂句內的起伏較明顯，長音輕輕帶過。':
             'Transparent and detailed, with clear parts: lighter overall, finely layered, more shape within phrases, long notes sung gently.',
         '寬廣、厚實、力度對比大：速度稍慢，字和字連得較緊，長音的漸強漸弱較明顯，終止前放慢較多，延長記號停得較久。':
@@ -307,7 +309,7 @@
     // 關於（boot.js 的 HYMNAL_ABOUT，一句一句）
     Object.assign(D, {
         '韓德爾《彌賽亞》合唱曲的分部練唱：每個聲部可以單獨聽、把自己的聲部放大，播放時帶有力度起伏、樂句與速度的表情。': 'Practice the choruses of Handel’s Messiah part by part: hear any part alone or make your own part louder, played with dynamics, phrasing and flexible tempo.',
-        '畫面右上角可以換詮釋（預設、練唱版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了馬上生效，記在這台裝置。': 'Choose an interpretation at the top right (Default, Rehearsal, Chamber choir, Large choir, Lyrical). Each has its own dynamics, tempo and phrasing; it takes effect at once and is remembered on this device.',
+        '畫面右上角可以換詮釋（預設、練唱版、古樂版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了馬上生效，記在這台裝置。': 'Choose an interpretation at the top right (Default, Rehearsal, Period style, Chamber choir, Large choir, Lyrical). Each has its own dynamics, tempo and phrasing; it takes effect at once and is remembered on this device.',
         '在「詩歌」頁按「開啟樂譜檔」，可以開自己電腦或手機上的 MusicXML（.musicxml、.mxl，例如用 MuseScore 匯出的）或 MIDI（.mid）來分部練唱：檔案只在這台裝置的瀏覽器裡讀，不上傳、也不存起來，重新整理頁面後要再開一次。':
             'On the Songs page, tap “Open a score” to practice from your own MusicXML (.musicxml or .mxl, for example exported from MuseScore) or MIDI (.mid) file. It is read in this browser only, never uploaded or saved, so you need to open it again after reloading the page.',
     });

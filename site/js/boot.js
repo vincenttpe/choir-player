@@ -14,7 +14,7 @@ window.HYMNAL_BASE = base;
 // 輸出投影片只放中文歌詞，英文版不顯示
 window.HYMNAL_ACCESS = { export: window.CHOIR_LANG !== 'en', print: true, home: false };
 window.HYMNAL_ABOUT = '韓德爾《彌賽亞》合唱曲的分部練唱：每個聲部可以單獨聽、把自己的聲部放大，播放時帶有力度起伏、樂句與速度的表情。'
-    + '畫面右上角可以換詮釋（預設、練唱版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了馬上生效，記在這台裝置。'
+    + '畫面右上角可以換詮釋（預設、練唱版、古樂版、室內合唱版、大型合唱版、抒情版），每一套的力度、速度與連音做法不同；換了馬上生效，記在這台裝置。'
     + '在「詩歌」頁按「開啟樂譜檔」，可以開自己電腦或手機上的 MusicXML（.musicxml、.mxl，例如用 MuseScore 匯出的）或 MIDI（.mid）來分部練唱：'
     + '檔案只在這台裝置的瀏覽器裡讀，不上傳、也不存起來，重新整理頁面後要再開一次。';
 window.HYMNAL_CREDIT_SHORT = '樂譜：Nicolas Sceaux 依 Chrysander 版（1902）打譜，Mutopia Project，CC BY 4.0。';
