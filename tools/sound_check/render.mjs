@@ -44,6 +44,7 @@ export async function openPlayer() {
     w.HYMNAL_BASE = 'https://site.test/';
     w.HYMNAL_ACCESS = {};
     w.HymnalAPI = {
+        sampleKey: async (inst, k) => read(`samples/${inst}/${k}.mp3`),
         async sampleSet(inst) {
             const keys = w.HYMNAL_SAMPLES[inst], packs = keys.map(k => Buffer.from(read(`samples/${inst}/${k}.mp3`)));
             const head = Buffer.from(JSON.stringify({ keys, sizes: packs.map(b => b.length) })), size = Buffer.alloc(4);

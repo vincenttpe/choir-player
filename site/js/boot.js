@@ -23,16 +23,18 @@ window.HYMNAL_CREDIT = '樂譜取自 Mutopia Project 的《彌賽亞》（Nicola
     + '人聲取樣：epic-choir（thepok），改作自 VocalSet（Wilkins、Seetharaman、Wahl、Pardo，2018），CC BY 4.0。其餘取樣與授權見 NOTICE.md。';
 
 window.HymnalAPI = {
+    // 一個音的錄音。播放引擎只下載這首用得到的音（2026-12-24）；校音量要整套每個音的響度，在 catalog.js 的 HYMNAL_SAMPLES_LEVEL
+    async sampleKey(inst, key, version = '') {
+        const q = version ? `?v=${encodeURIComponent(version)}` : '';
+        const r = await fetch(`${base}samples/${encodeURIComponent(inst)}/${encodeURIComponent(key)}.mp3${q}`);
+        if (!r.ok) throw new Error(`音色 ${inst} 讀取失敗（${r.status}）`);
+        return r.arrayBuffer();
+    },
     async sampleSet(inst, version = '') {
         // 每個音一個 mp3：全部讀進來，再組成和聲詩歌本的打包格式（"BSGS"＋標頭長度＋標頭 JSON＋串接的 MP3）
         const keys = (window.HYMNAL_SAMPLES || {})[inst];
         if (!keys || !keys.length) throw new Error(`沒有音色 ${inst}`);
-        const q = version ? `?v=${encodeURIComponent(version)}` : '';
-        const blobs = await Promise.all(keys.map(async k => {
-            const r = await fetch(`${base}samples/${encodeURIComponent(inst)}/${encodeURIComponent(k)}.mp3${q}`);
-            if (!r.ok) throw new Error(`音色 ${inst} 讀取失敗（${r.status}）`);
-            return new Uint8Array(await r.arrayBuffer());
-        }));
+        const blobs = await Promise.all(keys.map(async k => new Uint8Array(await this.sampleKey(inst, k, version))));
         const head = new TextEncoder().encode(JSON.stringify({ keys, sizes: blobs.map(b => b.length) }));
         const out = new Uint8Array(8 + head.length + blobs.reduce((a, b) => a + b.length, 0));
         out.set([66, 83, 71, 83]);

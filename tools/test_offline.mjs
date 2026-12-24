@@ -120,12 +120,13 @@ const fails = async p => { try { await p; return false; } catch (_e) { return tr
     const ids = Object.fromEntries(['offline', 'offShell', 'offSounds', 'offProg', 'offBar', 'offNote'].map(k => [k, el()]));
     const btn = Object.fromEntries(['get', 'stop', 'drop'].map(k => [k, { ...el(), dataset: { off: k }, closest() { return this; } }]));
     let click = null;
-    const disk = new Map([['gone', 1]]), calls = [];
+    const disk = new Map([['gone', 1]]), calls = [];   // 每套存了多少（1＝整套）；播過的歌只存了用到的那幾個音，不到 1
     let limit = 99, broken = false;
     const S = {
         ok: () => true, label: () => '詩班（啊）', all: () => ['a', 'b', 'c', 'other'], sets: () => S.now, now: ['a', 'b', 'c'],
-        kept: async k => disk.has(k), stray: async () => [...disk.keys()].filter(k => !S.all().includes(k)), drop: async k => { disk.delete(k); },
-        fetch: async k => { calls.push(k); if (broken) throw new Error('net'); await new Promise(r => setTimeout(r, 5)); if (disk.size < limit) disk.set(k, 1); },
+        left: async ks => Object.fromEntries(ks.map(k => [k, 1 - (disk.get(k) || 0)])),
+        prune: async () => { for (const k of [...disk.keys()]) if (!S.all().includes(k)) disk.delete(k); }, drop: async k => { disk.delete(k); },
+        fetch: async k => { calls.push(k); if (broken) throw new Error('net'); await new Promise(r => setTimeout(r, 5)); if (disk.has(k) || disk.size < limit) disk.set(k, 1); },
     };
     const ready = [];
     globalThis.window = { HymnalPlayer: { sounds: S }, HYMNAL_SAMPLES_SIZE: { a: 1.2e6, b: 1.3e6, c: 12e6, other: 1e6 }, isSecureContext: false, addEventListener: (_t, f) => ready.push(f) };
@@ -137,6 +138,13 @@ const fails = async p => { try { await p; return false; } catch (_e) { return tr
     ok(Object.keys(ids).every(k => markup.includes(`id="${k}"`)) && Object.keys(btn).every(k => markup.includes(`data-off="${k}"`)), '說明頁有這一格和三個按鈕');
     await rest();
     ok(btn.get.textContent === '下載音色（約 15 MB）' && !btn.get.hidden && btn.stop.hidden && btn.drop.hidden, `下載前先說大小（${btn.get.textContent}）`);
+    disk.set('c', .75);
+    O.card();
+    await rest();
+    ok(btn.get.textContent === '下載音色（約 5.5 MB）' && !btn.drop.hidden, `播過的歌存下的音不再算進下載量（${btn.get.textContent}）`);
+    disk.delete('c');
+    O.card();
+    await rest();
     ok(/打不開/.test(ids.offShell.textContent), '不能存網頁的瀏覽器會說明');
     click({ target: btn.get });
     await rest(3);

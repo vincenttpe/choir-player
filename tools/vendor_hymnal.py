@@ -168,10 +168,21 @@ PATCHES += [
      """toast:m=>toast(m),sounds:{ok:()=>!!DB.db,label:()=>instLabel(S.settings.inst),all:()=>Object.keys(SAMPLE_SETS),
   sets(){const e=ensOf(S.settings.inst),ks=new Set([...(e?e.insts:[instKey(S.settings.inst)||'piano_lite']),...Object.values(P.mixes).flatMap(m=>m.pinst||[]).concat(P.pinst||[]).filter(Boolean).map(instKey)]);
    if([...ks].some(k=>CHOIR[k]))ks.add(voiceBacking());const out=[...ks].flatMap(setsFor);if(ks.has('choir'))for(const s of CHOIR_ORDER)for(const v of CHOIR_VOWELS)out.push(vowelSet(CHOIR.choir[s],v));return[...new Set(out)].filter(k=>SAMPLE_SETS[k])},
-  kept:k=>SAMPLE_CACHE.get(k,(window.HYMNAL_SAMPLES_VERSION||{})[k]||'').then(b=>!!b),fetch:k=>PACKS.get(k,(window.HYMNAL_SAMPLES_VERSION||{})[k]||''),
-  drop:k=>new Promise(r=>{try{const t=DB.db.transaction('kv','readwrite');t.objectStore('kv').delete(SAMPLE_CACHE.key(k));t.oncomplete=t.onerror=t.onabort=()=>r()}catch(e){r()}}),
-  stray:()=>new Promise(r=>{try{const q=DB.db.transaction('kv').objectStore('kv').getAllKeys();q.onsuccess=()=>r(q.result.filter(k=>typeof k==='string'&&k.startsWith('samples:')).map(k=>k.slice(8)).filter(k=>!SAMPLE_SETS[k]));q.onerror=()=>r([])}catch(e){r([])}})}};
+  /* 每套還差多少（0＝都存了、1＝都沒有）。逐音存的看名稱就知道，以前整套存的要讀出來核對版本 */
+  async left(ks){const names=await this.names(),out={};for(const k of ks){const all=SAMPLE_SETS[k]||[],v=verOf(k),n=all.filter(x=>!names.has(SAMPLE_CACHE.keyOf(k,v,x))).length;
+    out[k]=n&&names.has(SAMPLE_CACHE.key(k))&&await SAMPLE_CACHE.get(k,v)?0:n/(all.length||1)}return out},
+  names:()=>new Promise(r=>{try{const q=DB.db.transaction('kv').objectStore('kv').getAllKeys();q.onsuccess=()=>r(new Set(q.result.filter(k=>typeof k==='string'&&/^samples?:/.test(k))));q.onerror=()=>r(new Set())}catch(e){r(new Set())}}),
+  fetch:k=>PACKS.keys(k,verOf(k),SAMPLE_SETS[k]||[]),
+  del:ks=>new Promise(r=>{try{const t=DB.db.transaction('kv','readwrite'),o=t.objectStore('kv');for(const k of ks)o.delete(k);t.oncomplete=t.onerror=t.onabort=()=>r()}catch(e){r()}}),
+  async drop(k){await this.del([...await this.names()].filter(n=>n===SAMPLE_CACHE.key(k)||n.startsWith('sample:'+k+'@')))},
+  /* 目錄裡已經沒有的音色，和換過版本的舊錄音 */
+  async prune(){await this.del([...await this.names()].filter(n=>{const m=/^sample:([^@]+)@([^:]*):(.+)$/.exec(n);return m?!(SAMPLE_SETS[m[1]]||[]).includes(m[3])||m[2]!==verOf(m[1]):!SAMPLE_SETS[n.slice(8)]}))}}};
  window.dispatchEvent("""),
+]
+# 只載入每首用得到的音（2026-12-24）：鼓組照音高打、不移調，整套載入；定音鼓敲了以後響 ring 秒
+PATCHES += [
+    (" needOf(set){const r", " needOf(set){if(set==='drums')return null;const r"),
+    ("held=Math.max(dur+ext,ped),", "held=Math.max(dur+ext,ped,se.ring||0),"),
 ]
 GLOBAL = [
     ("和聲詩歌本", APP),

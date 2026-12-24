@@ -61,12 +61,16 @@ def main(midi_dir: Path, sample_dir: Path):
     for s in CHOIR_SETS:
         samples[s], versions[s] = version(SITE / "samples" / s)
         assert samples[s], f"{s}：先執行 epic_choir_to_samples.py"
+    from update_catalog_samples import level_table
+    old = SITE / "catalog.js"   # 每個音的響度：留著，換過的音色再跑 tools/sound_check/levels.mjs 重量
+    levels = level_table(old.read_text(encoding="utf-8")) if old.is_file() else {}
     js = ("/* 由 tools/build_site.py 產生，請勿手改 */\n"
           f"window.HYMNAL_CATALOG={json.dumps(songs, ensure_ascii=False)};\n"
           f"window.HYMNAL_SAMPLES={json.dumps(samples)};\n"
           f"window.HYMNAL_SAMPLES_VERSION={json.dumps(versions)};\n"
           f"window.HYMNAL_SAMPLES_SIZE={json.dumps({s: size(SITE / 'samples' / s, k) for s, k in samples.items()})};\n"
-          f"window.HYMNAL_INSTS={json.dumps(INSTS)};\n")
+          f"window.HYMNAL_INSTS={json.dumps(INSTS)};\n"
+          f"window.HYMNAL_SAMPLES_LEVEL={json.dumps(levels, separators=(',', ':'))};\n")
     (SITE / "catalog.js").write_text(js, encoding="utf-8")
     from stamp_version import stamp
     stamp(SITE)
