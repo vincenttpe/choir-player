@@ -9,7 +9,7 @@
 
    boot.js 在載入 hymnal.js 之前 import 這支、放在 window.HymnalExpression；hymnal.js 開頭把要用的名稱解構出來，
    用法與拆出前相同。各常數是物件、匯出的是同一個參照：「詮釋」選單（hymnal.js 的 applyInterp）照舊直接改它們的屬性。
-   flatten 的第三個參數是 hymnal.js 的 bassUnder（合唱在唱時把低音伴奏壓在詩班下面），它屬於混音，留在 hymnal.js。
+   flatten 的第三個參數是 hymnal.js 的 backingUnder（合唱在唱時把低音伴奏與鋼琴伴奏壓在詩班下面），它屬於混音，留在 hymnal.js。
 
    choir-player（vincenttpe/choir-player）的 tools/vendor_hymnal.py 連這支一起複製，並在這支套用它對 flatten 的修改
    （本機 MIDI 的打擊樂不進表情）；改 flatten 的開頭或結尾時，那邊的修改要重新對。 */
