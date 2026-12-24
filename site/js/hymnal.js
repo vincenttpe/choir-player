@@ -15,6 +15,7 @@ const IC={
  prev:'<svg class="i" viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg>',
  next:'<svg class="i" viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg>',
  repeat:'<svg class="i" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+ mic:'<svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
  plus:'<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
  search:'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
  share:'<svg class="i" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
@@ -2261,7 +2262,7 @@ function vSong(s){
  const tabs=[['lyrics','歌詞'],['score','歌譜'],['video','影片'],['info','資訊']];
  return `<section class="songhead"><h2>${esc(titleOf(s))}</h2>
   <div class="sub" id="keyline">${keySub(s)}</div>
-  <div class="row"><button class="btn primary" data-act="playsong" ${hasScore(s)?'':'disabled'}>${IC.play}${hasScore(s)?'播放':'暫無音樂'}</button><button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="addto" data-id="${s.id}" aria-label="加入歌單" title="加入歌單"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/></svg></button>${ownActs(s)}${hasScore(s)?`<button class="btn qtog" data-act="qopen" title="練唱設定" aria-label="練唱設定：${quickSummary(s)}" aria-expanded="${!!S.quickOpen}" aria-controls="quick"><span class="qsum" id="qsum">${quickSummary(s)}</span>${IC.down}</button>`:''}</div>
+  <div class="row"><button class="btn primary" data-act="playsong" ${hasScore(s)?'':'disabled'}>${IC.play}${hasScore(s)?'播放':'暫無音樂'}</button>${hasScore(s)&&REC?`<button class="btn" data-act="recsong" title="跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起">${IC.mic}錄下自己</button>`:''}<button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="addto" data-id="${s.id}" aria-label="加入歌單" title="加入歌單"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/></svg></button>${ownActs(s)}${hasScore(s)?`<button class="btn qtog" data-act="qopen" title="練唱設定" aria-label="練唱設定：${quickSummary(s)}" aria-expanded="${!!S.quickOpen}" aria-controls="quick"><span class="qsum" id="qsum">${quickSummary(s)}</span>${IC.down}</button>`:''}</div>
   ${hasScore(s)?quickBar(s):''}</section>
   <div class="seg" role="tablist" aria-label="詩歌內容">${tabs.map(([k,n])=>`<button role="tab" id="tab-${k}" aria-controls="sbody" aria-selected="${S.songTab===k}" tabindex="${S.songTab===k?0:-1}" data-act="stab" data-k="${k}">${n}</button>`).join('')}</div>
   <div id="sbody" role="tabpanel" aria-labelledby="tab-${S.songTab}">${songBody(s)}</div>`}
@@ -2388,6 +2389,8 @@ function quickBar(s){const st=S.settings,b=bpmFor(s),o=Math.round(baseBpm(s)),n=
   <label class="qgrp" for="qcount">預備拍<select id="qcount">${COUNT_BARS.map(([k,n])=>`<option value="${k}"${k===(+st.countIn||0)?' selected':''}>${n}</option>`).join('')}</select></label>
   ${hasScore(s)?'<button class="btn" data-act="pitch" title="先聽開頭的和弦，再聽我的聲部的第一個音">給音</button>':''}
   <button class="btn" data-act="qmix">分部練唱</button></div>`}
+/* the song page opens the player or the recorder on its own song: load it unless it is the one already in the player */
+function solo(s){if(!P.song||P.song.id!==s.id){P.queue={ids:[s.id],i:0,name:''};P.load(s)}}
 /* 預備拍: how many bars to count before the music (2026-12-23) */
 const COUNT_BARS=[[0,'關'],[1,'1 小節'],[2,'2 小節']];
 function setCount(n){S.settings.countIn=COUNT_BARS.some(x=>x[0]===n)?n:0;save.st();const q=$('#qcount');if(q)q.value=S.settings.countIn;UI.loopBar();UI.fillFull()}
@@ -2534,7 +2537,7 @@ function vHelp(){return `<div class="help">
   <li><b>給音</b>：按「給音」會先彈開頭的和弦；選了「我的聲部」，接著再彈那一部的第一個音。從中間某一小節開始或反覆一段時，給的是那裡的音；移調後給移調後的音。</li>
   ${AF?`<li><b>背景播放</b>：在播放器裡打開後，鎖定螢幕或切到別的 App 也會繼續播，歌單會接著播下一首。按播放後會先在這台裝置準備，好了會寫在下面；還沒準備好就離開，會先暫停。換速度、音色或聲部時要重新準備。</li>
   <li><b>做成音檔</b>：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，用你設定的速度，做的是那一段連播 4 次。</li>`:''}
-  ${REC?`<li><b>錄下自己</b>：在播放器裡按「錄音」，敲完預備拍就跟著伴奏唱，按「停止」或唱完之後，馬上能聽自己和伴奏合在一起。正在反覆一段時，錄的是那一段，唱一次。請戴耳機，伴奏才不會一起錄進去；藍牙耳機的聲音會慢一點，對不準時按「早一點」或「晚一點」調整。錄音只留在這台裝置，不會上傳，關掉那個畫面就清掉。</li>`:''}
+  ${REC?`<li><b>錄下自己</b>：在詩歌頁按「錄下自己」，或在播放器裡按「錄音」，再按「開始錄音」，敲完預備拍就跟著伴奏唱，按「停止」或唱完之後，馬上能聽自己和伴奏合在一起。正在反覆一段時，錄的是那一段，唱一次。請戴耳機，伴奏才不會一起錄進去；藍牙耳機的聲音會慢一點，對不準時按「早一點」或「晚一點」調整。錄音只留在這台裝置，不會上傳，關掉那個畫面就清掉。</li>`:''}
   <li><b>我的聲部</b>：在播放器的「分部練唱」選 S、A、T 或 B，那一部會比較大聲，其他聲部變成小聲的伴奏。選一次就記在這台裝置，換歌也有效；選「不指定」或按「還原聲部」就回到平常的音量。</li>
   <li><b>分部練唱</b>：在播放器裡點聲部名稱開關該聲部，按旁邊的「獨」（或長按聲部名稱）只聽這一部；「關閉的聲部」選「小聲」，就能留著其他聲部當伴奏。在詩歌頁按練唱設定，再按「分部練唱」也能打開。按「調整各聲部音量與音色」可分聲部調音量，並從 ${INSTS.length} 種音色中整體或分聲部選擇。預設的「鋼琴（輕量版）」少載輕聲與輪替錄音，手機比較不會因記憶體不足重新載入；新手機或電腦可改選「鋼琴」，力度變化較完整。聲部設定在反覆播放、循環歌單、按 ■ 停止時都會保留，按「還原聲部」才回到預設。</li>
   <li><b>速度</b>：以每分鐘幾拍設定，可按 −／＋ 或直接輸入數字。每首詩歌各自記住自己的速度，按「原速」即可還原。</li>
@@ -3000,7 +3003,8 @@ main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');i
  case 'qbpmreset':setBpm(song,baseBpm(song));break;
  case 'qtr':setTranspose(song,trFor(song)+ +b.dataset.d);break;
  case 'qtrreset':setTranspose(song,0);break;
- case 'qmix':if(!P.song||P.song.id!==song.id){P.queue={ids:[song.id],i:0,name:''};P.load(song)}UI.openFull();break;
+ case 'qmix':solo(song);UI.openFull();break;
+ case 'recsong':if(REC){solo(song);REC.open()}break;
  case 'zoom':S.settings.zoom=Math.max(.6,Math.min(2.2,+(S.settings.zoom+ +b.dataset.d).toFixed(2)));save.st();renderSongBody();break;
  case 'scolor':S.settings.color=!S.settings.color;save.st();renderSongBody();break;
  case 'snums':S.settings.nums=!S.settings.nums;save.st();renderSongBody();break;

@@ -111,6 +111,16 @@ await record('again'); await go(3); press('[data-rec=close]'); await rest(200);
 ok(!P.playing && P.take === null && mic.open === mic.stopped, '錄到一半關掉視窗：音樂停、麥克風關');
 notes.length = 0; P.play(); await started(); await go(len * 2 + 1);
 ok(P.playing && notes.filter(n => n.sec === notes[0].sec).length > 1, '之後的反覆練唱照常'); P.pause();
+
+/* 歌曲頁「播放」旁邊的那一顆：正在播的這一首、和正在播別首時開另一首，都打開這一頁的歌 */
+P.play(); await started(); press('[data-act=recsong]'); await rest(30);
+ok(!P.active() && !q('[data-rec=go]').disabled && !q('#np'), '歌曲頁按「錄下自己」直接打開視窗，音樂先停'); press('[data-rec=close]'); await rest(30);
+const first = P.song.id; P.play(); await started(); press('#backBtn'); await rest(100);
+press(`#slist [data-act=open]:not([data-id="${first}"])`); await rest(100); press('[data-act=recsong]'); await rest(30);
+ok(!P.active() && P.song.id !== first && q('#recWhat').textContent.includes(q('.songhead h2').textContent), '別首正在播時，錄的是這一頁的歌', q('#recWhat').textContent);
+await record(); await go(10); press('[data-rec=go]'); await rest(150);
+ok(!q('#recBack').hidden && mic.open === mic.stopped, '從歌曲頁打開也能錄、能重聽', msg()); press('[data-rec=close]'); await rest(150);
+ok(P.take === null, '關掉後播放器照舊');
 ok(!errors.length, '頁面沒有錯誤', errors[0]);
 w.close();
 
