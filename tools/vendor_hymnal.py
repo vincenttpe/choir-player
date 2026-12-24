@@ -184,6 +184,14 @@ PATCHES += [
     (" needOf(set){const r", " needOf(set){if(set==='drums')return null;const r"),
     ("held=Math.max(dur+ext,ped),", "held=Math.max(dur+ext,ped,se.ring||0),"),
 ]
+# 古樂版（2026-12-24，Vincent「放上合唱播放器」）：MIDI 在 site/interp/period.json，這裡加同名的那一套表情參數。
+# 和聲詩歌本沒有這一套（它的「詮釋」選單列出 INTERPS 的每一個），所以只加在這裡，不加在上游
+PATCHES += [
+    (" /* 室內合唱：小編制", """ /* 古樂（只有這個播放器有，上游沒有）：拍子的強弱清楚、句子分得開、長音不鼓起來、收尾不拖、殘響少；主題的聲部靠前一點 */
+ {id:'period',label:'古樂版',set:{EXPR:{ritTo:.82,hold:1.3,velPow:3.7,beatMid:-1.8,beatWeak:-3.6},PLAIN:{weak:-2.1,mid:-1},LEGATO:{lap:.05},
+  CHOIR_SWELL:{up:1,end:-1.8},PHRASE:{comma:.36,stop:.52,fade:.72},SUBJECT:{lift:3},REVERB:{def:.18}}},
+ /* 室內合唱：小編制"""),
+]
 GLOBAL = [
     ("和聲詩歌本", APP),
     ("管理者（給你存取金鑰的人）", "維護者"),

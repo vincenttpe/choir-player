@@ -87,7 +87,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |
 | `tools/sound_check/` | 自動試聽檢查：在 Node 裡用播放引擎算出聲音再量（`render.mjs` 算、`metrics.mjs` 量、`check.mjs` 比對、`baseline.json` 是上次確認過的數字）；`levels.mjs` 量每個音的響度，寫進 `site/catalog.js` |
 | `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`vsco_percussion_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`add_phrasing.py`、`interp_file.py`、`build_interpretations.py`、`make_ppt_template.py`、`stamp_version.py`（網址版本號，產生 `site/` 檔案的腳本跑完會自己呼叫）、`check_site.py`、`test_local_score.mjs`、`test_midi_gm.mjs`、`test_offline.mjs`、`vendor_hymnal.py` |
-| `interpretations/` | 詮釋檔：`default.json`（網站預設，MIDI 在 catalog.js）與練唱、室內合唱、大型合唱、抒情四套（`extends` 預設，只寫不同處；`build_interpretations.py` 產生 `site/interp/`，播放器右上角選了才下載） |
+| `interpretations/` | 詮釋檔：`default.json`（網站預設，MIDI 在 catalog.js）與練唱、古樂、室內合唱、大型合唱、抒情五套（`extends` 預設，只寫不同處；`build_interpretations.py` 產生 `site/interp/`，播放器右上角選了才下載） |
 | `data/messiah.json` | 21 首合唱的曲名、調性、拍號、英文歌詞與和合本經文 |
 | `data/word_stress.json` | 21 首歌詞裡每個英文字的音節輕重（1 重、0 輕、2 不處理），`add_phrasing.py` 用 |
 | `build/` | 重新產生時的中間檔，不進版控 |
