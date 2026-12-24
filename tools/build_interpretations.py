@@ -6,7 +6,8 @@
 使用者在播放器上方選了才下載（js/boot.js），換掉 catalog 裡每首的 MIDI。
 
 每份詮釋走和預設一樣的流程：interpret.py 加上詮釋 → 換進一份暫存的 catalog.js → add_lyric_vowels.py 寫母音 →
-fix_messiah_parts.py 修伴奏低音軌，所以換詮釋只改力度、速度、長度，不會少了母音或低音的修正。
+fix_messiah_parts.py 修伴奏低音軌 → add_phrasing.py 寫 hemiola、字的重音與聲部時間差，所以換詮釋只改力度、速度、長度，
+不會少了母音、低音的修正或樂句記號。
 
 用法：python3 build_interpretations.py <譜 MIDI 資料夾> <Messiah 資料夾> <cmudict.dict>
 """
@@ -25,7 +26,8 @@ def songs_of(js):
 
 def main(score_dir: Path, messiah: Path, cmu: Path):
     sys.path.insert(0, str(TOOLS))
-    from interpret import load_interp
+    from add_phrasing import annotate_all
+    from interp_file import load_interp
     files = [c["file"] for c in json.loads((ROOT / "data/messiah.json").read_text(encoding="utf-8"))["choruses"]]
     base_js = (ROOT / "site/catalog.js").read_text(encoding="utf-8")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -51,6 +53,7 @@ def main(score_dir: Path, messiah: Path, cmu: Path):
             for cmd in ([TOOLS / "add_lyric_vowels.py", messiah, cmu], [TOOLS / "fix_messiah_parts.py", messiah]):
                 subprocess.run([sys.executable, *cmd], check=True, env=env, stdout=subprocess.DEVNULL)
             done = songs_of(cat.read_text(encoding="utf-8"))
+            annotate_all(done, interp)
         data = {"id": iid, "name": interp["name"], "description": interp.get("description", ""),
                 "midi": {s["id"]: s["midi"] for s in done}}
         (OUT / f"{iid}.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")

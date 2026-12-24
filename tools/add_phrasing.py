@@ -6,15 +6,18 @@
 - 重音：lyric 事件第三欄加 '（重）或 `（輕）。資料在 data/word_stress.json。
 - 時間差：人聲軌開頭的 text 事件 "lag=10"（毫秒，詮釋檔的 timing）。
 
-可以重跑：先拿掉舊記號再寫。add_lyric_vowels.py 重跑之後要再跑這支。
-用法：python3 add_phrasing.py m01 m17        寫進 site/catalog.js
-      python3 add_phrasing.py --clear m01    拿掉
+可以重跑：先拿掉舊記號再寫。add_lyric_vowels.py 重跑之後要再跑這支。build_interpretations.py 產生其他詮釋時會自己呼叫 annotate()，
+只改了 word_stress.json、timing 或 hemiola 時，直接跑這支就好，不必從樂譜重做。
+用法：python3 add_phrasing.py             21 首都寫：預設詮釋（site/catalog.js）與其他詮釋（site/interp/*.json）
+      python3 add_phrasing.py m01 m17     只寫這幾首
+      python3 add_phrasing.py --clear     拿掉
 """
 import base64, json, re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from add_lyric_vowels import CATALOG, CHORUSES, head, lyric_event, smf_read, smf_write, track_name, vlq, vlq_read  # noqa: E402
+from interp_file import load_interp  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 MARK = {"1": "'", "0": "`"}
@@ -43,6 +46,8 @@ def strip(ev):
                 f[2] = re.sub("['`]", "", f[2])
                 e = lyric_event("|".join(f))
         out.append((t, e))
+    if len(out) > 1 and out[-1][0] > out[-2][0] and out[-1][0] == max((t for t, e in ev if e[:2] == b"\xff\x06"), default=-1):
+        out[-1] = (out[-2][0], out[-1][1])      # insert() 為了放記號往後移的軌尾，移回來
     return out
 
 
@@ -88,6 +93,8 @@ def bar_start(ms, no):
 
 
 def insert(ev, tick, e):
+    if ev[-1][0] < tick:                         # 指揮軌在最後一個速度記號就結束了
+        ev[-1] = (tick, ev[-1][1])
     k = next((i for i, (t, x) in enumerate(ev) if t > tick or t == tick and x[0] < 0xF0 or x[:2] == b"\xff\x2f"), len(ev))
     ev.insert(k, (tick, e))
 
@@ -115,22 +122,41 @@ def annotate(song, piece, timing, table, clear=False):
     return n, len(bars)
 
 
+def stress_table():
+    return json.loads((ROOT / "data/word_stress.json").read_text(encoding="utf-8"))
+
+
+def annotate_all(songs, interp, ids=None, clear=False):
+    """songs：[{id, midi}]，和 CHORUSES 同順序；回傳每首的 (id, 曲名, 重音音節數, hemiola 處數)"""
+    table, out = stress_table(), []
+    for song, chorus in zip(songs, CHORUSES):
+        if ids is None or song["id"] in ids:
+            out.append((song["id"], chorus, *annotate(song, interp.get("pieces", {}).get(chorus, {}), interp.get("timing", {}), table, clear)))
+    return out
+
+
 def main(argv):
     clear = "--clear" in argv
-    ids = [a for a in argv if not a.startswith("--")]
-    interp = json.loads((ROOT / "interpretations/default.json").read_text(encoding="utf-8"))
-    table = json.loads((ROOT / "data/word_stress.json").read_text(encoding="utf-8"))
+    ids = [a for a in argv if a != "--clear"]
     js = CATALOG.read_text(encoding="utf-8")
     m = re.search(r"^window\.HYMNAL_CATALOG=(.*);$", js, flags=re.M)
     songs = json.loads(m.group(1))
-    by_id = {s["id"]: (s, c) for s, c in zip(songs, CHORUSES)}
-    if not ids or set(ids) - set(by_id):
+    order = [s["id"] for s in songs]
+    if set(ids) - set(order):
         raise SystemExit(__doc__)
-    for i in ids:
-        song, chorus = by_id[i]
-        n, h = annotate(song, interp.get("pieces", {}).get(chorus, {}), interp.get("timing", {}), table, clear)
-        print(f"{song['no']} {chorus}: 重音 {n} 個音節，hemiola {h} 處")
+    ids = ids or order
+    for i, chorus, n, h in annotate_all(songs, load_interp(ROOT / "interpretations/default.json"), ids, clear):
+        print(f"{i} {chorus}: 重音 {n} 個音節，hemiola {h} 處")
     CATALOG.write_text(js[:m.start(1)] + json.dumps(songs, ensure_ascii=False) + js[m.end(1):], encoding="utf-8")
+    for path in sorted((CATALOG.parent / "interp").glob("*.json")):
+        if path.stem == "index":
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        rows = [{"id": i, "midi": data["midi"][i]} for i in order]
+        done = annotate_all(rows, load_interp(ROOT / "interpretations" / path.name), ids, clear)
+        data["midi"] = {r["id"]: r["midi"] for r in rows}
+        path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        print(f"{path.name}: 重音 {sum(d[2] for d in done)} 個音節，hemiola {sum(d[3] for d in done)} 處")
     from stamp_version import stamp
     stamp(CATALOG.parent)
 

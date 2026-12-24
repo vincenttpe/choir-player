@@ -137,6 +137,10 @@
     {"text": ["way"], "from": 11, "to": 53, "len": 0.5}
    ]
   },
+  "BTchorus": {
+   "_note": "hemiola（2026-12-24）：三次 and cast away their yokes from us 的終止（and cast 在第 3 拍、yokes 在下一小節第 2 拍），和最後的器樂終止。",
+   "hemiola": [42, 52, 57, 65]
+  },
   "BWchorus": {
    "_note": "2026-12-17 Vincent 給的哈利路亞演唱筆記：Allegro 四分音符 72、穩定不拖；開頭 f 不要 ff；主題那一部往前、其他部的哈利路亞往後；King of Kings 一層一層往上堆；結尾莊嚴。",
    "fermata": [[365, 1.8]],
