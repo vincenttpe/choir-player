@@ -197,7 +197,7 @@
             ': in the practice settings on a song page, or in the player, choose 1 or 2 bars, and pressing Play counts the beats before the music starts; the first beat of each bar is higher. A song that starts with a pickup also gets the beats before it, up to the first note. When looping, tap “Count-in every round” to count before each round too. Your choice is remembered on this device.',
         '：在播放器裡打開後，鎖定螢幕或切到別的 App 也會繼續播，歌單會接著播下一首。按播放後會先在這台裝置準備，好了會寫在下面；還沒準備好就離開，會先暫停。換速度、音色或聲部時要重新準備。':
             ': turn it on in the player and the music goes on when you lock the screen or switch apps, and a playlist moves on to its next song. After you press Play it first gets ready on this device, and the line below says when it is done. If you leave before then, the music pauses. Changing the tempo, sound or parts means getting ready again.',
-        '：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，做的是那一段連播 4 次，用你設定的速度。':
+        '：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，用你設定的速度，做的是那一段連播 4 次。':
             ': tap “Make audio file” in the player to make a file with the current parts, sound, tempo and key, to download or send. While you are looping some bars, the file holds those bars four times over, at the tempo you set.',
         '：按「給音」會先彈開頭的和弦；選了「我的聲部」，接著再彈那一部的第一個音。從中間某一小節開始或反覆一段時，給的是那裡的音；移調後給移調後的音。':
             ': tap “Give pitch” to hear the opening chord. If you have chosen “My part”, its first note follows. If you start from a later bar or loop some bars, you hear the notes from there; if the song is transposed, you hear the transposed notes.',
