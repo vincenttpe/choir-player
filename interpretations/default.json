@@ -56,15 +56,16 @@
   "to": 0.85
  },
  "timing": {
-  "_note": "第二階段：各聲部的時間差（毫秒），目前都是 0",
+  "_note": "各聲部的時間差（毫秒，2026-12-24 起由 tools/add_phrasing.py 寫進 MIDI，開「表情」時才晚出）：低音晚一點點，聲部才不會像同一個人唱的",
   "Soprano": 0,
-  "Alto": 0,
-  "Tenor": 0,
-  "Bass": 0
+  "Alto": 5,
+  "Tenor": 5,
+  "Bass": 10
  },
  "pieces": {
   "ADchorus": {
    "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：最後一段 for the mouth 女聲退到 mf、男聲 5 小節漸強，hath spoken it 女聲回到 f；結尾不另外漸慢。",
+   "hemiola": [9, 36, 41, 100, 127],
    "fermata": [[401, 1.6]],
    "fermataBeats": 3,
    "cadenceRit": null,
