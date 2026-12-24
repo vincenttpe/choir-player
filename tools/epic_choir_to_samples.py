@@ -62,6 +62,10 @@ BORROW = {("A", "ah", "mf"): {62: ("S", "E4")}, ("A", "eh", "mf"): {60: ("S", "E
           ("S", "oh", "mf"): {62: ("S", "Fs4")},
           ("S", "oo", "mf"): {58: ("S", "E4"), 60: ("A", "E4"), 62: ("S", "Fs4")}}
 BORROW_MAX = 6           # 借來的錄音最多移幾個半音（保留共鳴；一般補音仍是 MAX_SHIFT）
+# 男低音往下補（2026-12-24）：原錄音最低 A#2，EXTEND 補到 F#2（42）。詩歌往下移調時低音會到 E2 以下：以前 37–41 由 42 直接放慢
+# （共鳴跟著變低、聲音發悶），36 以下整個跳高八度，跟著練的人會學錯。四個鍵由最低的兩個錄音移下來並保留共鳴；相鄰兩鍵取自
+# 不同的錄音，第二組歌手借鄰鍵時疊起來才不會互相抵消（42、44 都由 A#2 移）。{音高: 原錄音}
+LOW = {"B": {40: "C3", 38: "As2", 36: "C3", 34: "As2"}}
 # 移下來的音再用等化把共鳴曲線對到 E4、F#4、G#4 的平均（2026-12-22，Vincent：「#704第三個音需要優化」，就是啊的 Do）：
 # 移 4–6 個半音後曲線差 4–5 dB，對完約 1.3 dB。{音高: [(Hz, dB)…]}
 EQ = {("S", "ah", "mf"): {
@@ -314,6 +318,10 @@ def main(epic: Path, out: Path, only=None):
                 if abs(k - frm) <= MAX_SHIFT:
                     encode(src[frm][0], out / name / f"{k}.mp3", k - frm + fix[frm], k, src[frm][1]); n += 1
                     added.append(k)
+            for k, onm in LOW.get(sec, {}).items():
+                frm = midi(onm)
+                encode(src[frm][0], out / name / f"{k}.mp3", k - frm + fix[frm], k, src[frm][1]); n += 1
+                added.append(f"{k}←{onm}")
             tuned = {k: round(-v * 100) for k, v in fix.items() if v}
             print(name, "原錄音", sorted(have), "補", added, "校音（音分）", tuned, "拉平起音滑音", sorted(flat),
                   f"整段音高拉平（留 {WHOLE_KEEP[layer]:.0%}）" if layer in WHOLE_KEEP else "", "（音量全部拉平）")
