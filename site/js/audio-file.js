@@ -194,7 +194,7 @@ export function attach(E) {
         Object.assign(o, { ctx: null, master: null, room: null, send: null, wet: null, cv: null, wl: null, res: null, gains: [], voices: new Set(), merged: new WeakSet(),
             melCov: {}, rr: {}, ensCache: null, vNeed: null, need: null, loopC: null, choirFor: undefined, pitching: false, wait: null, playing: false, file: null, roomLoading: {},
             samples: { ...P.samples }, sampleTune: { ...P.sampleTune }, sampleKeys: { ...P.sampleKeys }, sampleEff: { ...P.sampleEff }, vowelAligned: { ...P.vowelAligned },
-            sampleFail: {}, samplesLoading: {} });
+            sampleFail: {}, samplesLoading: {}, take: null });
         const mix = mine ? { enabled: P.enabled.slice(), vol: P.vol.slice(), pinst: P.pinst.slice() } : E.mixOf(song);
         o.setUp(song, mine ? P.fl : null, mix);
         o.tempo = mine ? rateNow() : E.rateFor(song);
@@ -411,7 +411,7 @@ export function attach(E) {
     }
 
     function watch() {
-        if (!st().bg || !P.song || !P.fl) return;
+        if (!st().bg || !P.song || !P.fl || P.take) return;   // 錄下自己時要即時播，不換成音檔
         const now = performance.now(), key = keyNow();
         if (cur) {
             if (cur.f.over(time())) { P.ended(); return; }
