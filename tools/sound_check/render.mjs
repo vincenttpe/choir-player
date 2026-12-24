@@ -52,7 +52,7 @@ export async function openPlayer() {
             return Uint8Array.from(Buffer.concat([Buffer.from('BSGS'), size, head, ...packs])).buffer;
         },
     };
-    for (const [name, file] of [['HymnalSampleTune', 'sample-tune'], ['HymnalChip', 'chip'], ['HymnalAudioFile', 'audio-file'], ['HymnalRecorder', 'record'], ['HymnalExpression', 'expression']])
+    for (const [name, file] of [['HymnalSampleTune', 'sample-tune'], ['HymnalChip', 'chip'], ['HymnalAudioFile', 'audio-file'], ['HymnalRecorder', 'record'], ['HymnalPitch', 'pitch'], ['HymnalExpression', 'expression']])
         w[name] = await import(pathToFileURL(`${SITE}js/${file}.js`).href);
     const src = readFileSync(SITE + 'js/hymnal.js', 'utf8'), mark = ' window.HymnalPlayer={';
     if (src.split(mark).length !== 2) throw new Error('hymnal.js 的 window.HymnalPlayer 找不到或不只一處，render.mjs 要跟著改');

@@ -147,6 +147,28 @@
         '沒有麥克風的使用權限。請在瀏覽器的網站設定裡允許麥克風，再按一次': 'The microphone is not allowed. Allow it in the browser’s site settings, then tap again.',
         '找不到麥克風，請接上之後再按一次': 'No microphone was found. Connect one, then tap again.',
         '麥克風沒有打開，可能有別的 App 正在用。關掉它之後再按一次': 'The microphone did not open. Another app may be using it. Close that app, then tap again.',
+        '看音準': 'Pitch guide',
+        '關閉看音準': 'Close pitch guide',
+        '看哪一個聲部': 'Which part to follow',
+        '橫條是譜上的音，線是你唱的音': 'The bars are the written notes, the line is your voice',
+        '跟著伴奏唱，馬上看到偏高還是偏低': 'Sing along and see at once whether you are sharp or flat',
+        '請戴耳機，在安靜的地方唱。聲音不錄下來，也不上傳。': 'Wear headphones and sing somewhere quiet. Nothing is recorded or uploaded.',
+        '準': 'In tune',
+        '一般': 'Normal',
+        '嚴格': 'Strict',
+        '差多少算準': 'How close counts as in tune',
+        '打開': 'Open',
+        '開始': 'Start',
+        '偏高': 'Sharp',
+        '偏低': 'Flat',
+        '不是這個音': 'Other note',
+        '跟著唱，線落在橫條上就是準。': 'Sing along. On the bar means in tune.',
+        '從你進來之前幾秒開始。': 'Starting a few seconds before you come in.',
+        '麥克風聽到伴奏了。請戴上耳機，不然會把伴奏當成你的聲音。': 'The microphone can hear the accompaniment. Please put on headphones, or it will be taken for your voice.',
+        '沒有聽到清楚的歌聲。請確認麥克風沒有被遮住，再唱一次': 'No clear singing was heard. Check that the microphone is not covered, then sing again.',
+        '這個瀏覽器不能用麥克風，請改用 Safari（iPhone）或 Chrome 開啟': 'This browser cannot use the microphone. Please open the page in Safari (iPhone) or Chrome.',
+        '麥克風斷線了，請再按一次開始': 'The microphone was disconnected. Please tap Start again.',
+        '聲音中斷了，請再按一次開始': 'The sound was interrupted. Please tap Start again.',
         '背景播放': 'Background play', '做成音檔': 'Make audio file', '按播放後會開始準備，好了之後可以鎖定螢幕': 'Press Play to get it ready. After that you can lock the screen.',
         '準備好了，馬上接過去': 'Ready, switching over now', '準備好了，鎖定螢幕也會繼續播': 'Ready. The music will go on when the screen is locked.', '可以鎖定螢幕或切到別的 App，會繼續播': 'You can lock the screen or switch apps; the music goes on.',
         '這台裝置沒辦法準備背景播放，鎖定螢幕時會暫停': 'This device could not get background play ready, so the music pauses when the screen is locked.', '背景播放還沒準備好，已先暫停，按播放繼續': 'Background play was not ready yet, so the music paused. Press Play to continue.',
@@ -227,6 +249,8 @@
             ': tap “Make audio file” in the player to make a file with the current parts, sound, tempo and key, to download or send. While you are looping some bars, the file holds those bars four times over, at the tempo you set.',
         '：在詩歌頁按「錄下自己」，或在播放器裡按「錄音」，再按「開始錄音」，敲完預備拍就跟著伴奏唱，按「停止」或唱完之後，馬上能聽自己和伴奏合在一起。正在反覆一段時，錄的是那一段，唱一次。請戴耳機，伴奏才不會一起錄進去；藍牙耳機的聲音會慢一點，對不準時按「早一點」或「晚一點」調整。錄音只留在這台裝置，不會上傳，關掉那個畫面就清掉。':
             ': tap “Record yourself” on the song page, or “Record” in the player, then “Start recording”. Wait for the count-in, sing along with the accompaniment, and tap “Stop” or sing to the end to hear yourself together with it. While you are looping some bars, those bars are recorded, sung once. Wear headphones so the accompaniment is not recorded too. Bluetooth headphones add a delay, so if the voice and music are not together, adjust with “My voice earlier” or “Later”. The recording stays on this device, is never uploaded, and is cleared when you close the window.',
+        '：在詩歌頁按「看音準」，或在播放器的「看音準」按「打開」，選自己的聲部，再按「開始」跟著伴奏唱。橫條是譜上的音，線是你唱的音，落在橫條上就是準；太高顯示「偏高」，太低顯示「偏低」。平常差半個半音以內都算準，想練得更準，把「一般」改成「嚴格」（四分之一個半音）。差八度不算錯。正在反覆一段時，會一輪一輪練下去。請戴耳機，在安靜的地方唱，不然會把伴奏當成你的聲音。聲音不錄下來，也不上傳。':
+            ': tap “Pitch guide” on the song page, or “Open” beside “Pitch guide” in the player. Choose your part, tap “Start” and sing along with the accompaniment. The bars are the written notes and the line is your voice: on the bar means in tune, “Sharp” means too high and “Flat” means too low. Normally anything within half a semitone counts as in tune; for closer practice, change “Normal” to “Strict” (a quarter of a semitone). Singing an octave higher or lower still counts. While you are looping some bars, it goes on round after round. Wear headphones and sing somewhere quiet, or the accompaniment may be taken for your voice. Nothing is recorded or uploaded.',
         '：按「給音」會先彈開頭的和弦；選了「我的聲部」，接著再彈那一部的第一個音。從中間某一小節開始或反覆一段時，給的是那裡的音；移調後給移調後的音。':
             ': tap “Give pitch” to hear the opening chord. If you have chosen “My part”, its first note follows. If you start from a later bar or loop some bars, you hear the notes from there; if the song is transposed, you hear the transposed notes.',
         '：在播放器的「分部練唱」選 S、A、T 或 B，那一部會比較大聲，其他聲部變成小聲的伴奏。選一次就記在這台裝置，換歌也有效；選「不指定」或按「還原聲部」就回到平常的音量。':
@@ -309,6 +333,12 @@
         [/^(.+)（沒有歌詞）$/, '{1} (no lyrics)'], [/^編輯(.+)歌詞$/, 'Edit {1} lyrics'], [/^這首詩歌沒有(.+)歌詞（可能受版權限制）。$/, 'This song has no {1} lyrics (possibly for copyright reasons).'], [/^歌譜第 (\d+) 頁(（讀取失敗）)?$/, (_, n, f) => `Sheet music page ${n}${f ? ' (could not load)' : ''}`], [/^開啟(歌譜第 \d+ 頁)$/, 'Open {1}'],
         [/^參考影片 (\d+)$/, 'Reference video $1'], [/^原始 (\d+) 軌$/, (_, n) => `${n1(n, 'original track')}`], [/^(\d+) 軌依音高拆成 (\d+) 個聲部$/, (_, a, b) => `${n1(a, 'track')} split by pitch into ${n1(b, 'part')}`], [/^MIDI 原始 (\d+) 軌：(.+?)。?$/, (_, n, t) => `MIDI has ${n1(n, 'track')}: ${T(t)}.`],
         [/^(.+)・(\d+\/\d+)$/, '{1} · $2'], [/^第 (\d+) 小節$/, 'bar $1'], [/^第 (\d+) 輪，每分鐘 (\d+) 拍$/, 'Round $1, $2 bpm'], [/^已到每分鐘 (\d+) 拍$/, 'Now at $1 bpm'],
+        [/^聽到 (\d+) 個音：(.+?)。(?:整體偏([高低])約 (\d+) 音分（一個半音是 100）。)?(?:最偏的是(.+)。)?$/, (_, n, l, d, c, w) => {
+            const kind = { 準: 'in tune', 偏高: 'sharp', 偏低: 'flat', 唱到別的音: 'on another note' };
+            const all = l.split('、').map(x => x.replace(/^(\D+) (\d+) 個$/, (_a, k, c) => `${c} ${kind[k]}`)).join(', ');
+            const far = w ? w.split('、').map(x => x.replace(/^(.+)偏([高低])$/, (_a, b, h) => `${T(b)} (${h === '高' ? 'sharp' : 'flat'})`)).join(', ') : '';
+            return `Heard ${n1(n, 'note')}: ${all}.${d ? ` Overall about ${c} cents ${d === '高' ? 'sharp' : 'flat'} (a semitone is 100).` : ''}${far ? ` Furthest off: ${far}.` : ''}`;
+        }],
         [/^錄音中 (.+)$/, 'Recording $1'], [/^([+−]?\d+) 毫秒$/, '$1 ms'], [/^《(.+)》反覆的那一段，唱一次。$/, '“{1}”: the bars you are looping, sung once.'],
         [/^《(.+)》從 (\d+:\d+) 開始，唱到哪裡都可以停。$/, '“{1}” from $2. You can stop at any point.'], [/^《(.+)》從頭開始，唱到哪裡都可以停。$/, '“{1}” from the beginning. You can stop at any point.'], [/^按播放，從(.+)開始$/, 'Press Play to start from {1}'], [/^從(.+)開始$/, 'Starting from {1}'], [/^反覆(?:第 (\d+)|(弱起))到第 (\d+) 小節$/, (_, a, p, b) => `Looping ${p ? `the pickup to bar ${b}` : `bars ${a} to ${b}`}`], [/^反覆(第 \d+ 小節|弱起小節)$/, 'Looping {1}'],
         [/^原版歌譜是原調(?: (.+?))?；播放已([升降] \d+)(?:（(.+?)）)?。$/, (_, k, n, to) => `The original sheet is in the original key${k ? ` (${T(k)})` : ''}; playback is transposed ${T(n)}${to ? ` (${T(to)})` : ''}.`],

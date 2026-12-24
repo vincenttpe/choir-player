@@ -52,7 +52,7 @@ python3 tools/check_site.py                                                  # �
 
 ```bash
 cd tools/sound_check && npm ci
-npm test                          # 量測本身對不對，以及「錄下自己」的人聲有沒有對齊
+npm test                          # 量測本身對不對，「錄下自己」的人聲有沒有對齊、「看音準」說的對不對
 npm run check                     # 算出固定的幾段，和 baseline.json 比響度、峰值、削平與爆音
 node check.mjs --update           # 聽過、確定新的聲音是要的：重寫 baseline.json，一起提交
 node check.mjs --all brass 40     # 21 首都用這個音色算前 40 秒，只列數字（找問題用；--wav <資料夾> 順便存檔來聽）
@@ -81,6 +81,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/js/expression.js` | 表情與時間軸（每個音何時起、多長、多大聲；2026-12-19 和聲詩歌本自 hymnal.js 拆出的 ES module），由 `tools/vendor_hymnal.py` 一起複製；打擊樂不進表情的修改套在這支。`boot.js` 在載入 hymnal.js 之前 import 它 |
 | `site/js/audio-file.js` | 背景播放與「做成音檔」：用同一個播放引擎先把整首（或反覆的那一段）算成音檔（2026-12-23 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。`boot.js` 載入；載不到時這兩項不出現 |
 | `site/js/record.js` | 「錄下自己」：跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起（2026-12-24 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。同一支也是收音的 AudioWorklet。錄音只在記憶體裡，不上傳、不存檔；測試在 `tools/sound_check/test_record.mjs`。`boot.js` 載入；載不到時按鈕不出現 |
+| `site/js/pitch.js` | 「看音準」：跟著伴奏唱，馬上看到偏高還是偏低（2026-12-24 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。麥克風用 `record.js` 的；聲音只在記憶體裡算，不錄、不上傳；測試在 `tools/sound_check/test_pitch.mjs` |
 | `site/sw.js`、`site/js/offline.js` | 離線使用（2026-12-23）：`sw.js` 把音色以外的檔案存在使用者的裝置（檔案清單與雜湊由 `tools/stamp_version.py` 寫進去，請勿手改）；`offline.js` 是「說明」頁的「離線使用」，按了才把現在的音色全部下載，存在播放引擎自己的 IndexedDB。測試在 `tools/test_offline.mjs` |
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改；開本機 MIDI 時照 GM 樂器與第 10 聲道打擊樂播放的修改，測試在 `tools/test_midi_gm.mjs`（測試的 MIDI 在測試程式裡自己寫，不放任何現成的曲子） |
 | `site/js/local-score.js` | 開啟本機樂譜檔：把使用者選的 MusicXML（含 .mxl）轉成 MIDI，只在瀏覽器裡讀，不上傳、不存；測試在 `tools/test_local_score.mjs`（測試樂譜 `tools/fixtures/` 只放公共領域的曲子） |

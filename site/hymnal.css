@@ -297,6 +297,21 @@ input[type=range]{height:var(--ctl-md);margin-block:calc(-1 * var(--space-5));cu
 .icon-btn.tog[aria-pressed="true"]{background:var(--gold-soft)}
 /* buttons under 44px get a larger invisible hit area */
 .icon-btn:not(.icon-btn--lg):not(.icon-btn--xl):not(.icon-btn--cell)::after{content:"";position:absolute;inset:-5px}
+/* 看音準（pitch.js）：在播放列上面，歌譜與歌詞留在上面看得到。開著時分頁列先收起來，手機上才放得下 */
+.tuning{--dock-h:170px}
+.tuning .tabs{display:none}
+.tune{padding-block:var(--space-3);border-bottom:1px solid var(--line)}
+.tune-top{display:flex;align-items:center;gap:var(--space-3)}
+.tune select{flex:0 1 auto;min-width:0;max-width:8.5em;min-height:var(--ctl-sm);padding:0 var(--space-3);border-radius:var(--radius-sm);border:1px solid var(--field);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-3)}
+.tune-now{flex:1;min-width:0;display:flex;align-items:baseline;justify-content:center;gap:var(--space-2);white-space:nowrap;color:var(--ink-2)}
+.tune-now b{font-family:var(--f-display);font-size:var(--fs-8);line-height:var(--ctl-sm)}
+.tune-now[data-v=ok]{color:var(--voice-1)}
+.tune-now:is([data-v=high],[data-v=low],[data-v=other]){color:var(--danger)}
+.tune-now[data-v=other] b{font-size:var(--fs-5)}
+.tune-roll{display:block;width:100%;height:84px;margin-top:var(--space-2);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper)}
+.tune-foot{display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-2)}
+.tune-foot select{flex:none}
+.tune-msg{flex:1;min-width:0;margin:0;line-height:1.4}
 .tabs{display:grid;grid-template-columns:repeat(3,1fr)}
 .tabs button{display:grid;justify-items:center;gap:2px;padding:var(--space-3) 0 var(--space-2);font-size:var(--fs-3);color:var(--ink-2)}
 .tabs button[aria-current="page"]{color:var(--gold-ink);font-weight:700}
