@@ -1,0 +1,46 @@
+{
+  "extends": "default",
+  "id": "period",
+  "name": "古樂版",
+  "order": 2.5,
+  "description": "早期樂器樂團的做法：速度稍快、咬字短而分明、句尾乾淨不拖，樂句之間強弱分明，拍子帶著走。〈哈利路亞〉約 4 分 10 秒。",
+  "tempoScale": 1.06,
+  "levels": {
+    "ppp": 36,
+    "pp": 44,
+    "p": 54,
+    "mp": 65,
+    "mf": 77,
+    "f": 90,
+    "ff": 104,
+    "fff": 113
+  },
+  "swell": {
+    "minBeats": 3,
+    "peak": 104
+  },
+  "articulation": {
+    "syllabic": 0.82,
+    "instrument": 0.85
+  },
+  "cadenceRit": {
+    "beats": 1.5,
+    "to": 0.9
+  },
+  "fermataScale": 0.7,
+  "pieces": {
+    "BWchorus": {
+      "_note": "哈利路亞：四分音符 92，整首約 4 分 10 秒；結尾慢板 56。速度是自己定的，不是照某一份錄音。這裡的數字會再乘上 tempoScale。",
+      "tempo": [
+        [
+          0,
+          86.8
+        ],
+        [
+          367,
+          52.8
+        ]
+      ]
+    }
+  }
+}

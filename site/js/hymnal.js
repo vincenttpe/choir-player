@@ -2369,6 +2369,9 @@ const INTERPS=[
     和彌賽亞練唱版「不在終止前漸慢」一致）、強弱與強弱拍都收小、長音不漸強弱、句子乾淨分開、殘響少，聽得清楚每個音 */
  {id:'rehearsal',label:'練唱版',set:{EXPR:{ritTo:1,hold:1,velPow:2.5,velMax:3,gainMax:2.5,beatMid:-1,beatWeak:-2},PLAIN:{weak:-1.2,mid:-.6},
   ARCH:{on:false},LEAN:{on:false},CHOIR_SWELL:{on:false},LEGATO:{lap:.05},PHRASE:{fade:.85,fadeStop:.75},REVERB:{def:.15}}},
+ /* 古樂（只有這個播放器有，上游沒有）：拍子的強弱清楚、句子分得開、長音不鼓起來、收尾不拖、殘響少；主題的聲部靠前一點 */
+ {id:'period',label:'古樂版',set:{EXPR:{ritTo:.82,hold:1.3,velPow:3.7,beatMid:-1.8,beatWeak:-3.6},PLAIN:{weak:-2.1,mid:-1},LEGATO:{lap:.05},
+  CHOIR_SWELL:{up:1,end:-1.8},PHRASE:{comma:.36,stop:.52,fade:.72},SUBJECT:{lift:3},REVERB:{def:.18}}},
  /* 室內合唱：小編制，強弱細、起伏收斂，句尾輕輕放、殘響近 */
  {id:'chamber',label:'室內合唱版',set:{EXPR:{ritTo:.78,hold:1.4,velPow:3,velMax:3.5,gainMax:3},ARCH:{db:2,range:2.5},
   CHOIR_SWELL:{up:1.2,end:-1.2},PHRASE:{comma:.28,stop:.45},LEGATO:{lap:.07},REVERB:{def:.18}}},
