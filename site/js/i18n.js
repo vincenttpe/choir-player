@@ -100,6 +100,7 @@
         '由音樂資料自動排版，僅供練唱參考。播放時金色游標會跟著走；點一下任一小節，就從那一小節開始。':
             'Engraved automatically from the music data, for practice only. A gold cursor follows the playback; tap any bar to start from there.',
         '反覆練唱': 'Loop', '第': 'Bar', '到': 'to', '小節': '', '反覆從第幾小節': 'Loop from bar', '反覆到第幾小節': 'Loop to bar', '反覆這段': 'Loop these bars', '取消反覆': 'Stop looping', '已取消反覆': 'Looping stopped',
+        '逐輪加速': 'Speed up each round', '從七成速度開始，每輪快一點，到你設定的速度為止': 'Starts at 70% of your tempo and gets a little faster each round, up to your tempo',
         '弱起': 'Pickup', '弱起小節': 'the pickup bar',
         '點了反覆範圍外的小節，已取消反覆': 'You tapped outside the loop, so looping stopped', '拖到反覆範圍外，已取消反覆': 'You moved outside the loop, so looping stopped',
         '正在播放另一首詩歌；先按這首的「播放」，再點小節': 'Another song is playing. Press Play on this one first, then tap a bar.',
@@ -190,12 +191,14 @@
             ': tap any bar on the score to start from it (if the music is stopped, press Play to begin). The small number at the start of each line is the bar number; if a song starts with an incomplete bar, the menus call it “Pickup”.',
         '：在自動五線譜上方選「第幾到第幾小節」，按「反覆這段」，就會一直反覆那幾小節，五線譜上會用淡金色標出範圍；再按一次「取消反覆」。點範圍外的小節或拖動進度條到範圍外，也會取消反覆。只記在這次頁面，不會存下來。':
             ': choose the first and last bar above the score and tap “Loop these bars” to repeat them; the range is shaded light gold on the score. Tap “Stop looping” to end it. Tapping a bar or dragging the position outside the range also ends it. The loop is not saved.',
+        '：反覆練唱時按「逐輪加速」，第一輪用七成速度，之後每一輪快一點，第七輪回到你設定的速度，就一直用那個速度。暫停再播會接著原來那一輪；按 ■ 停止、換小節或換歌就從七成重新開始。鎖定螢幕或切到別的 App 時，直接用你設定的速度反覆。':
+            ': when looping, tap “Speed up each round” to sing the first round at 70% of your tempo and each round after it a little faster. The seventh round reaches the tempo you set, and the loop stays there. If you pause, you go on from the same round. Stopping (■), choosing other bars or changing songs starts again at 70%. When you lock the screen or switch apps, the loop goes straight to the tempo you set.',
         '：在詩歌頁按練唱設定，或在播放器裡，選 1 小節或 2 小節，按播放時就先敲拍子再開始，第一拍的聲音比較高。弱起的歌會多敲弱起那一小節前面的拍子，數到第一個音為止。反覆練唱時按「每輪預備拍」，每一輪之間也會先敲。選一次就記在這台裝置。':
             ': in the practice settings on a song page, or in the player, choose 1 or 2 bars, and pressing Play counts the beats before the music starts; the first beat of each bar is higher. A song that starts with a pickup also gets the beats before it, up to the first note. When looping, tap “Count-in every round” to count before each round too. Your choice is remembered on this device.',
         '：在播放器裡打開後，鎖定螢幕或切到別的 App 也會繼續播，歌單會接著播下一首。按播放後會先在這台裝置準備，好了會寫在下面；還沒準備好就離開，會先暫停。換速度、音色或聲部時要重新準備。':
             ': turn it on in the player and the music goes on when you lock the screen or switch apps, and a playlist moves on to its next song. After you press Play it first gets ready on this device, and the line below says when it is done. If you leave before then, the music pauses. Changing the tempo, sound or parts means getting ready again.',
-        '：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，做的是那一段連播 4 次。':
-            ': tap “Make audio file” in the player to make a file with the current parts, sound, tempo and key, to download or send. While you are looping some bars, the file holds those bars four times over.',
+        '：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，用你設定的速度，做的是那一段連播 4 次。':
+            ': tap “Make audio file” in the player to make a file with the current parts, sound, tempo and key, to download or send. While you are looping some bars, the file holds those bars four times over, at the tempo you set.',
         '：按「給音」會先彈開頭的和弦；選了「我的聲部」，接著再彈那一部的第一個音。從中間某一小節開始或反覆一段時，給的是那裡的音；移調後給移調後的音。':
             ': tap “Give pitch” to hear the opening chord. If you have chosen “My part”, its first note follows. If you start from a later bar or loop some bars, you hear the notes from there; if the song is transposed, you hear the transposed notes.',
         '：在播放器的「分部練唱」選 S、A、T 或 B，那一部會比較大聲，其他聲部變成小聲的伴奏。選一次就記在這台裝置，換歌也有效；選「不指定」或按「還原聲部」就回到平常的音量。':
@@ -277,7 +280,7 @@
         [/^已匯入「(.+)」，(\d+ 首詩歌(?:・\d+ 項程序)?)(?:（(\d+) 首這本詩歌本裡沒有，已略過）)?$/, (_, a, b, c) => `Imported “${a}”: ${T(b)}${c ? ` (${n1(c, 'song')} not found here, skipped)` : ''}`],
         [/^(.+)（沒有歌詞）$/, '{1} (no lyrics)'], [/^編輯(.+)歌詞$/, 'Edit {1} lyrics'], [/^這首詩歌沒有(.+)歌詞（可能受版權限制）。$/, 'This song has no {1} lyrics (possibly for copyright reasons).'], [/^歌譜第 (\d+) 頁(（讀取失敗）)?$/, (_, n, f) => `Sheet music page ${n}${f ? ' (could not load)' : ''}`], [/^開啟(歌譜第 \d+ 頁)$/, 'Open {1}'],
         [/^參考影片 (\d+)$/, 'Reference video $1'], [/^原始 (\d+) 軌$/, (_, n) => `${n1(n, 'original track')}`], [/^(\d+) 軌依音高拆成 (\d+) 個聲部$/, (_, a, b) => `${n1(a, 'track')} split by pitch into ${n1(b, 'part')}`], [/^MIDI 原始 (\d+) 軌：(.+?)。?$/, (_, n, t) => `MIDI has ${n1(n, 'track')}: ${T(t)}.`],
-        [/^(.+)・(\d+\/\d+)$/, '{1} · $2'], [/^第 (\d+) 小節$/, 'bar $1'], [/^按播放，從(.+)開始$/, 'Press Play to start from {1}'], [/^從(.+)開始$/, 'Starting from {1}'], [/^反覆(?:第 (\d+)|(弱起))到第 (\d+) 小節$/, (_, a, p, b) => `Looping ${p ? `the pickup to bar ${b}` : `bars ${a} to ${b}`}`], [/^反覆(第 \d+ 小節|弱起小節)$/, 'Looping {1}'],
+        [/^(.+)・(\d+\/\d+)$/, '{1} · $2'], [/^第 (\d+) 小節$/, 'bar $1'], [/^第 (\d+) 輪，每分鐘 (\d+) 拍$/, 'Round $1, $2 bpm'], [/^已到每分鐘 (\d+) 拍$/, 'Now at $1 bpm'], [/^按播放，從(.+)開始$/, 'Press Play to start from {1}'], [/^從(.+)開始$/, 'Starting from {1}'], [/^反覆(?:第 (\d+)|(弱起))到第 (\d+) 小節$/, (_, a, p, b) => `Looping ${p ? `the pickup to bar ${b}` : `bars ${a} to ${b}`}`], [/^反覆(第 \d+ 小節|弱起小節)$/, 'Looping {1}'],
         [/^原版歌譜是原調(?: (.+?))?；播放已([升降] \d+)(?:（(.+?)）)?。$/, (_, k, n, to) => `The original sheet is in the original key${k ? ` (${T(k)})` : ''}; playback is transposed ${T(n)}${to ? ` (${T(to)})` : ''}.`],
         [/^準備中 (\d+)%，好了之後可以鎖定螢幕$/, 'Getting ready ($1%). You can lock the screen when it is done.'], [/^做好了：(\d+:\d+)，(.+)（(\w+)）$/, 'Done: $1, $2 ($3)'],
         [/^《(.+)》(?:反覆的那一段，連播 (\d+) 次|整首)。照現在的設定做：聲部、音色、速度、移調(、預備拍)?。$/, (_, t, n, c) => `“${T(t)}”, ${n ? `the looped bars, ${n} times over` : 'the whole song'}. Made with your current settings: parts, sound, tempo, key${c ? ', count-in' : ''}.`],

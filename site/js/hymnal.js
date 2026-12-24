@@ -805,7 +805,7 @@ const PREFETCH={delay:1200};
 function defaultLang(){const l=(navigator.language||'zh-TW').toLowerCase();
  if(/^zh-(cn|sg|hans)/.test(l))return 'chs';if(/^zh-(hk|mo)/.test(l))return 'yue';if(l.startsWith('zh'))return 'cht';return 'eng'}
 const S={stack:[{name:'songs'}],tab:'songs',query:'',lang:defaultLang(),fontSize:21,songTab:'lyrics',editingLyric:false,plEdit:false,
- playlists:[],edits:{},userSongs:[],settings:{inst:'piano_lite',soft:false,expr:true,color:true,nums:false,mine:'',zoom:1,tempo:1,interp:'',countIn:0,countLoop:false,bg:false,bpm:{},tr:{},repeat:false},draft:null};
+ playlists:[],edits:{},userSongs:[],settings:{inst:'piano_lite',soft:false,expr:true,color:true,nums:false,mine:'',zoom:1,tempo:1,interp:'',countIn:0,countLoop:false,loopRamp:false,bg:false,bpm:{},tr:{},repeat:false},draft:null};
 /* every save reports a write that didn't land: a toast right after the action (it replaces 已加入／已儲存) and a notice
    that stays under the header until that data is written. With no database at all the notice is already up from boot */
 const STORE_MSG={open:'這次的修改不會保存：這個瀏覽器沒有讓詩歌本使用儲存空間（例如私密瀏覽），之前存的歌單也讀不到。關掉頁面前，請到「說明」匯出備份。',
@@ -848,6 +848,9 @@ const LEAD_IN={keep:.3};
 const CTX_OPTS={latencyHint:'playback',sampleRate:44100};let ctxPlain=false;
 function newCtx(AC){if(!ctxPlain)try{return new AC(CTX_OPTS)}catch(e){ctxPlain=true}return new AC()}
 /* count-in clicks by beat level (weak, medium, strong): [Hz, gain]; dry, through the master so 總音量 applies */
+/* 逐輪加速 (2026-12-24, backlog #46, item 18 of the MIDI player plan): a practice loop starts at `from` of the song's
+   chosen tempo and each round is `step` faster, up to the chosen tempo; then it stays there */
+const RAMP={from:.7,step:.05};
 const CLICK={tone:[[1100,.22],[1320,.3],[1760,.42]],dec:.055};
 /* 給音: the chord, a breath, then my part's first note (s) */
 const PITCH={at:.1,chord:2.2,gap:.35,mine:2,v:.5};
@@ -945,7 +948,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     they depend on chance or on where playing starts, the longest case counts. All parts count, muted or not, so the mix
     never loads anything. A key this misses is still played, on the nearest one loaded (keyIn).
     null = no song: whole sets */
- sampleNeed(){const fl=this.fl;if(!NEED.on||!fl||!fl.notes||!this.song)return null;const tp=this.tempo??S.settings.tempo,lo=NEED.slow.find(x=>x<=tp)||tp,hi=NEED.fast.find(x=>x>=tp)||Infinity,
+ sampleNeed(){const fl=this.fl;if(!NEED.on||!fl||!fl.notes||!this.song)return null;const rp=this.tempo==null&&this.ramped(),tp=rp?rateFor(this.song):this.tempo??S.settings.tempo,sl=rp?tp*RAMP.from:tp,lo=NEED.slow.find(x=>x<=sl)||sl,hi=NEED.fast.find(x=>x>=tp)||Infinity,
    tr=trFor(this.song),insts=this.enabled.map((_,i)=>this.partInst(i)),ask=this.pitchAsk||null,sig=[...insts,tr,lo,hi,!!this.alignOn,LEVELS.rev].join('|'),C=this.need;
   if(C&&C.fl===fl&&C.sig===sig&&C.ask===ask)return C.r;
   const r={},ns=fl.notes,K={},keys=x=>K[x]||(K[x]=this.keysOf(x)),have=new Set(insts.flatMap(setsFor)),at=w=>Math.max(24,Math.min(108,w)),
@@ -1004,8 +1007,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  levelDb(){const fl=this.fl;if(!fl)return LIMIT.headroom;const at=this.enabled.map((_,i)=>baseOf(this.partInst(i))),k=at.join();
   if(!fl.hot||fl.hot.k!==k)fl.hot={k,db:hotTrim(fl,i=>at[i])};return LIMIT.headroom-denseTrim(fl)-fl.hot.db},
  setLevel(){if(this.room)this.room.gain.value=Math.pow(10,this.levelDb()/20)},
- load(song){this.halt();this.saveMix();if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);this.setUp(song,null,this.mixes[song.id]);this.setLevel();this.pos=0;
-  this.gains=[];if(this.ctx)this.buildGains();UI.player()},
+ load(song){this.halt();this.saveMix();if(S.loop&&S.loop.id!==song.id)S.loop=null;if(S.loop)S.loop.r=0;S.settings.tempo=rateFor(song);this.rk=1;this.setUp(song,null,this.mixes[song.id]);this.setLevel();this.pos=0;
+  this.gains=[];if(this.ctx)this.buildGains();UI.player();UI.loopBar()},
  /* a song's timeline, melody and bass parts, and voice mix. fl: a timeline already made for it; m: a mix (null: every voice on) */
  setUp(song,fl,m){this.song=song;this.pitchAsk=null;this.alignOn=!!(song&&song.sung);const sc=hasScore(song)?getScore(song):null;this.fl=sc?fl||flatten(sc,S.settings.expr):null;if(this.fl&&!fl)markLines(this.fl.notes);
   const n=this.fl?sc.parts.length:0;this.mel=this.fl?melodyOf(sc.parts):-1;this.bass=this.fl?bassOf(sc.parts):-1;this.ibass=this.fl?instrBassOf(sc.parts):-1;
@@ -1027,21 +1030,28 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  /* the voice mix (on/off, volume, instrument) survives repeats, playlist loops and stop; only resetMix() clears it
     (■ stop used to reset it as a side effect, so stopping to rewind lost a carefully set-up rehearsal mix) */
  saveMix(){if(this.song&&this.enabled.length)this.mixes[this.song.id]={enabled:this.enabled.slice(),vol:this.vol.slice(),pinst:this.pinst.slice()}},
- stop(){this.halt();this.pos=0;this.lock(false);this.keepAlive(false);UI.player();Score.playhead()},
+ stop(){this.halt();this.pos=0;if(S.loop)S.loop.r=0;this.pace();UI.loopBar();this.lock(false);this.keepAlive(false);UI.player();Score.playhead()},
  resetMix(){if(this.song)delete this.mixes[this.song.id];const n=this.enabled.length;const hadInst=this.pinst.some(Boolean);
   this.enabled=Array(n).fill(true);this.vol=Array(n).fill(1);this.pinst=Array(n).fill('');if(S.settings.mine){S.settings.mine='';save.st()}this.applyGains();if(hadInst)UI.instChanged();UI.player()},
  now(){if(this.file)return this.file.now();if(!this.playing)return this.pos;const c=this.ctx.currentTime,w=this.prevT;
-  if(w){if(c<w.until)return w.startSec+Math.max(0,c-w.t0)*S.settings.tempo;this.prevT=null}
+  if(w){if(c<w.until)return w.startSec+Math.max(0,c-w.t0)*w.tp;this.prevT=null}
   return this.startSec+Math.max(0,c-this.t0)*S.settings.tempo},
  /* the practice loop of this song in seconds ({a,b}), or null. Bars come from the engraved score (Score.barBeat) */
  loopSec(){const L=S.loop;if(!L||!this.fl||!this.song||L.id!==this.song.id)return null;const c=this.loopC;
   if(c&&c.L===L&&c.fl===this.fl)return c.v;const T=this.fl.T,a=Math.max(0,T.toSec(L.ta)),b=Math.min(this.fl.dur,T.toSec(L.tb)),v=b>a+.05?{a,b}:null;
   this.loopC={L,fl:this.fl,v};return v},
+ /* 逐輪加速 (see RAMP). S.loop.r: rounds of this loop finished so far. A pause keeps it; stop, another song or other bars
+    start it over. pace() brings the running tempo in line with it, and leaves it alone when no loop is speeding up.
+    Only call it while nothing plays (after halt) or as a round turns over: now() reads the tempo */
+ ramped(){const L=S.loop;return!!(S.settings.loopRamp&&L&&this.song&&L.id===this.song.id)},
+ rampPct(){return this.ramped()?Math.min(1,Math.round((RAMP.from+RAMP.step*(S.loop.r||0))*100)/100):1},
+ rampTop(){if(this.ramped())S.loop.r=Math.ceil((1-RAMP.from)/RAMP.step-1e-6);this.pace();UI.loopBar()},
+ pace(){const k=this.rampPct();if(k===(this.rk??1))return;this.rk=k;if(this.song)S.settings.tempo=rateFor(this.song)*k},
  /* 2026-11-21 (iPhone): play used to start at once on the synth while the recordings were still loading, then jump back
     to re-schedule when they landed, cutting off the notes that were sounding. Now it waits ("正在載入音色…") and starts
     on the real instrument; only a set that failed to load leaves the synth, and it says so. Pause or stop while waiting
     cancels the start */
- play(){this.bgPaused=false;if(!this.fl){toast('這首詩歌暫無音樂');return}
+ play(){this.bgPaused=false;if(!this.fl){toast('這首詩歌暫無音樂');return}this.pace();
   /* 在背景只有音檔能出聲：換到歌單的下一首、鎖定畫面上按播放 */
   if(AF&&document.visibilityState==='hidden'&&(AF.play()||AF.hold()))return;
   if(!this.ensure())return;if(AF){AF.arm();if(AF.play())return}
@@ -1106,7 +1116,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     instrument, expression, a bar tapped while playing) goes on without one, unless it comes during the count */
  cued(){this.cue=true;this.play()},
  toggle(){this.active()?this.pause():this.cued()},
- seek(sec){const was=this.active();this.halt();this.pos=Math.max(0,Math.min(sec,this.fl?this.fl.dur:0));if(was)this.play();else UI.player()},
+ seek(sec){const was=this.active();this.halt();this.pace();this.pos=Math.max(0,Math.min(sec,this.fl?this.fl.dur:0));if(was)this.play();else UI.player()},
  /* re-schedule from here with new settings (instrument, freshly loaded samples). Past the last note there is
     nothing left to re-schedule, and seeking to the end would make play() start the song over. */
  restart(){if(this.playing&&this.fl&&this.now()<this.fl.dur)this.seek(this.now())},
@@ -1276,7 +1286,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   while(this.idx<ns.length&&ns[this.idx].s<hz&&ns[this.idx].s<lim){const i=this.idx++,n=ns[i];if(n.s<this.startSec-1e-4)continue;
    let m=this.unisonOf(ns,i);if(!m)continue;if(L&&m.e>L.b)m={...m,e:L.b};
    this.voice(m,this.t0+(m.s-this.startSec)/tp,Math.max(.04,(m.e-m.s)/tp))}
-  if(L&&L.b>L.a&&hz>=L.b){const at=this.t0+(L.b-this.startSec)/tp;this.prevT={startSec:this.startSec,t0:this.t0,until:at};
+  if(L&&L.b>L.a&&hz>=L.b){const at=this.t0+(L.b-this.startSec)/tp;this.prevT={startSec:this.startSec,t0:this.t0,until:at,tp};
+   if(this.rampPct()<1){S.loop.r=(S.loop.r||0)+1;this.pace();UI.loopBar()}
    this.startSec=L.a;this.t0=at+(S.settings.countLoop?this.countIn(L.a,at,true):0);let i=0;while(i<ns.length&&ns[i].s<L.a-1e-4)i++;this.idx=i;this.merged=new WeakSet();return}
   if(!L&&this.now()>=this.fl.dur+.35)this.ended()},
  /* two parts on the same pitch at the same moment on the same instrument: a pianist strikes that key once. Played as
@@ -2376,7 +2387,7 @@ function setCount(n){S.settings.countIn=COUNT_BARS.some(x=>x[0]===n)?n:0;save.st
 /* sets the chosen BPM for one song; the original tempo is stored as "no override" */
 function setBpm(s,v){if(!s||!baseBpm(s))return;const o=Math.round(baseBpm(s));v=Math.round(+v);if(!(v>0))v=o;v=Math.max(BPM_MIN,Math.min(BPM_MAX,v));
  S.settings.bpm=S.settings.bpm||{};if(v===o)delete S.settings.bpm[s.id];else S.settings.bpm[s.id]=v;
- if(P.song&&P.song.id===s.id){const now=P.now(),was=P.active();P.halt();S.settings.tempo=rateFor(s);P.pos=now;if(was)P.play();UI.progress()}
+ if(P.song&&P.song.id===s.id){const now=P.now(),was=P.active();P.halt();S.settings.tempo=rateFor(s)*P.rampPct();P.pos=now;if(was)P.play();UI.progress();UI.loopBar()}
  save.st();
  const q=$('#qbpm');if(q&&view().name==='song'&&view().id===s.id&&document.activeElement!==q)q.value=v;
  const r=$('#qbpmreset');if(r&&view().id===s.id)r.hidden=v===o;
@@ -2511,10 +2522,11 @@ function vHelp(){return `<div class="help">
  <h3>練唱</h3><div class="card"><ul>
   <li><b>從某一小節練</b>：在「自動五線譜」上點任一小節，就從那一小節開始（停著的時候，按播放才開始）。每一行開頭的小數字是小節號；以弱起開頭的歌，第一個不完整的小節在選單裡寫「弱起」。</li>
   <li><b>反覆練唱</b>：在自動五線譜上方選「第幾到第幾小節」，按「反覆這段」，就會一直反覆那幾小節，五線譜上會用淡金色標出範圍；再按一次「取消反覆」。點範圍外的小節或拖動進度條到範圍外，也會取消反覆。只記在這次頁面，不會存下來。</li>
+  <li><b>逐輪加速</b>：反覆練唱時按「逐輪加速」，第一輪用七成速度，之後每一輪快一點，第七輪回到你設定的速度，就一直用那個速度。暫停再播會接著原來那一輪；按 ■ 停止、換小節或換歌就從七成重新開始。鎖定螢幕或切到別的 App 時，直接用你設定的速度反覆。</li>
   <li><b>預備拍</b>：在詩歌頁按練唱設定，或在播放器裡，選 1 小節或 2 小節，按播放時就先敲拍子再開始，第一拍的聲音比較高。弱起的歌會多敲弱起那一小節前面的拍子，數到第一個音為止。反覆練唱時按「每輪預備拍」，每一輪之間也會先敲。選一次就記在這台裝置。</li>
   <li><b>給音</b>：按「給音」會先彈開頭的和弦；選了「我的聲部」，接著再彈那一部的第一個音。從中間某一小節開始或反覆一段時，給的是那裡的音；移調後給移調後的音。</li>
   ${AF?`<li><b>背景播放</b>：在播放器裡打開後，鎖定螢幕或切到別的 App 也會繼續播，歌單會接著播下一首。按播放後會先在這台裝置準備，好了會寫在下面；還沒準備好就離開，會先暫停。換速度、音色或聲部時要重新準備。</li>
-  <li><b>做成音檔</b>：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，做的是那一段連播 4 次。</li>`:''}
+  <li><b>做成音檔</b>：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，用你設定的速度，做的是那一段連播 4 次。</li>`:''}
   <li><b>我的聲部</b>：在播放器的「分部練唱」選 S、A、T 或 B，那一部會比較大聲，其他聲部變成小聲的伴奏。選一次就記在這台裝置，換歌也有效；選「不指定」或按「還原聲部」就回到平常的音量。</li>
   <li><b>分部練唱</b>：在播放器裡點聲部名稱開關該聲部，按旁邊的「獨」（或長按聲部名稱）只聽這一部；「關閉的聲部」選「小聲」，就能留著其他聲部當伴奏。在詩歌頁按練唱設定，再按「分部練唱」也能打開。按「調整各聲部音量與音色」可分聲部調音量，並從 ${INSTS.length} 種音色中整體或分聲部選擇。預設的「鋼琴（輕量版）」少載輕聲與輪替錄音，手機比較不會因記憶體不足重新載入；新手機或電腦可改選「鋼琴」，力度變化較完整。聲部設定在反覆播放、循環歌單、按 ■ 停止時都會保留，按「還原聲部」才回到預設。</li>
   <li><b>速度</b>：以每分鐘幾拍設定，可按 −／＋ 或直接輸入數字。每首詩歌各自記住自己的速度，按「原速」即可還原。</li>
@@ -2599,7 +2611,7 @@ function afterSong(){const v=view();if(v.name!=='song')return;UI.songBtn();const
    ta/tb their beats), kept for this page visit only; S.loopPick remembers the chosen bars while the loop is off */
 function setLoop(s,a,b,on){if(b<a)b=a;const was=!!(S.loop&&S.loop.id===s.id);S.loopPick={id:s.id,a,b};
  S.loop=on?{id:s.id,a,b,ta:Score.barBeat(a),tb:Score.barEndBeat(b)}:null;
- if(on&&P.song&&P.song.id===s.id&&P.fl){const L=P.loopSec(),now=P.now();if(L&&(now<L.a-1e-4||now>=L.b-1e-4))P.seek(L.a)}
+ if(P.song&&P.song.id===s.id&&P.fl){const L=P.loopSec(),now=P.now();if(L&&(now<L.a-1e-4||now>=L.b-1e-4))P.seek(L.a);else if(P.rampPct()!==(P.rk??1))P.seek(now)}
  UI.loopBar();Score.marks();Score.playhead();if(on||was)say(on?(a===b?`反覆${Score.barPhrase(a)}`:`反覆${Score.barNo(a)?'第 '+Score.barNo(a):'弱起'}到第 ${Score.barNo(b)} 小節`):'已取消反覆')}
 /* a tap on a bar: playing goes on from there; stopped, the next play starts there. Another song playing is left alone */
 function seekBar(s,i){if(P.song&&P.song.id!==s.id&&P.active()){toast('正在播放另一首詩歌；先按這首的「播放」，再點小節');return}
@@ -2622,12 +2634,15 @@ const UI={full:false,
  /* the practice-loop row under the auto score: updated in place, so a select keeps the keyboard focus */
  loopBar(){const el=$('#loopbar'),v=view();if(!el||v.name!=='song'||Score.songId!==v.id||!Score.barCount())return;
   const n=Score.barCount(),L=S.loop&&S.loop.id===v.id?S.loop:null,pk=S.loopPick&&S.loopPick.id===v.id?S.loopPick:null,
-   a=L?L.a:pk?pk.a:0,b=L?L.b:pk?pk.b:Math.min(n-1,a+3),btn=L?'取消反覆':'反覆這段',cl=el.querySelector('[data-act=countloop]');
+   a=L?L.a:pk?pk.a:0,b=L?L.b:pk?pk.b:Math.min(n-1,a+3),btn=L?'取消反覆':'反覆這段',cl=el.querySelector('[data-act=countloop]'),rb=el.querySelector('[data-act=looprate]'),rt=el.querySelector('#loopRate'),pace=this.loopPace(v.id);
   if(cl){cl.hidden=!+S.settings.countIn;cl.setAttribute('aria-pressed',!!S.settings.countLoop)}
+  if(rb)rb.setAttribute('aria-pressed',!!S.settings.loopRamp);if(rt){rt.hidden=!pace;if(rt.textContent!==pace)rt.textContent=pace}
   const sa=el.querySelector('#loopA'),sb=el.querySelector('#loopB'),bt=el.querySelector('[data-act=loop]');
   if(sa&&sb&&bt&&sa.options.length===n){sa.value=a;sb.value=b;bt.textContent=btn;bt.setAttribute('aria-pressed',!!L);return}
   const opts=sel=>Array.from({length:n},(_,i)=>`<option value="${i}" ${i===sel?'selected':''}>${Score.barLabel(i)}</option>`).join('');
-  el.innerHTML=`<span class="loopbar-label">反覆練唱</span><label class="nowrap">第 <select id="loopA" aria-label="反覆從第幾小節">${opts(a)}</select></label><label class="nowrap">到 <select id="loopB" aria-label="反覆到第幾小節">${opts(b)}</select> 小節</label><button class="btn tog" data-act="loop" aria-pressed="${!!L}">${btn}</button><button class="btn tog" data-act="countloop" aria-pressed="${!!S.settings.countLoop}" ${+S.settings.countIn?'':'hidden'}>每輪預備拍</button>`},
+  el.innerHTML=`<span class="loopbar-label">反覆練唱</span><label class="nowrap">第 <select id="loopA" aria-label="反覆從第幾小節">${opts(a)}</select></label><label class="nowrap">到 <select id="loopB" aria-label="反覆到第幾小節">${opts(b)}</select> 小節</label><button class="btn tog" data-act="loop" aria-pressed="${!!L}">${btn}</button><button class="btn tog" data-act="countloop" aria-pressed="${!!S.settings.countLoop}" ${+S.settings.countIn?'':'hidden'}>每輪預備拍</button><button class="btn tog" data-act="looprate" aria-pressed="${!!S.settings.loopRamp}" title="從七成速度開始，每輪快一點，到你設定的速度為止">逐輪加速</button><span class="num nowrap" id="loopRate" ${pace?'':'hidden'}>${pace}</span>`},
+ /* 逐輪加速 走到哪裡：這一輪的速度；沒開或沒在反覆時是空字串 */
+ loopPace(id){if(!P.song||P.song.id!==id||!P.ramped())return'';const k=P.rampPct();return k<1?`第 ${(S.loop.r||0)+1} 輪，每分鐘 ${Math.round(bpmFor(P.song)*k)} 拍`:`已到每分鐘 ${bpmFor(P.song)} 拍`},
  /* a playlist moving on (by itself or with prev/next) turns the page too: the song page that showed the song just
     played now shows the one playing (2026-11-29: the player said 102 while the page still showed 101's words and
     score). Replaces the page instead of adding one, so 返回 still goes back to the playlist; never while lyrics are
@@ -2982,6 +2997,7 @@ main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');i
  case 'smode':S.scoreMode=b.dataset.k;renderSongBody();break;
  case 'pitch':if(!P.song||P.song.id!==song.id){P.queue={ids:[song.id],i:0,name:''};P.load(song);UI.player()}P.pitch();break;
  case 'countloop':{S.settings.countLoop=!S.settings.countLoop;save.st();UI.loopBar();break}
+ case 'looprate':{S.settings.loopRamp=!S.settings.loopRamp;save.st();if(S.loop)S.loop.r=0;if(P.fl&&P.rampPct()!==(P.rk??1))P.seek(P.now());UI.loopBar();break}
  case 'loop':{if(!song||!$('#loopA'))break;setLoop(song,+$('#loopA').value,+$('#loopB').value,!(S.loop&&S.loop.id===song.id));break}
  case 'editsong':S.draft=newDraft(getSong(b.dataset.id));go({name:'edit'});break;
  case 'delsong':if(await confirmBox(`刪除「${titleOf(song)}」？也會從所有歌單中移除，無法復原。`,'刪除詩歌')){S.userSongs=S.userSongs.filter(x=>x.id!==song.id);S.playlists.forEach(p=>p.songs=p.songs.filter(id=>id!==song.id));delete S.edits[song.id];save.us();save.pl();save.ed();

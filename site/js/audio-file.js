@@ -184,7 +184,9 @@ export function attach(E) {
         mix.enabled, mix.vol, mix.pinst, what, st().inst, !!st().soft, !!st().expr, st().interp || '', st().mine || '', st().reverb ?? null, E.roomKey(), vol]);
     /** 正在用的這首要算哪一段：有反覆就是那一段 */
     const whatNow = () => { const L = P.loopSec(); return L ? { a: L.a, b: L.b, count: st().countLoop ? +st().countIn || 0 : 0 } : null; };
-    const keyNow = () => keyOf(P.song, st().tempo, P, whatNow());
+    /** 逐輪加速還沒到頂時，檔案做的是頂點（使用者設定）的速度：每一輪各做一個太耗電，鎖定螢幕後也沒辦法換檔 */
+    const ramping = () => P.rampPct() < 1, rateNow = () => ramping() ? E.rateFor(P.song) : st().tempo;
+    const keyNow = () => keyOf(P.song, rateNow(), P, whatNow());
 
     /** 替身：和播放器同一套方法，自己的 context、音色表與混音，算的時候不動到正在播的 */
     function standIn(song) {
@@ -195,7 +197,7 @@ export function attach(E) {
             sampleFail: {}, samplesLoading: {} });
         const mix = mine ? { enabled: P.enabled.slice(), vol: P.vol.slice(), pinst: P.pinst.slice() } : E.mixOf(song);
         o.setUp(song, mine ? P.fl : null, mix);
-        o.tempo = mine ? st().tempo : E.rateFor(song);
+        o.tempo = mine ? rateNow() : E.rateFor(song);
         return o;
     }
     /** 引擎讀 S.settings.tempo：排音的那一刻換成這首的速度 */
@@ -419,7 +421,7 @@ export function attach(E) {
         const f = cache.get(key);
         if (!P.active()) return;
         if (!f) { if (!job && now - since > 1200 && !P.wait && !(bad.get(key) > 1)) make(P.song, key, whatNow()); return; }
-        if (!cur) { if (!moving && now > retry && P.playing && P.ctx && !P.counting() && !P.prevT) handOver(f); return; }
+        if (!cur) { if (!moving && !ramping() && now > retry && P.playing && P.ctx && !P.counting() && !P.prevT) handOver(f); return; }
         if (!job) { const s = nextSong(); if (s) { const k = keyOf(s, E.rateFor(s), s === P.song ? P : E.mixOf(s), null); if (!cache.has(k) && !(bad.get(k) > 1)) make(s, k, null); } }
     }
 
@@ -443,16 +445,17 @@ export function attach(E) {
             if (!st().bg || !P.fl) return false;
             if (cur) return true;   // 已經由音檔在播（鎖定畫面又按了一次播放）：不要再疊一份即時播放
             const f = cache.get(keyNow());
+            if (ramping() && !hidden()) return false;   // 還在一輪一輪加快：即時播放
             if (!f || bad.get(f.key) > 1 || (!hidden() && P.cue && +st().countIn)) return false;
             let pos = P.pos; const L = P.loopSec();
             if (pos >= P.fl.dur) pos = 0;
             if (L && (pos < L.a - 1e-4 || pos >= L.b - 1e-4)) pos = L.a; else if (!L && pos < 1e-4) pos = P.leadIn();
-            startFile(f, pos); return true;
+            P.rampTop(); startFile(f, pos); return true;
         },
         /** 在背景換到下一首、檔案還沒算好：先播無聲的檔讓系統不要停掉頁面，算好就接著播 */
         hold() {
             if (!st().bg || !hidden() || !P.silentEl || !played) return false;
-            const w = P.wait = {}, key = keyNow();
+            P.rampTop(); const w = P.wait = {}, key = keyNow();
             load(P.silentEl.src, true); el.muted = false; const p = el.play(); if (p && p.catch) p.catch(() => {});
             make(P.song, key, whatNow()).then(f => { if (P.wait !== w) return; P.wait = null; if (f || !hidden()) P.play(); else P.pause(); });
             E.player(); return true;
@@ -463,7 +466,7 @@ export function attach(E) {
             if (cur || (P.wait && hidden() && job && played && el && !el.paused)) return true;
             const f = P.playing && cache.get(keyNow());
             if (!f) return false;
-            moving = null; startFile(f, P.now()); return true;
+            const at = P.now(); moving = null; P.rampTop(); startFile(f, at); return true;
         },
         /** 給畫面的一句話 */
         status() {
@@ -471,7 +474,7 @@ export function attach(E) {
             if (cur) return '可以鎖定螢幕或切到別的 App，會繼續播';
             if (!P.song || !P.fl) return '';
             const key = keyNow();
-            if (cache.has(key)) return P.active() ? '準備好了，馬上接過去' : '準備好了，鎖定螢幕也會繼續播';
+            if (cache.has(key)) return P.active() && !ramping() ? '準備好了，馬上接過去' : '準備好了，鎖定螢幕也會繼續播';
             if (job && job.key === key) return `準備中 ${Math.round(job.pct * 100)}%，好了之後可以鎖定螢幕`;
             if (bad.get(key) > 1) return '這台裝置沒辦法準備背景播放，鎖定螢幕時會暫停';
             return '按播放後會開始準備，好了之後可以鎖定螢幕';
