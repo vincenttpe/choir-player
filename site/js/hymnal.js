@@ -94,6 +94,8 @@ const HC=window.HymnalChip||null,RETRO=HC?HC.RETRO:{};
 /* 背景播放與做成音檔（audio-file.js，2026-12-23，backlog #46 第二輪）：先把音樂算成檔案。載不到時這兩項不出現，其他照舊。
    AF 在播放器定義完之後接上（見 attach）*/
 const HA=window.HymnalAudioFile||null;let AF=null;
+/* 錄下自己（record.js，2026-12-24，backlog #46）：載不到時按鈕不出現。錄音與重聽時 P.take 是它的，見 P.take */
+const HR=window.HymnalRecorder||null;let REC=null;
 /* ensembles (2026-11-21): one tap gives each part an instrument, top voice to bottom by average pitch, as a church brass
    or wind quartet would play a hymn. The alto in brass is the horn (2026-12-05): VSCO's horn has no recording between
    MIDI 60 and 74, right where an alto sings, so `brass` switched to the trumpet there; `horn` fills 61-77 with the Iowa MIS
@@ -875,7 +877,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const fit=c.createGain(),round=c.createWaveShaper();fit.gain.value=1/ROUND.max;round.curve=roundCurve();
   this.room=c.createGain();this.setLevel();comp.connect(this.room).connect(lim).connect(fit).connect(round).connect(c.destination);return comp},
  /* buses: what the parts play into (master, room sound, piano resonance), summed into node `into`. All of it is linear */
- buses(c,into){this.master=c.createGain();this.master.gain.value=S.settings.volume??.85;this.master.connect(into);
+ buses(c,into){this.master=c.createGain();this.master.gain.value=S.settings.volume??.85;this.master.connect(into);this.into=into;
   const cv=c.createConvolver(),wl=c.createBiquadFilter(),wet=c.createGain(),send=c.createGain();cv.buffer=this.roomIRs[roomKey()]||impulse(c,REVERB.sec,REVERB.decay);
   wl.type='lowpass';wl.frequency.value=REVERB.lpf;wet.gain.value=reverbWet(S.settings.reverb);send.gain.value=this.master.gain.value;send.connect(cv);cv.connect(wl);wl.connect(wet);wet.connect(into);this.send=send;this.wet=wet;this.cv=cv;this.wl=wl;
   const rs=c.createConvolver(),rl=c.createBiquadFilter();rs.buffer=impulse(c,PEDAL_RES.sec,PEDAL_RES.decay);rl.type='lowpass';rl.frequency.value=PEDAL_RES.lpf;rs.connect(rl);rl.connect(this.master);this.res=rs},
@@ -1054,7 +1056,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  play(){this.bgPaused=false;if(!this.fl){toast('這首詩歌暫無音樂');return}this.pace();
   /* 在背景只有音檔能出聲：換到歌單的下一首、鎖定畫面上按播放 */
   if(AF&&document.visibilityState==='hidden'&&(AF.play()||AF.hold()))return;
-  if(!this.ensure())return;if(AF){AF.arm();if(AF.play())return}
+  if(!this.ensure())return;if(AF&&!this.take){AF.arm();if(AF.play())return}
   if(this.gains.length!==this.enabled.length)this.buildGains();else this.applyPans();
   if(this.needsSamples().some(k=>!laterSet(k))){if(this.wait)return;const w=this.wait={};toast('正在載入音色…');UI.player();
    this.loadSamples().then(()=>{if(this.wait!==w)return;this.wait=null;if(this.needsSamples().some(k=>!laterSet(k)))toast('音色載入失敗，暫用合成音');this.start()});return}
@@ -1070,12 +1072,16 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(this.pitching)this.endPitch();if(this.cue){this.cue=false;this.t0+=this.countIn(this.pos,this.t0,!!L)}
   this.playing=true;clearInterval(this.timer);this.timer=setInterval(()=>this.tick(),30);this.tick();if(!S.settings.played){S.settings.played=true;save.st()}
   this.lock(true);UI.player();loop();
-  clearTimeout(this.chk);this.chk=setTimeout(()=>{if(this.playing&&this.ctx&&this.ctx.state!=='running'){this.pause();this.dropCtx();toast('音樂沒有接上，請再按一次播放；還是沒聲音的話，請確認手機音量已調高')}},1200)},
+  clearTimeout(this.chk);this.chk=setTimeout(()=>{if(this.playing&&this.ctx&&this.ctx.state!=='running'){this.pause();this.dropCtx();toast('音樂沒有接上，請再按一次播放；還是沒聲音的話，請確認手機音量已調高')}},1200);if(this.take)this.take.started()},
+ /* 錄下自己 (2026-12-24, backlog #46): set by record.js while its window records or plays back. It hears when the music
+    starts and halts, counts one bar in when 預備拍 is off (`count`), and a practice loop is sung once, not over and over.
+    The recording is lined up with the live music, so no audio file takes over meanwhile */
+ take:null,
  /* 預備拍 (2026-12-23, backlog #46): the clicks before the music at `sec` (see countBeats), the first one at `at` (context
     time). Returns how much later the music starts. From the top the count leads to the first note, not to the LEAD_IN
     before it; a practice loop counts to its first bar line. The clicks are voices like any note, so pause and stop
     silence them */
- countIn(sec,at,loop){const n=+S.settings.countIn||0,sc=n&&this.song&&getScore(this.song);if(!sc)return 0;const tp=S.settings.tempo,T=this.fl.T,
+ countIn(sec,at,loop){const n=+S.settings.countIn||(this.take&&this.take.count)||0,sc=n&&this.song&&getScore(this.song);if(!sc)return 0;const tp=S.settings.tempo,T=this.fl.T,
    nx=loop?null:this.fl.notes.find(x=>x.s>=sec-1e-4),cl=countBeats(sc,T,nx&&nx.s-sec<=LEAD_IN.keep+.01?nx.t:T.toBeat(sec),n,tp);
   if(!cl.length)return 0;const d=Math.max(0,(sec-cl[0].s)/tp);this.countTo=at+d;
   for(const k of cl)this.click(at+d+(k.s-sec)/tp,k.lv);return d},
@@ -1108,7 +1114,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   clearTimeout(this.pitchT);this.pitchT=setTimeout(()=>{this.endPitch();if(!this.active())this.keepAlive(false)},(len+.8)*1000);
   clearTimeout(this.chk);this.chk=setTimeout(()=>{if(this.pitching&&this.ctx&&this.ctx.state!=='running'){this.endPitch();this.dropCtx();toast('音樂沒有接上，請再按一次播放；還是沒聲音的話，請確認手機音量已調高')}},1200)},
  endPitch(){clearTimeout(this.pitchT);this.pitching=false;this.stopVoices();this.applyGains()},
- halt(){if(this.counting())this.cue=true;this.countTo=0;if(this.pitching)this.endPitch();if(this.playing)this.pos=this.now();this.playing=false;this.wait=null;clearInterval(this.timer);if(AF)AF.drop();this.stopVoices();this.idle()},
+ halt(){if(this.counting())this.cue=true;this.countTo=0;if(this.pitching)this.endPitch();if(this.playing)this.pos=this.now();this.playing=false;this.wait=null;clearInterval(this.timer);if(AF)AF.drop();this.stopVoices();this.idle();if(this.take)this.take.halted()},
  pause(){this.halt();this.lock(false);this.keepAlive(false);UI.player()},
  /* playing, or waiting for its recordings to start: changing tempo, expression or position keeps it going */
  active(){return this.playing||!!this.wait},
@@ -1286,10 +1292,10 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   while(this.idx<ns.length&&ns[this.idx].s<hz&&ns[this.idx].s<lim){const i=this.idx++,n=ns[i];if(n.s<this.startSec-1e-4)continue;
    let m=this.unisonOf(ns,i);if(!m)continue;if(L&&m.e>L.b)m={...m,e:L.b};
    this.voice(m,this.t0+(m.s-this.startSec)/tp,Math.max(.04,(m.e-m.s)/tp))}
-  if(L&&L.b>L.a&&hz>=L.b){const at=this.t0+(L.b-this.startSec)/tp;this.prevT={startSec:this.startSec,t0:this.t0,until:at,tp};
+  if(L&&L.b>L.a&&hz>=L.b&&!this.take){const at=this.t0+(L.b-this.startSec)/tp;this.prevT={startSec:this.startSec,t0:this.t0,until:at,tp};
    if(this.rampPct()<1){S.loop.r=(S.loop.r||0)+1;this.pace();UI.loopBar()}
    this.startSec=L.a;this.t0=at+(S.settings.countLoop?this.countIn(L.a,at,true):0);let i=0;while(i<ns.length&&ns[i].s<L.a-1e-4)i++;this.idx=i;this.merged=new WeakSet();return}
-  if(!L&&this.now()>=this.fl.dur+.35)this.ended()},
+  if((!L||this.take)&&this.now()>=(L?L.b:this.fl.dur)+.35)this.ended()},
  /* two parts on the same pitch at the same moment on the same instrument: a pianist strikes that key once. Played as
     two, it was the same recording twice, a few ms apart after humanize, comb-filtered into hollow, harsh highs, or
     simply 6 dB louder (2026-11-21, iPhone headphones; 14.8% of onsets, in 148 of 173 songs, 711 on a downbeat).
@@ -1453,7 +1459,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  stopVoices(){if(!this.ctx)return;this.melCov={};const t=this.ctx.currentTime;
   for(const v of this.voices){try{for(const a of [v.g.gain,v.ped&&v.ped.gain,v.xg&&v.xg.gain,v.eg&&v.eg.gain,v.xe&&v.xe.gain])if(a){if(a.cancelAndHoldAtTime)a.cancelAndHoldAtTime(t);else a.cancelScheduledValues(t);a.setTargetAtTime(0,t,.02)}v.oscs.concat(v.eo||[]).forEach(o=>{try{o.stop(t+.12)}catch(e){}});if(v.rel)try{v.rel.stop(t)}catch(e){}}catch(e){}}
   this.voices.clear()},
- ended(){this.halt();this.pos=0;const q=this.queue;
+ ended(){this.halt();if(this.take){this.take.over();this.lock(false);this.keepAlive(false);UI.player();return}this.pos=0;const q=this.queue;
   if(q.i<q.ids.length-1)this.playIndex(q.i+1,0);
   else if(S.settings.repeat)this.playIndex(0,0);
   else{this.lock(false);this.keepAlive(false);UI.player()}},
@@ -1473,7 +1479,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    The AudioContext is dropped too — even when already paused — because iOS interrupts it on every trip to the
    background, and after a few interruptions it cannot be resumed reliably; Play builds a fresh one. */
 document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState==='hidden'){if(AF&&AF.hide()){if(P.file)P.dropCtx();return}if(P.playing){P.pause();P.bgPaused=true}P.dropCtx();return}
+ if(document.visibilityState==='hidden'){if(AF&&!P.take&&AF.hide()){if(P.file)P.dropCtx();return}if(P.playing){P.pause();P.bgPaused=true}P.dropCtx();return}
  if(P.bgPaused){P.bgPaused=false;toast(S.settings.bg&&AF?'背景播放還沒準備好，已先暫停，按播放繼續':'切到其他 App 或分頁時已自動暫停，按播放繼續')}});
 function media(){try{if(!('mediaSession' in navigator)||!P.song)return;
  navigator.mediaSession.metadata=new MediaMetadata({title:titleOf(P.song),artist:HT('合唱分部練唱'),album:P.queue.name||''});
@@ -1486,6 +1492,7 @@ function mixOf(s){const n=getScore(s).parts.length,m=P.mixes[s.id];return m&&m.e
 if(HA)AF=HA.attach({P,S,melNext,pedalUntil,getScore:s=>getScore(s),getSong:id=>getSong(id),hasScore:s=>hasScore(s),trFor:s=>trFor(s),rateFor:s=>rateFor(s),mixOf,roomKey:()=>roomKey(),
  laterSet:k=>laterSet(k),wetNow:()=>reverbWet(S.settings.reverb),media:()=>media(),loop:()=>loop(),player:()=>UI.player(),changed:()=>UI.bgStatus()});
 if(AF&&!AF.ok)AF=null;
+if(HR)REC=HR.attach({P,S,sheet:h=>sheet(h),closeSheet:()=>closeSheet(),titleOf:s=>titleOf(s),save:()=>save.st(),fmt:t=>fmt(t)});
 
 /* ---------- MIDI file import ---------- */
 function decodeText(bytes){for(const enc of ['utf-8','big5','gbk']){try{return new TextDecoder(enc,{fatal:true}).decode(bytes)}catch(e){}}return String.fromCharCode(...bytes)}
@@ -2527,6 +2534,7 @@ function vHelp(){return `<div class="help">
   <li><b>給音</b>：按「給音」會先彈開頭的和弦；選了「我的聲部」，接著再彈那一部的第一個音。從中間某一小節開始或反覆一段時，給的是那裡的音；移調後給移調後的音。</li>
   ${AF?`<li><b>背景播放</b>：在播放器裡打開後，鎖定螢幕或切到別的 App 也會繼續播，歌單會接著播下一首。按播放後會先在這台裝置準備，好了會寫在下面；還沒準備好就離開，會先暫停。換速度、音色或聲部時要重新準備。</li>
   <li><b>做成音檔</b>：在播放器裡按「做成音檔」，會照現在的聲部、音色、速度與移調做成一個檔，可以下載或傳給別人；正在反覆一段時，用你設定的速度，做的是那一段連播 4 次。</li>`:''}
+  ${REC?`<li><b>錄下自己</b>：在播放器裡按「錄音」，敲完預備拍就跟著伴奏唱，按「停止」或唱完之後，馬上能聽自己和伴奏合在一起。正在反覆一段時，錄的是那一段，唱一次。請戴耳機，伴奏才不會一起錄進去；藍牙耳機的聲音會慢一點，對不準時按「早一點」或「晚一點」調整。錄音只留在這台裝置，不會上傳，關掉那個畫面就清掉。</li>`:''}
   <li><b>我的聲部</b>：在播放器的「分部練唱」選 S、A、T 或 B，那一部會比較大聲，其他聲部變成小聲的伴奏。選一次就記在這台裝置，換歌也有效；選「不指定」或按「還原聲部」就回到平常的音量。</li>
   <li><b>分部練唱</b>：在播放器裡點聲部名稱開關該聲部，按旁邊的「獨」（或長按聲部名稱）只聽這一部；「關閉的聲部」選「小聲」，就能留著其他聲部當伴奏。在詩歌頁按練唱設定，再按「分部練唱」也能打開。按「調整各聲部音量與音色」可分聲部調音量，並從 ${INSTS.length} 種音色中整體或分聲部選擇。預設的「鋼琴（輕量版）」少載輕聲與輪替錄音，手機比較不會因記憶體不足重新載入；新手機或電腦可改選「鋼琴」，力度變化較完整。聲部設定在反覆播放、循環歌單、按 ■ 停止時都會保留，按「還原聲部」才回到預設。</li>
   <li><b>速度</b>：以每分鐘幾拍設定，可按 −／＋ 或直接輸入數字。每首詩歌各自記住自己的速度，按「原速」即可還原。</li>
@@ -2682,6 +2690,7 @@ const UI={full:false,
     <div class="opt"><span>移調</span><span class="row"><button class="icon-btn icon-btn--bordered" data-pa="tr" data-d="-1" aria-label="降半音">−</button><span class="num val" id="trV">${trNum(trFor(s))}${trKeyHTML(s)}</span><button class="icon-btn icon-btn--bordered" data-pa="tr" data-d="1" aria-label="升半音">＋</button><button class="btn small" data-pa="trreset" id="trReset" ${trFor(s)?'':'hidden'}>原調</button></span></div>
     ${P.fl?`<div class="opt"><span>預備拍</span><span class="row"><span class="segsm" role="radiogroup" aria-label="預備拍">${COUNT_BARS.map(([k,n])=>`<button data-pa="count${k}" ${rad(k===(+st.countIn||0))}>${n}</button>`).join('')}</span><button class="btn small" data-pa="pitch" title="先聽開頭的和弦，再聽我的聲部的第一個音">給音</button></span></div>`:''}
     ${P.fl&&AF?`<div class="opt"><span>背景播放</span><span class="row"><span class="segsm" role="radiogroup" aria-label="背景播放">${[['0','關'],['1','開']].map(([k,n])=>`<button data-pa="bg${k}" ${rad(k===(st.bg?'1':'0'))}>${n}</button>`).join('')}</span><button class="btn small" data-pa="mkfile">做成音檔</button></span></div><p class="hint" id="bgstat" role="status" ${st.bg?'':'hidden'}>${esc(AF.status())}</p>`:''}
+    ${P.fl&&REC?`<div class="opt"><span>錄下自己</span><button class="btn small" data-pa="rec" title="跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起">錄音</button></div>`:''}
    </div>
    ${/* what a rehearsal reaches for: transport, tempo and transpose, the voices and how muted voices sound. The sound
        design (expression, volume, reverb, room, instrument, recording status) folds behind 聲音設定; the 2026-11-21
@@ -2918,6 +2927,7 @@ layer.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b)r
  else if(a==='pitch')P.pitch();
  else if((a==='bg0'||a==='bg1')&&AF){st.bg=a==='bg1';save.st();AF.sync();if(st.bg)AF.arm();UI.fillFull()}
  else if(a==='mkfile'&&AF)openAudioFile();
+ else if(a==='rec'&&REC)REC.open();
  else if(a==='expr0'||a==='expr1'){P.setExpr(a==='expr1');UI.fillFull()}
  else if(a.startsWith('room-')&&ROOMS[a.slice(5)]){st.room=a.slice(5);save.st();P.setRoom();UI.fillFull()}
  else if(a==='allon'){P.enabled=P.enabled.map(()=>true);P.applyGains();UI.refreshParts()}

@@ -61,7 +61,7 @@ const fails = async p => { try { await p; return false; } catch (_e) { return tr
     const kept = stores.get('choir-shell-' + V);
     ok(kept && kept.size === Object.keys(FILES).length + 1, `存了 ${Object.keys(FILES).length} 個檔案和首頁`);
     ok(![...kept.keys()].some(k => k.includes('/samples/') || k.includes('share.png')), '音色和分享預覽圖不存');
-    for (const need of ['catalog.js', 'hymnal.css', 'js/boot.js', 'js/hymnal.js', 'js/expression.js', 'js/audio-file.js', 'js/offline.js', 'js/i18n.js', 'interp/rehearsal.json', 'room-ir.mp3', 'fonts/NotoMusic-Regular.ttf'])
+    for (const need of ['catalog.js', 'hymnal.css', 'js/boot.js', 'js/hymnal.js', 'js/expression.js', 'js/audio-file.js', 'js/record.js', 'js/offline.js', 'js/i18n.js', 'interp/rehearsal.json', 'room-ir.mp3', 'fonts/NotoMusic-Regular.ttf'])
         if (!FILES[need]) ok(false, `離線清單少了 ${need}`);
     // 頁面會要的每個檔案都在清單裡
     const refs = [...html.matchAll(/(?:src|href)="([^"?:]+\.(?:js|css))\?v=/g)].map(m => m[1]);
