@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """依 site/samples/ 現有的音色資料夾，重寫 site/catalog.js 裡的音色清單（HYMNAL_SAMPLES、HYMNAL_SAMPLES_VERSION、
-HYMNAL_SAMPLES_SIZE、HYMNAL_INSTS），曲目不動。換或加音色（例如 epic_choir_to_samples.py）之後執行，不必重跑 build_site.py。
+HYMNAL_SAMPLES_SIZE、HYMNAL_INSTS），曲目不動。音色的檔案有變時，之後還要跑 node tools/sound_check/levels.mjs 重量響度。換或加音色（例如 epic_choir_to_samples.py）之後執行，不必重跑 build_site.py。
 
 用法：python3 update_catalog_samples.py
 """
@@ -27,6 +27,12 @@ def size(folder: Path, keys) -> int:
     return sum((folder / f"{k}.mp3").stat().st_size for k in keys)
 
 
+def level_table(js: str) -> dict:
+    """catalog.js 裡每個音的響度（tools/sound_check/levels.mjs 量的；Python 不能解碼 mp3）"""
+    m = re.search(r"^window\.HYMNAL_SAMPLES_LEVEL=(.*);$", js, flags=re.M)
+    return (json.loads(m[1]) if m else None) or {}
+
+
 def main():
     samples, versions, sizes = {}, {}, {}
     for d in sorted(p for p in (SITE / "samples").iterdir() if p.is_dir()):
@@ -44,6 +50,9 @@ def main():
     from stamp_version import stamp
     stamp(SITE)
     print(f"ok: {len(samples)} 套音色")
+    from check_site import stale_levels
+    if stale_levels(samples, versions, level_table(js)):
+        print("有音色換過：請接著跑 cd tools/sound_check && node levels.mjs（每個音的響度表）")
 
 
 if __name__ == "__main__":

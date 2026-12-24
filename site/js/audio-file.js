@@ -190,7 +190,7 @@ export function attach(E) {
     function standIn(song) {
         const o = Object.create(P), mine = song === P.song;
         Object.assign(o, { ctx: null, master: null, room: null, send: null, wet: null, cv: null, wl: null, res: null, gains: [], voices: new Set(), merged: new WeakSet(),
-            melCov: {}, rr: {}, ensCache: null, vNeed: null, loopC: null, choirFor: undefined, pitching: false, wait: null, playing: false, file: null, roomLoading: {},
+            melCov: {}, rr: {}, ensCache: null, vNeed: null, need: null, loopC: null, choirFor: undefined, pitching: false, wait: null, playing: false, file: null, roomLoading: {},
             samples: { ...P.samples }, sampleTune: { ...P.sampleTune }, sampleKeys: { ...P.sampleKeys }, sampleEff: { ...P.sampleEff }, vowelAligned: { ...P.vowelAligned },
             sampleFail: {}, samplesLoading: {} });
         const mix = mine ? { enabled: P.enabled.slice(), vol: P.vol.slice(), pinst: P.pinst.slice() } : E.mixOf(song);

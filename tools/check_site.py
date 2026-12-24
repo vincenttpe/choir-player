@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """發布前檢查 site/：GitHub Pages 部署前先跑，任何一項不對就不部署。
 
-1. catalog.js 的四個資料（曲目、音色清單、音色版本、可選音色）都讀得出來。
+1. catalog.js 的資料（曲目、音色清單、版本、大小、每個音的響度、可選音色）都讀得出來。
 2. 每首曲子的 MIDI 都能解析、有音符，詩班聲部都在。
 3. 音色清單的每個檔案都在 site/samples/，版本雜湊和檔案內容一致（換了 mp3 卻沒跑 update_catalog_samples.py 會被抓到）；
-   samples/ 裡也沒有清單外的音色。
+   samples/ 裡也沒有清單外的音色。每個音的響度表也是這一版錄音量的（tools/sound_check/levels.mjs）。
 4. 可選音色都有對應的取樣（詩班依聲部、母音另有資料夾；_lite 用同一套取樣）。
 5. site/js/*.js 語法正確（node --check）。
 6. 投影片範本 site/templates/ppt-template.pptx 是 PowerPoint 能開的檔案（有簡報、母片與版面配置，16:9）。
@@ -40,7 +40,7 @@ def fail(msg):
 def catalog():
     js = CATALOG.read_text(encoding="utf-8")
     out = {}
-    for name in ("HYMNAL_CATALOG", "HYMNAL_SAMPLES", "HYMNAL_SAMPLES_VERSION", "HYMNAL_SAMPLES_SIZE", "HYMNAL_INSTS"):
+    for name in ("HYMNAL_CATALOG", "HYMNAL_SAMPLES", "HYMNAL_SAMPLES_VERSION", "HYMNAL_SAMPLES_SIZE", "HYMNAL_INSTS", "HYMNAL_SAMPLES_LEVEL"):
         m = re.search(rf"^window\.{name}=(.*);$", js, flags=re.M)
         if not m:
             fail(f"catalog.js 缺少 {name}")
@@ -87,6 +87,24 @@ def check_samples(samples, versions, sizes):
             fail(f"音色 {inst} 的下載大小不符（要跑 update_catalog_samples.py）")
         files += len(keys)
     print(f"✓ {len(samples)} 套音色、{files} 個取樣檔")
+
+
+def stale_levels(samples, versions, table) -> list:
+    """響度表裡缺的、或還是舊版錄音的音色"""
+    return [k for k, keys in samples.items()
+            if (table.get(k) or {}).get("v") != versions.get(k) or sorted((table[k].get("rms") or {}), key=int) != keys]
+
+
+def check_levels(samples, versions, table):
+    """每個音的響度（HYMNAL_SAMPLES_LEVEL）：播放引擎只載入這首用得到的音，校音量要靠這張表"""
+    old = stale_levels(samples, versions, table)
+    if old:
+        fail(f"音色的響度表要重量（cd tools/sound_check && npm ci && node levels.mjs）：{'、'.join(old[:5])}")
+    bad = [k for k in table if k not in samples] + [k for k in samples if not any(x > 0 for x in (table.get(k) or {}).get("rms", {}).values())]
+    if bad:
+        fail(f"音色的響度表有多的或全是 0：{'、'.join(bad[:5])}")
+    if not old and not bad:
+        print(f"✓ {len(table)} 套音色的響度表")
 
 
 def check_insts(insts, samples):
@@ -278,6 +296,7 @@ def main():
         check_phrasing(c["HYMNAL_CATALOG"])
     if "HYMNAL_SAMPLES" in c and "HYMNAL_SAMPLES_VERSION" in c:
         check_samples(c["HYMNAL_SAMPLES"], c["HYMNAL_SAMPLES_VERSION"], c.get("HYMNAL_SAMPLES_SIZE") or {})
+        check_levels(c["HYMNAL_SAMPLES"], c["HYMNAL_SAMPLES_VERSION"], c.get("HYMNAL_SAMPLES_LEVEL") or {})
         if "HYMNAL_INSTS" in c:
             check_insts(c["HYMNAL_INSTS"], c["HYMNAL_SAMPLES"])
     check_js()

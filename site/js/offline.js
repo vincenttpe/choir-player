@@ -1,7 +1,7 @@
 /**
  * 離線使用（2026-12-23）：註冊 sw.js（存網頁與曲目），以及「說明」頁的「離線使用」：按了才下載音色。
  *
- * 音色很大（全部約 70 MB），所以不自動下載。平常播過的音色，播放引擎本來就會存在這台裝置；
+ * 音色很大（全部約 70 MB），所以不自動下載。平常播過的歌，用到的那幾個音播放引擎本來就會存在這台裝置；
  * 這裡是把「現在選的音色」在全部曲目會用到的錄音一次存好。存在播放引擎的同一個地方（IndexedDB，HymnalPlayer.sounds），
  * 所以離線時播放引擎照平常的方式讀，不必另外處理。
  * boot.js 載入；載不到就沒有這一段，其他功能不受影響。
@@ -11,7 +11,8 @@ const $ = id => document.getElementById(id);
 const sounds = () => window.HymnalPlayer && window.HymnalPlayer.sounds;
 const MB = n => (n > 0 && n < 1e5 ? '0.1' : n < 1e7 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') : String(Math.round(n / 1e6)));
 const size = k => (window.HYMNAL_SAMPLES_SIZE || {})[k] || 0;
-const sum = ks => ks.reduce((a, k) => a + size(k), 0);
+/** left 是 {音色: 還差的比例}：還要下載多少 */
+const sum = left => Object.keys(left).reduce((a, k) => a + size(k) * left[k], 0);
 
 /** 網頁的部分：none 不能用、busy 正在存、ready 存好了、fail 這次沒存成（下次開會再試） */
 async function register() {
@@ -44,12 +45,12 @@ const SHELL = {
     fail: '這次沒有把網頁存好，下次有網路時打開會再試一次。',
 };
 
-/** 這幾套裡，哪些還沒存（或存的是舊版） */
+/** 這幾套裡，哪些還沒存完整（或存的是舊版），各差多少 */
 async function missing(ks) {
-    const out = [];
-    for (const k of ks) if (!await sounds().kept(k)) out.push(k);
-    return out;
+    const left = await sounds().left(ks);
+    return Object.fromEntries(Object.entries(left).filter(([, x]) => x > 0));
 }
+const kept = async k => !(await sounds().left([k]))[k];
 
 /** 說明頁的那一格。先放空的，讀完這台裝置存了哪些再填 */
 export function card() {
@@ -58,7 +59,7 @@ export function card() {
         + '<div class="prog" id="offProg" hidden><progress id="offBar" max="100" value="0" aria-label="下載進度"></progress></div>'
         + '<div class="row"><button class="btn" data-off="get" hidden></button><button class="btn" data-off="stop" hidden>停止下載</button><button class="btn danger" data-off="drop" hidden>刪除存下的音色</button></div>'
         + '<p class="muted small" id="offNote" role="status"></p>'
-        + '<p class="hint">播過的音色會自動存下來。換了音色要再下載一次。iPhone 的 Safari 如果很多天沒開這個網站，可能會清掉存下的東西，練唱前請先開一次確認。</p></div>\n';
+        + '<p class="hint">播過的歌，用到的音會自動存下來。想要每一首都能離線播放，請按上面的下載；換了音色要再下載一次。iPhone 的 Safari 如果很多天沒開這個網站，可能會清掉存下的東西，練唱前請先開一次確認。</p></div>\n';
 }
 
 let turn = 0;
@@ -71,12 +72,12 @@ async function paint() {
         $('offSounds').textContent = '這個瀏覽器不能存音色，播放時要有網路。';
         return;
     }
-    const ks = S.sets(), left = await missing(ks), any = left.length < ks.length || (await missing(S.all())).length < S.all().length;
+    const ks = S.sets(), left = await missing(ks), full = !Object.keys(left).length, any = Object.values(await S.left(S.all())).some(x => x < 1);
     if (me !== turn || !$('offline')) return;   // 等的時候又重畫了、或離開了這一頁
     $('offSounds').textContent = !ks.length ? `音色「${S.label()}」是即時合成，不用下載。`
-        : !left.length ? `音色「${S.label()}」已經存好，每一首都能離線播放。`
+        : full ? `音色「${S.label()}」已經存好，每一首都能離線播放。`
             : `音色「${S.label()}」：要讓每一首都能離線播放，還要下載約 ${MB(sum(left))} MB。`;
-    get.hidden = !!job || !left.length;
+    get.hidden = !!job || full;
     get.textContent = `下載音色（約 ${MB(sum(left))} MB）`;
     stop.hidden = !job;
     drop.hidden = !!job || !any;
@@ -92,15 +93,15 @@ async function download() {
     note = '';
     paint();
     try {
-        const ks = await missing(S.sets()), total = sum(ks) || 1;
+        const left = await missing(S.sets()), total = sum(left) || 1;
         let done = 0;
-        for (const k of ks) {
+        for (const k of Object.keys(left)) {
             if (me.stop) break;
             await S.fetch(k);
             // 引擎存檔時不回報失敗（空間不夠也照播），所以讀回來確認
-            for (let i = 0; i < 20 && !await S.kept(k); i++) await new Promise(r => setTimeout(r, 100));
-            if (!await S.kept(k)) throw new Error('full');
-            done += size(k);
+            for (let i = 0; i < 20 && !await kept(k); i++) await new Promise(r => setTimeout(r, 100));
+            if (!await kept(k)) throw new Error('full');
+            done += size(k) * left[k];
             me.pct = Math.round(done / total * 100);
             if ($('offBar')) $('offBar').value = me.pct;
         }
@@ -121,10 +122,10 @@ async function drop() {
     paint();
 }
 
-/** 目錄裡已經沒有的音色（換了名字或拿掉）：清掉，不佔空間 */
+/** 目錄裡已經沒有的音色、換過版本的舊錄音：清掉，不佔空間 */
 async function prune() {
     const S = sounds();
-    if (S && S.ok()) for (const k of await S.stray()) await S.drop(k);
+    if (S && S.ok()) await S.prune();
 }
 
 export function setup(root, v) {

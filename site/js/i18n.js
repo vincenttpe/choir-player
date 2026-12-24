@@ -168,8 +168,8 @@
         '網頁、曲目和詮釋已經存在這台裝置，沒有網路也能打開。': 'The page, songs and interpretations are saved on this device and open without the internet.',
         '這次沒有把網頁存好，下次有網路時打開會再試一次。': 'The page was not saved this time. It will try again the next time you open it online.',
         '這個瀏覽器不能存音色，播放時要有網路。': 'This browser cannot save sounds, so playing needs the internet.',
-        '播過的音色會自動存下來。換了音色要再下載一次。iPhone 的 Safari 如果很多天沒開這個網站，可能會清掉存下的東西，練唱前請先開一次確認。':
-            'Sounds you have played are saved automatically. If you change the sound, download again. Safari on iPhone may clear what is saved if you have not opened this site for many days, so open it once to check before practice.',
+        '播過的歌，用到的音會自動存下來。想要每一首都能離線播放，請按上面的下載；換了音色要再下載一次。iPhone 的 Safari 如果很多天沒開這個網站，可能會清掉存下的東西，練唱前請先開一次確認。':
+            'The notes used by songs you have played are saved automatically. To play every song offline, use the download above; if you change the sound, download again. Safari on iPhone may clear what is saved if you have not opened this site for many days, so open it once to check before practice.',
         '已停止。存好的部分會留著，下次從這裡接著下載。': 'Stopped. What was saved stays, and the next download continues from here.',
         '這台裝置的空間不夠，沒有全部存好。': 'There is not enough space on this device, so not everything was saved.',
         '下載中斷了。存好的部分會留著，有網路時再按一次就會接著下載。': 'The download was interrupted. What was saved stays; press again when you are online to continue.',

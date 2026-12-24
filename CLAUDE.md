@@ -39,6 +39,7 @@ python3 tools/interpret.py interpretations/default.json build/mid build/perf  # 
 python3 tools/build_site.py build/perf <取樣 mp3 資料夾>                      # 寫 site/catalog.js 與 site/samples/
 python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # 每個音節的母音寫進 MIDI
 python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
+cd tools/sound_check && npm ci && node levels.mjs                            # 音色檔案有變時：量每個音的響度（catalog.js 的 HYMNAL_SAMPLES_LEVEL）
 python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
 python3 tools/add_phrasing.py                                                # 樂句記號：hemiola、英文字的重音、聲部時間差（只改這些資料時單獨跑這行就好）
 python3 tools/build_interpretations.py build/mid <Messiah 資料夾> <cmudict.dict>  # 預設以外的詮釋：site/interp/（畫面右上角的選單）
@@ -58,6 +59,8 @@ node check.mjs --all brass 40     # 21 首都用這個音色算前 40 秒，只�
 ```
 
 它抓得到變大聲、變小聲、斷掉、破音，聽不出好不好聽，所以還是要人聽。復古電玩的方波本來就有尖角，會被算成幾處爆音，記在 baseline.json 裡。
+
+播放引擎只下載每首用得到的音、解碼後剪掉用不到的尾段（引擎的 `sampleNeed`、`cutSample`）。校音量要看整套每個音的響度，所以換過音色一定要跑 `levels.mjs`；沒跑的話 `check_site.py` 會擋下部署。
 
 取樣 mp3 的檔名是 `{樂器}-{MIDI 音高}.mp3`。`site/samples/` 已經附上轉好的檔案，只改詮釋時不必重做取樣。`tools/fix_hallelujah_kingdom.py` 只是把已產生的第 17 首改成新的詮釋檔會產生的力度，整個重跑時不需要。
 
@@ -81,7 +84,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改；開本機 MIDI 時照 GM 樂器與第 10 聲道打擊樂播放的修改，測試在 `tools/test_midi_gm.mjs`（測試的 MIDI 在測試程式裡自己寫，不放任何現成的曲子） |
 | `site/js/local-score.js` | 開啟本機樂譜檔：把使用者選的 MusicXML（含 .mxl）轉成 MIDI，只在瀏覽器裡讀，不上傳、不存；測試在 `tools/test_local_score.mjs`（測試樂譜 `tools/fixtures/` 只放公共領域的曲子） |
 | `site/catalog.js` | 曲目、歌詞、經文、MIDI 與音色清單，由 `tools/build_site.py` 產生 |
-| `tools/sound_check/` | 自動試聽檢查：在 Node 裡用播放引擎算出聲音再量（`render.mjs` 算、`metrics.mjs` 量、`check.mjs` 比對、`baseline.json` 是上次確認過的數字） |
+| `tools/sound_check/` | 自動試聽檢查：在 Node 裡用播放引擎算出聲音再量（`render.mjs` 算、`metrics.mjs` 量、`check.mjs` 比對、`baseline.json` 是上次確認過的數字）；`levels.mjs` 量每個音的響度，寫進 `site/catalog.js` |
 | `tools/` | 產生資料的腳本：`ly_to_midi.py`、`interpret.py`、`build_site.py`、`add_lyric_vowels.py`、`update_catalog_samples.py`、`epic_choir_to_samples.py`、`vsco_percussion_to_samples.py`、`fix_messiah_parts.py`、`fix_hallelujah_kingdom.py`、`add_phrasing.py`、`interp_file.py`、`build_interpretations.py`、`make_ppt_template.py`、`stamp_version.py`（網址版本號，產生 `site/` 檔案的腳本跑完會自己呼叫）、`check_site.py`、`test_local_score.mjs`、`test_midi_gm.mjs`、`test_offline.mjs`、`vendor_hymnal.py` |
 | `interpretations/` | 詮釋檔：`default.json`（網站預設，MIDI 在 catalog.js）與練唱、室內合唱、大型合唱、抒情四套（`extends` 預設，只寫不同處；`build_interpretations.py` 產生 `site/interp/`，播放器右上角選了才下載） |
 | `data/messiah.json` | 21 首合唱的曲名、調性、拍號、英文歌詞與和合本經文 |
