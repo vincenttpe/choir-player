@@ -1268,11 +1268,18 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const dk=CHOIR_SEC.has(inst)?CHOIR_ENS:DESK,ens=live&&dk.on&&(dk===CHOIR_ENS||DESK.sets.has(inst)),drift=ens||dic?{...(ens?{cents:cast?cast.cents+(Math.random()*2-1)*CHOIR_CAST.wob:(Math.random()*2-1)*dk.drift}:{}),...art}:null,vm=ens?vel*dk.main:vel;
   const sp=live?(xw>0?this.sampleVoice(inst,p,vm*Math.cos(xw*Math.PI/2),when,end,g,oscs,damp,0,drift):this.sampleVoice(inst,p,vm,when,end,g,oscs,damp,XFADE[inst]?0:v0,drift)):0;
   if(sp&&xw>0){xg=c.createGain();xg.gain.value=0;xg.gain.setValueAtTime(0,when);xg.connect(out);xStop=this.sampleVoice(inst,p,vm*Math.sin(xw*Math.PI/2),when,end,xg,oscs,damp,1e9,drift);if(!xStop){xg.disconnect();xg=null}}
-  let eg=null,eStop=0,eo=[];if(sp&&ens){const C=CHOIR_CAST,lag=cast?Math.max(.004,cast.lag+(Math.random()+Math.random()-1)*C.lagNote):Array.isArray(dk.lag)?dk.lag[0]+Math.random()*(dk.lag[1]-dk.lag[0]):Math.random()*dk.lag,
+  let eg=null,xe=null,eStop=0,eo=[];if(sp&&ens){const C=CHOIR_CAST,lag=cast?Math.max(.004,cast.lag+(Math.random()+Math.random()-1)*C.lagNote):Array.isArray(dk.lag)?dk.lag[0]+Math.random()*(dk.lag[1]-dk.lag[0]):Math.random()*dk.lag,
     ec=cast?cast.side+(Math.random()*2-1)*C.wob:(dk.cents[0]+Math.random()*(dk.cents[1]-dk.cents[0]))*(Math.random()<.5?-1:1);eg=c.createGain();eg.gain.value=0;eg.gain.setValueAtTime(0,when);
    /* the second group's own colour (CHOIR_CAST.bright), then the vowel tone like the first group */
    let bs=null;if(cast&&Math.abs(cast.bright)>.05){bs=c.createBiquadFilter();bs.type='highshelf';bs.frequency.value=C.f;bs.gain.value=cast.bright;bs.connect(tgt);eg.connect(bs)}else eg.connect(tgt);
-   eStop=this.sampleVoice(inst,p,vel*dk.side,when+lag,end,eg,eo,damp,v0,{other:true,cents:ec,distinct:!!dk.distinct,...art});if(eStop)eo.forEach(o=>{o.start(when+lag,o.offsetSec||0);o.stop(eStop);o.onended=()=>{try{eg.disconnect();if(bs)bs.disconnect()}catch(e){}}});else{eg.disconnect();if(bs)bs.disconnect();eg=null}}
+   /* in a choir the loud recording fades in for this group exactly as for the main one (2026-12-24, Vincent: some high Cs
+      jumped out). It used to be picked by strength alone: from .84 up this group sang all loud while the main one had
+      hardly begun to, 1-2 dB louder and brighter than the same note beside it. The strings' second desk still does */
+   const dv={other:true,cents:ec,distinct:!!dk.distinct,...art},side=(v,lv,to)=>this.sampleVoice(inst,p,v,when+lag,end,to,eo,damp,lv,dv),xs=dk===CHOIR_ENS?xw:0;
+   eStop=side(vel*dk.side*Math.cos(xs*Math.PI/2),dk===CHOIR_ENS&&XFADE[inst]?0:v0,eg);
+   if(eStop&&xs>0){xe=c.createGain();xe.gain.value=0;xe.gain.setValueAtTime(0,when);xe.connect(bs||tgt);const z=side(vel*dk.side*Math.sin(xs*Math.PI/2),1e9,xe);if(z)eStop=Math.max(eStop,z);else{xe.disconnect();xe=null}}
+   const off=()=>{eg.disconnect();if(xe)xe.disconnect();if(bs)bs.disconnect()};
+   let left=eo.length;if(eStop)eo.forEach(o=>{o.start(when+lag,o.offsetSec||0);o.stop(eStop);o.onended=()=>{if(--left)return;try{off()}catch(e){}}});else{off();eg=null}}
   if(sp)stopAt=sp;else if(RETRO[inst0])stopAt=this.retroVoice(inst0,n,f,when,dur,vel,g,oscs);else switch(inst0){
   case 'piano':{osc('triangle',f,1);osc('sine',f*2,.28);osc('sine',f*3,.08);const pk=.34*vel,dec=Math.max(.5,2.6-f/500);
    g.gain.linearRampToValueAtTime(pk,when+.006);g.gain.setTargetAtTime(0,when+.006,dec/3);g.gain.setTargetAtTime(0,end,.07);break}
@@ -1299,7 +1306,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(xStop)stopAt=Math.max(stopAt,xStop);if(eStop)stopAt=Math.max(stopAt,eStop);
   const dbl=BASS_DOUBLE[inst];let ped=null;if(sp&&dbl&&n.part===this.bass&&this.samples[dbl.set]&&p-12>=(dbl.lo??0)){ped=c.createGain();ped.gain.value=0;ped.gain.setValueAtTime(0,when);ped.connect(out);
    const s2=this.sampleVoice(dbl.set,p-12,vel*Math.pow(10,dbl.db/20)*instTrim(inst),when,end,ped,oscs,damp,v0);if(s2)stopAt=Math.max(stopAt,s2);else{ped.disconnect();ped=null}}
-  const v={g,oscs,ped,xg,eg,eo,rel:sp&&se.pedal?this.releaseVoice(p,v0,when,damp,out):null};this.voices.add(v);
+  const v={g,oscs,ped,xg,eg,xe,eo,rel:sp&&se.pedal?this.releaseVoice(p,v0,when,damp,out):null};this.voices.add(v);
   oscs.forEach(o=>{if(o.offsetSec)o.start(when,o.offsetSec);else o.start(when);o.stop(stopAt)});oscs[0].onended=()=>{this.voices.delete(v);try{g.disconnect();if(ped)ped.disconnect();if(xg)xg.disconnect();if(sw)sw.disconnect();if(sh)sh.disconnect()}catch(e){}}},
  /* 打擊樂的一下（2026-12-17）：鼓組裡有這個音高（DRUM_KIT）就照原速播到取樣結束，不移調、不跟著移調，沒有就不出聲。
     各個鼓的音量在轉檔時排好（tools/vsco_percussion_to_samples.py），這裡不再逐鍵校音量 */
@@ -1308,7 +1315,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   src.buffer=b;g.gain.value=.5*velGain(n.v??.8);src.connect(g);g.connect(dest);src.start(when,off);src.stop(when+Math.max(.05,b.duration-off));
   const v={g,oscs:[src],ped:null,xg:null,eg:null,eo:[],rel:null};this.voices.add(v);src.onended=()=>{this.voices.delete(v);try{g.disconnect()}catch(e){}}},
  stopVoices(){if(!this.ctx)return;this.melCov={};const t=this.ctx.currentTime;
-  for(const v of this.voices){try{for(const a of [v.g.gain,v.ped&&v.ped.gain,v.xg&&v.xg.gain,v.eg&&v.eg.gain])if(a){if(a.cancelAndHoldAtTime)a.cancelAndHoldAtTime(t);else a.cancelScheduledValues(t);a.setTargetAtTime(0,t,.02)}v.oscs.concat(v.eo||[]).forEach(o=>{try{o.stop(t+.12)}catch(e){}});if(v.rel)try{v.rel.stop(t)}catch(e){}}catch(e){}}
+  for(const v of this.voices){try{for(const a of [v.g.gain,v.ped&&v.ped.gain,v.xg&&v.xg.gain,v.eg&&v.eg.gain,v.xe&&v.xe.gain])if(a){if(a.cancelAndHoldAtTime)a.cancelAndHoldAtTime(t);else a.cancelScheduledValues(t);a.setTargetAtTime(0,t,.02)}v.oscs.concat(v.eo||[]).forEach(o=>{try{o.stop(t+.12)}catch(e){}});if(v.rel)try{v.rel.stop(t)}catch(e){}}catch(e){}}
   this.voices.clear()},
  ended(){this.halt();this.pos=0;const q=this.queue;
   if(q.i<q.ids.length-1)this.playIndex(q.i+1,0);
