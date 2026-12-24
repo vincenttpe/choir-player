@@ -507,6 +507,18 @@ const DENSE={win:40,bin:.5,cap:6.5,max:3},denseTrim=fl=>{if(fl.dense!=null)retur
   for(const n of ns){const v=n.g??velGain(n.v??.8),e=v*v;for(let t=n.s;t<n.e;){const k=Math.floor(t/DENSE.bin),u=Math.min(n.e,(k+1)*DENSE.bin);if(k<nb)B[k]+=e*(u-t);t=u}}
   const w=Math.round(DENSE.win/DENSE.bin);let run=0,best=0;for(let k=0;k<nb;k++){run+=B[k];if(k>=w)run-=B[k-w];best=Math.max(best,run)}
   const d=10*Math.log10(best/Math.min(DENSE.win,Math.max(fl.dur||0,1))+1e-9);return fl.dense=Math.max(0,Math.min(DENSE.max,d-DENSE.cap))};
+/* loud instruments (2026-12-24, Vincent「先修破音」): INST_TRIM_DB matches single 0.6 s notes, but held chords add up.
+   In the busiest 40 s of the 21 Messiah choruses the piano, organ and strings came out at a median of -12.8 to -13 LUFS,
+   but brass at -9.5, the trumpet -10, the horn -10.6 and the tuba -8.6, and nearly all of those songs reached full scale.
+   HOT_DB lowers the level before the limiter by the difference, for the share of the song (note energy) that these
+   instruments play, so the balance between the parts and their tone stay as they were */
+const HOT_DB={brass:3,trumpet:3,horn:2,tuba:4},hotTrim=(fl,inst)=>{const k=[];let e=0,h=0;for(const n of fl.notes||[]){const g=n.g??velGain(n.v??.8),x=g*g*(n.e-n.s);
+   e+=x;h+=x*(k[n.part]??=Math.pow(10,(HOT_DB[inst(n.part)]||0)/10))}return e?10*Math.log10(h/e):0};
+/* the last stage (2026-12-24): the limiter reacts in 3 ms and adds its own make-up gain, so a sharp peak left it
+   as high as it came in, or higher, and the converter cut it flat: the harsh crackle of clipping. Up to `from` the
+   wave passes untouched; above it bends smoothly towards `top`, which it never passes. `max`: the largest input drawn */
+const ROUND={from:.88,top:.99,max:4,n:8193},roundCurve=()=>Float32Array.from({length:ROUND.n},(_,i)=>{const x=(2*i/(ROUND.n-1)-1)*ROUND.max,a=Math.abs(x),w=ROUND.top-ROUND.from;
+  return a<=ROUND.from?x:Math.sign(x)*(ROUND.from+w*Math.tanh((a-ROUND.from)/w))});
 /* the compressor before it (2026-11-21): -16 dB / 4:1 left accents 8-10 dB over the average, so the headroom that kept
    the limiter quiet cost 6.5 dB of loudness. A lower threshold with a soft knee and a slightly slower attack evens the
    accents out (rendered: peaks 3-4 dB lower, same average), which let the headroom shrink from -6 to -3 dB.
@@ -811,11 +823,12 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(this.ctx.state!=='running')try{this.ctx.resume().catch(()=>{})}catch(e){}
   this.keepAlive(true);return true},
  /* the output chain on context c, in two halves (2026-12-23: also built on an OfflineAudioContext, audio-file.js).
-    dynamics: compressor → level → limiter → the speakers; returns where the mix goes in. It reacts to the level of
+    dynamics: compressor → level → limiter → rounded peaks → the speakers; returns where the mix goes in. It reacts to the level of
     everything together, so a file is put through it once, after its stretches are added up */
  dynamics(c){const comp=c.createDynamicsCompressor();for(const k of ['threshold','ratio','knee','attack','release'])comp[k].value=COMP[k];
   const lim=c.createDynamicsCompressor();lim.threshold.value=LIMIT.threshold;lim.knee.value=LIMIT.knee;lim.ratio.value=LIMIT.ratio;lim.attack.value=LIMIT.attack;lim.release.value=LIMIT.release;
-  this.room=c.createGain();this.setLevel();comp.connect(this.room).connect(lim).connect(c.destination);return comp},
+  const fit=c.createGain(),round=c.createWaveShaper();fit.gain.value=1/ROUND.max;round.curve=roundCurve();
+  this.room=c.createGain();this.setLevel();comp.connect(this.room).connect(lim).connect(fit).connect(round).connect(c.destination);return comp},
  /* buses: what the parts play into (master, room sound, piano resonance), summed into node `into`. All of it is linear */
  buses(c,into){this.master=c.createGain();this.master.gain.value=S.settings.volume??.85;this.master.connect(into);
   const cv=c.createConvolver(),wl=c.createBiquadFilter(),wet=c.createGain(),send=c.createGain();cv.buffer=this.roomIRs[roomKey()]||impulse(c,REVERB.sec,REVERB.decay);
@@ -886,9 +899,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  /* [side path, mono path] of a part: the two add up to width × side + mid */
  widthFor(i){if(!this.staged(i))return[1,0];const k=stageGain(partPan(i,this.enabled.length),this.panFor(i));return[STAGE.width*k,(1-STAGE.width)*k]},
  sendFor(i){return sendGain(baseOf(this.partInst(i)))},
- applyPans(){const t=this.ctx?this.ctx.currentTime:0,to=(q,v)=>{if(q.setTargetAtTime)q.setTargetAtTime(v,t,.015);else q.value=v};
+ applyPans(){const t=this.ctx?this.ctx.currentTime:0,to=(q,v)=>{if(q.setTargetAtTime)q.setTargetAtTime(v,t,.015);else q.value=v};this.setLevel();
   this.gains.forEach((g,i)=>{if(g.pan){to(g.pan.pan,this.panFor(i));const w=this.widthFor(i);to(g.wd.gain,w[0]);to(g.md.gain,w[1])}if(g.rv){g.rv.gain.cancelScheduledValues(0);to(g.rv.gain,this.sendFor(i))}})},
- buildGains(){if(!this.ctx)return;this.gains.forEach(unwire);
+ buildGains(){if(!this.ctx)return;this.gains.forEach(unwire);this.setLevel();
   this.gains=this.enabled.map((_,i)=>{const c=this.ctx,g=c.createGain();g.gain.value=this.gainFor(i);let out=g;
    if(c.createStereoPanner){g.pan=c.createStereoPanner();g.pan.pan.value=this.panFor(i);const w=this.widthFor(i);
     g.wd=c.createGain();g.wd.gain.value=w[0];g.md=c.createGain();g.md.channelCount=1;g.md.channelCountMode='explicit';g.md.gain.value=w[1];
@@ -897,8 +910,11 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    if(this.res){g.res=c.createGain();g.res.gain.value=PEDAL_RES.amt*this.gainFor(i);g.res.connect(this.res)}return g})},
  applyGains(){this.weighMine();if(!this.ctx)return;const t=this.ctx.currentTime;this.gains.forEach((g,i)=>{g.gain.setTargetAtTime(this.gainFor(i),t,.015);if(g.res)g.res.gain.setTargetAtTime(PEDAL_RES.amt*this.gainFor(i),t,.015)});this.applyPans()},
  /* the level between the compressor and the limiter: the headroom, less what a dense song needs (DENSE).
-    2026-12-20（backlog #44）：原本也叫 setRoom，把上面換殘響錄音的 setRoom 蓋掉了，按「空間」沒有作用 */
- setLevel(){if(this.room)this.room.gain.value=Math.pow(10,(LIMIT.headroom-(this.fl?denseTrim(this.fl):0))/20)},
+    2026-12-20（backlog #44）：原本也叫 setRoom，把上面換殘響錄音的 setRoom 蓋掉了，按「空間」沒有作用
+    2026-12-24: and what its instruments need (HOT_DB), so it is set again when a part changes instrument */
+ levelDb(){const fl=this.fl;if(!fl)return LIMIT.headroom;const at=this.enabled.map((_,i)=>baseOf(this.partInst(i))),k=at.join();
+  if(!fl.hot||fl.hot.k!==k)fl.hot={k,db:hotTrim(fl,i=>at[i])};return LIMIT.headroom-denseTrim(fl)-fl.hot.db},
+ setLevel(){if(this.room)this.room.gain.value=Math.pow(10,this.levelDb()/20)},
  load(song){this.halt();this.saveMix();if(S.loop&&S.loop.id!==song.id)S.loop=null;S.settings.tempo=rateFor(song);this.setUp(song,null,this.mixes[song.id]);this.setLevel();this.pos=0;
   this.gains=[];if(this.ctx)this.buildGains();UI.player()},
  /* a song's timeline, melody and bass parts, and voice mix. fl: a timeline already made for it; m: a mix (null: every voice on) */
