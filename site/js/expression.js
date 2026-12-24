@@ -141,7 +141,23 @@ export function pitchNotes(ns,sec,mine=[],skip=()=>false,span=4){
 /* 同一拍上所有聲部乘同一個係數（n.ac），聲部之間的比例不變；強拍是 1，其餘往下減，不會比原本大聲。
    減多少看這一拍上最長的音（beatFull 秒以上減足，短的按比例少減），同一拍上各聲部仍是同一個係數；
    「同一拍」跟 beatLevels 一樣先對齊到 1/12 拍（有些 MIDI 是人彈的，各聲部起音差幾十分之一拍） */
-export function exprBeats(m,notes,T,plain){const lv=beatLevels(m),db=plain?[PLAIN.weak,PLAIN.mid,0]:[EXPR.beatWeak,EXPR.beatMid,0],len=new Map(),q=v=>Math.round(v*12)/12;
+/* hemiola（2026-12-24，播放器優化第 6 項）：三拍子在終止前常把兩小節合成一個三大拍（強弱、次強弱、次強弱），照小節線
+   給「強弱弱、強弱弱」會把重音放錯。m.hemi 是人工標出來的兩小節開頭（拍），來自 MIDI 的標記事件「hemiola」（parseMidi）；
+   這兩小節改用新的強弱，只影響音量。預備拍（countBeats）照舊敲三拍 */
+export function hemiLevels(m,lv){const hs=m.hemi;if(!hs||!hs.length)return lv;
+ const ms=(m.meterMap&&m.meterMap.length?m.meterMap:[{b:0,top:m.tsTop||m.beats||4,unit:m.beatUnit||4}]).slice().sort((a,b)=>a.b-b.b);
+ const wins=hs.map(b=>{let i=ms.length-1;while(i>0&&ms[i].b>b+1e-6)i--;return{b,u:4/ms[i].unit,on:ms[i].top===3}}).filter(w=>w.on);
+ return t=>{const q=Math.round(t*12)/12,w=wins.find(w=>q>=w.b-1e-3&&q<w.b+6*w.u-1e-3);if(!w)return lv(t);
+  const x=(q-w.b)/w.u,k=Math.round(x);return Math.abs(x-k)>1e-3?0:k===0?2:k%2?0:1}}
+/* 歌詞的輕重音（2026-12-24，播放器優化第 7 項）：GLO-ry、re-VEAL-ed。歌詞事件標了輕重（n.st 1 重、-1 輕，見 withVowels）
+   的音節，第一個音照字的重音調整。強拍上的重音節大聲 up dB；弱拍上的重音節把弱拍減掉的還回來 lift dB；強拍（含次強拍）
+   上的輕音節小聲 down dB；弱拍上的輕音節不再減，免得一輕再輕。短音照 beatFull 按比例少調，跟強弱拍一樣。
+   沒有標輕重的歌完全不變 */
+export const WORD={on:true,up:1.2,lift:1.5,down:-1.5};
+export function wordStress(notes,T){if(!WORD.on)return;
+ for(const n of notes){if(!n.st||n.g==null)continue;const db=n.st>0?(n.lv===2?WORD.up:WORD.lift):n.lv?WORD.down:0;if(!db)continue;
+  const sec=T.toSec(n.t+n.d)-T.toSec(n.t);n.g=Math.min(EXPR.gainMax,n.g*Math.pow(10,db*Math.min(1,sec/EXPR.beatFull)/20))}}
+export function exprBeats(m,notes,T,plain){const lv=hemiLevels(m,beatLevels(m)),db=plain?[PLAIN.weak,PLAIN.mid,0]:[EXPR.beatWeak,EXPR.beatMid,0],len=new Map(),q=v=>Math.round(v*12)/12;
  for(const n of notes){const sec=T?T.toSec(n.t+n.d)-T.toSec(n.t):EXPR.beatFull,k=q(n.t);len.set(k,Math.max(len.get(k)||0,sec))}
  for(const n of notes){n.lv=lv(n.t);n.ac=Math.pow(10,db[n.lv]*Math.min(1,len.get(q(n.t))/EXPR.beatFull)/20);n.g*=n.ac}}
 /* 表情控制器 CC11（2026-12-05，C04〈主雖然〉長音裡的漸強漸弱）：一個音發聲期間的音量變化。起音那一刻的 CC11 值當 1，
@@ -327,9 +343,9 @@ export function flatten(m,expr,bassUnder){
  const out=[];
  m.parts.forEach((pt,pi)=>{if(pt.drum)return;let prev=null;for(const n of pt.notes){
   if(prev&&prev.tie&&prev.p===n.p&&Math.abs(prev.t+prev.d-n.t)<1e-6){if(n.le)prev.le=1;prev.d+=n.d;prev.tie=n.tie;if(n.v2)prev.v2=n.v2;continue}
-  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.v2?{v2:n.v2}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{}),...(n.sy?{sy:1}:{}),...(n.le?{le:1}:{})};out.push(prev)}});
+  prev={t:n.t,d:n.d,p:n.p,v:n.v??.8,tie:n.tie,part:pi,...(n.vw?{vw:n.vw}:{}),...(n.v2?{v2:n.v2}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.st?{st:n.st}:{}),...(n.cs?{cs:n.cs}:{}),...(n.sy?{sy:1}:{}),...(n.le?{le:1}:{})};out.push(prev)}});
  let endB=0,lastB=0;for(const n of out){endB=Math.max(endB,n.t+n.d);lastB=Math.max(lastB,n.t)}
- const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);let plain=false;if(expr){plain=plainDyn(m);exprShape(out,m.parts.length,plain);exprBeats(m,out,T,plain);harmonyLean(out,m.parts);lineBreaths(out,m.parts,T)}
+ const T=makeTime(m,expr?exprTempo(m,endB,lastB):null);let plain=false;if(expr){plain=plainDyn(m);exprShape(out,m.parts.length,plain);exprBeats(m,out,T,plain);wordStress(out,T);harmonyLean(out,m.parts);lineBreaths(out,m.parts,T)}
  let dur=0;for(const n of out){n.s=T.toSec(n.t);n.e=T.toSec(n.t+(n.len??n.d));dur=Math.max(dur,T.toSec(n.t+n.d));
   if(n.lean)n.lean={s:T.toSec(n.lean.b)-n.s,r:n.lean.r};
   const cc=m.parts[n.part].cc11,sw=cc?ccSwell(cc,n.t,n.t+(n.len??n.d)):[];if(sw.length)n.sw=sw.map(x=>({s:T.toSec(x.b)-n.s,r:x.r}));

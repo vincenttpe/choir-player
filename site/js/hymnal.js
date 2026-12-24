@@ -1227,10 +1227,13 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  /* 同一聲部下一個音幾秒後開始（復古電玩的釋放在那裡切掉：一個聲道一次一個音）；同時開始的和弦音不算；null＝後面沒有 */
  retroGap(n){const ns=this.fl.notes;let lo=0,hi=ns.length;while(lo<hi){const m=(lo+hi)>>1;if(ns[m].s<=n.s)lo=m+1;else hi=m}
   for(let i=lo;i<ns.length&&i<lo+256;i++)if(ns[i].part===n.part)return(ns[i].s-n.s)/S.settings.tempo;return null},
+ /* 各聲部的時間差（2026-12-24，播放器優化第 9 項）：聲部的起音固定晚幾毫秒（MIDI 音軌的文字事件「lag=10」，值寫在
+    choir-player 的詮釋檔），像真的合唱團那樣不完全對齊。只在「表情」開著時用；譜面、歌詞和游標不動 */
+ partLag(i){const pt=S.settings.expr&&this.song&&this.song.score&&this.song.score.parts[i];return pt&&pt.lag?pt.lag/1000:0},
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;if(this.partInst(n.part)==='drums')return this.drumVoice(n,when,dest);
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
-  const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):n.mo?{dt:0,vg:n.mo.vg}:cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt);
+  const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):n.mo?{dt:0,vg:n.mo.vg}:cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt+(n.mo?0:this.partLag(n.part)));
   if(live&&!n.mo&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest,cast))return;
   const dic0=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,dur):null,dic=n.mo?{...dic0,atk:n.mo.xf}:dic0,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{})}:{},choir=live&&CHOIR_SEC.has(inst),lq=choir?lineOf(n,S.settings.tempo):0,fin=choir&&SUNG_LINE.on&&n.fin,fq=fin?Math.max(SUNG_LINE.end,lq):0;
   /* SUNG_LINE: `on` = how far into the open voice the note starts, `end` = the release of a last note */
@@ -1344,8 +1347,9 @@ if(AF&&!AF.ok)AF=null;
 /* ---------- MIDI file import ---------- */
 function decodeText(bytes){for(const enc of ['utf-8','big5','gbk']){try{return new TextDecoder(enc,{fatal:true}).decode(bytes)}catch(e){}}return String.fromCharCode(...bytes)}
 /* the vowel each note sings, from the track's lyric events ("syllable|vowel" at the note's start); a note without one
-   (inside a melisma) keeps the vowel before it. No lyric events: no vowels, the choir sings ah as before */
-function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){const x=lyr[n.t0];if(x!=null){const f=String(x).split('|'),v=f[1];n.lb=f[2]||'';const cs=onsetOf(f[0]);if(cs)n.cs=cs;cur=CHOIR_VOWELS.includes(v)||v==='ah'?v:cur}if(cur)n.vw=cur}return ns}
+   (inside a melisma) keeps the vowel before it. The third field also carries the word's stress: ' on a stressed
+   syllable, ` on an unstressed one (n.st, WORD in expression.js). No lyric events: no vowels, the choir sings ah as before */
+function withVowels(ns,lyr){if(!lyr)return ns;let cur=null;for(const n of ns){const x=lyr[n.t0];if(x!=null){const f=String(x).split('|'),v=f[1];const mk=f[2]||'';n.lb=mk.replace(/['`]/g,'');if(mk.includes("'"))n.st=1;else if(mk.includes('`'))n.st=-1;const cs=onsetOf(f[0]);if(cs)n.cs=cs;cur=CHOIR_VOWELS.includes(v)||v==='ah'?v:cur}if(cur)n.vw=cur}return ns}
 /* sung vowels for the hymns (2026-12-16, Vincent: 詩歌本依歌詞換母音): the hymn MIDIs carry no lyric events, so the
    choir sang every hymn on ah. The catalog's `sung` (data/songs/sung.json, made by scripts/hymnal/sung.py from the
    first verse of lyricsCht, only for the hymns whose words line up with the melody) gives each syllable as
@@ -1393,7 +1397,7 @@ function parseMidi(buf,gm){
  if(str(0,4)!=='MThd')throw new Error('這不是有效的 MIDI 檔');
  const hl=d.getUint32(4),ntr=d.getUint16(10),div=d.getUint16(12);
  if(div&0x8000)throw new Error('不支援 SMPTE 時間格式的 MIDI');
- p=8+hl;const tracks=[],tempos=[],tsl=[],ksl=[],pcs=[];let ts=null,ks=null;
+ p=8+hl;const tracks=[],tempos=[],tsl=[],ksl=[],pcs=[];const hemi=[];let ts=null,ks=null;
  for(let ti=0;ti<ntr&&p+8<=u8.length;ti++){
   const id=str(p,4),len=d.getUint32(p+4);p+=8;const end=Math.min(p+len,u8.length);
   if(id!=='MTrk'){p=end;continue}
@@ -1404,6 +1408,8 @@ function parseMidi(buf,gm){
    if(st<0x80)st=rs;else{p++;if(st<0xF0)rs=st}
    if(st===0xFF){const type=u8[p++],l=vlq();
     if(type===3&&!tr.name)tr.name=decodeText(u8.slice(p,p+l)).trim();
+    else if(type===1){const x=/^lag=(\d{1,2})$/.exec(decodeText(u8.slice(p,p+l)));if(x)tr.lag=+x[1]}
+    else if(type===6){if(decodeText(u8.slice(p,p+l))==='hemiola')hemi.push(tick)}
     else if(type===5)(tr.lyr||(tr.lyr={}))[tick]=decodeText(u8.slice(p,p+l));
     else if(type===0x51)tempos.push({tick,us:(u8[p]<<16)|(u8[p+1]<<8)|u8[p+2]});
     else if(type===0x58){tsl.push({tick,n:u8[p],dd:1<<u8[p+1]});if(!ts)ts={n:u8[p],dd:1<<u8[p+1]}}
@@ -1426,7 +1432,8 @@ function parseMidi(buf,gm){
   const chs=Object.keys(by),nch=gm?new Set(chs.map(k=>gp[k].ch)).size:chs.length;
   chs.forEach(k=>{const g=gm?gp[k]:null,c=g?g.ch:+k,multi=!!g&&g.pg!=null&&chs.some(x=>x!==k&&gp[x].ch===c);parts.push({name:tr.name?(nch>1?tr.name+' '+(c+1):tr.name)+(multi?`（音色 ${g.pg+1}）`:''):'',
    ...(g?(c===9?{drum:true}:g.pg!=null?{gm:g.pg}:{}):{}),
-   notes:withVowels(by[k].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.cs?{cs:n.cs}:{})})),
+   notes:withVowels(by[k].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw?{vw:n.vw}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.st?{st:n.st}:{}),...(n.cs?{cs:n.cs}:{})})),
+   ...(tr.lag?{lag:tr.lag}:{}),
    ...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})})})});
  if(!parts.length)throw new Error('這個 MIDI 檔裡沒有音符');
  parts.forEach((pt,i)=>{if(!pt.name||/^(instrument|track)\s*\d*$/i.test(pt.name))pt.name=pt.drum?'打擊樂':'聲部 '+(i+1)});
@@ -1441,7 +1448,7 @@ function parseMidi(buf,gm){
   if(last&&last.tick===e.tick)out[out.length-1]=e;else if(!last||!same(last,e))out.push(e)});return out};
  const meterMap=changes(tsl,(a,b)=>a.n===b.n&&a.dd===b.dd).map(e=>({b:e.tick/div,top:e.n,unit:e.dd}));
  const keyMap=changes(ksl,(a,b)=>a.ks===b.ks).map(e=>({b:e.tick/div,ks:Math.max(-7,Math.min(7,e.ks))}));
- return{tempo,bpm:tempo[0].bpm,beats:ts?ts.n*4/ts.dd:4,beatUnit:ts?ts.dd:4,tsTop:ts?ts.n:4,ks:ks??0,meterMap,keyMap,parts};
+ return{tempo,bpm:tempo[0].bpm,beats:ts?ts.n*4/ts.dd:4,beatUnit:ts?ts.dd:4,tsTop:ts?ts.n:4,ks:ks??0,meterMap,keyMap,...(hemi.length?{hemi:[...new Set(hemi)].sort((a,b)=>a-b).map(k=>k/div)}:{}),parts};
 }
 
 /* ---------- score renderer (SVG staff notation from note data) ---------- */

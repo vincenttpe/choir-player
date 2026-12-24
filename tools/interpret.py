@@ -40,6 +40,7 @@ text 比對的是譜上每個音節（不分大小寫、不管標點），"*" �
 import json, sys, bisect
 from pathlib import Path
 import mido
+from interp_file import load_interp
 
 CODES = {13: "ppp", 25: "pp", 38: "p", 51: "mp", 64: "mf", 76: "f", 89: "ff", 102: "fff", 90: None}
 ORDER = ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
@@ -128,22 +129,6 @@ def at(timeline, b, default=None):
 
 def shift(mark, k):
     return ORDER[max(0, min(len(ORDER) - 1, ORDER.index(mark) + k))]
-
-
-def merge(base, over):
-    """詮釋檔的 extends：字典逐層合併，其他（數字、清單、null）整個換掉。"""
-    out = dict(base)
-    for k, v in over.items():
-        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
-    return out
-
-
-def load_interp(path: Path):
-    interp = json.loads(path.read_text(encoding="utf-8"))
-    parent = interp.pop("extends", None)
-    if parent:
-        interp = merge(load_interp(path.with_name(f"{parent}.json")), interp)
-    return interp
 
 
 def phrase_curves(phrases, bars, end):

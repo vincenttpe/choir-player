@@ -15,6 +15,7 @@
 11. index.html 裡程式檔的版本號（?v=）和 site/ 的內容一致，更新後瀏覽器才不會繼續用快取裡的舊程式；
     sw.js 的離線檔案清單和 site/ 的內容一致。
 12. 離線使用（site/sw.js、site/js/offline.js）通過 tools/test_offline.mjs。
+13. 每套詮釋的樂句記號（hemiola、字的重音、聲部時間差）和 interpretations/、data/word_stress.json 一致（add_phrasing.py）。
 
 只用 Python 標準函式庫與 node；不需要 mido。
 用法：python3 tools/check_site.py
@@ -218,6 +219,31 @@ def check_interp(songs):
 
 
 
+def check_phrasing(songs):
+    """樂句記號（hemiola、字的重音、聲部時間差）：在記憶體裡重寫一次，結果要和 site/ 裡的一樣"""
+    import copy
+    from add_phrasing import annotate_all
+    from interp_file import load_interp
+    root = SITE.parent / "interpretations"
+    for path in sorted(root.glob("*.json")):
+        name = path.stem
+        try:
+            if name == "default":
+                rows = copy.deepcopy(songs)
+            else:
+                midi = json.loads((SITE / "interp" / path.name).read_text(encoding="utf-8"))["midi"]
+                rows = [{"id": s["id"], "midi": midi[s["id"]]} for s in songs]
+            before = [r["midi"] for r in rows]
+            annotate_all(rows, load_interp(path))
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            fail(f"詮釋 {name} 的樂句記號寫不進去：{e}")
+            continue
+        old = [r["id"] for r, b in zip(rows, before) if r["midi"] != b]
+        if old:
+            fail(f"詮釋 {name} 的 {'、'.join(old)} 沒有最新的樂句記號（跑 python3 tools/add_phrasing.py）")
+    print("✓ 樂句記號（hemiola、字的重音、聲部時間差）")
+
+
 def check_offline():
     """離線使用：sw.js 存檔、換版本、沒有網路時開頁，以及說明頁的下載（tools/test_offline.mjs）"""
     node = shutil.which("node")
@@ -249,6 +275,7 @@ def main():
     if "HYMNAL_CATALOG" in c:
         check_songs(c["HYMNAL_CATALOG"])
         check_interp(c["HYMNAL_CATALOG"])
+        check_phrasing(c["HYMNAL_CATALOG"])
     if "HYMNAL_SAMPLES" in c and "HYMNAL_SAMPLES_VERSION" in c:
         check_samples(c["HYMNAL_SAMPLES"], c["HYMNAL_SAMPLES_VERSION"], c.get("HYMNAL_SAMPLES_SIZE") or {})
         if "HYMNAL_INSTS" in c:

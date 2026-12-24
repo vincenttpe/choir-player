@@ -56,15 +56,16 @@
   "to": 0.85
  },
  "timing": {
-  "_note": "第二階段：各聲部的時間差（毫秒），目前都是 0",
+  "_note": "各聲部的時間差（毫秒，2026-12-24 起由 tools/add_phrasing.py 寫進 MIDI，開「表情」時才晚出）：低音晚一點點，聲部才不會像同一個人唱的",
   "Soprano": 0,
-  "Alto": 0,
-  "Tenor": 0,
-  "Bass": 0
+  "Alto": 5,
+  "Tenor": 5,
+  "Bass": 10
  },
  "pieces": {
   "ADchorus": {
    "_note": "2026-12-17 Vincent 給的彌賽亞合唱曲排練筆記（小節對到這份譜）：最後一段 for the mouth 女聲退到 mf、男聲 5 小節漸強，hath spoken it 女聲回到 f；結尾不另外漸慢。",
+   "hemiola": [9, 36, 41, 100, 127],
    "fermata": [[401, 1.6]],
    "fermataBeats": 3,
    "cadenceRit": null,
@@ -135,6 +136,10 @@
     {"text": ["ev'", "ry", "one", "to", "his", "own"], "from": 11, "to": 53, "len": 0.6},
     {"text": ["way"], "from": 11, "to": 53, "len": 0.5}
    ]
+  },
+  "BTchorus": {
+   "_note": "hemiola（2026-12-24）：三次 and cast away their yokes from us 的終止（and cast 在第 3 拍、yokes 在下一小節第 2 拍），和最後的器樂終止。",
+   "hemiola": [42, 52, 57, 65]
   },
   "BWchorus": {
    "_note": "2026-12-17 Vincent 給的哈利路亞演唱筆記：Allegro 四分音符 72、穩定不拖；開頭 f 不要 ff；主題那一部往前、其他部的哈利路亞往後；King of Kings 一層一層往上堆；結尾莊嚴。",

@@ -53,6 +53,7 @@ python3 tools/add_lyric_vowels.py <Messiah 資料夾> <cmudict.dict>         # �
 python3 tools/update_catalog_samples.py                                      # 更新 catalog.js 的音色清單
 python3 tools/vsco_percussion_to_samples.py <VSCO-2-CE 資料夾> site/samples  # 定音鼓與鼓組（本機 MIDI 用；之後再跑上一行）
 python3 tools/fix_messiah_parts.py <Messiah 資料夾>                         # 低音軌的高音譜號段落搬給小提琴、刪第 3 首開頭前一首的尾音
+python3 tools/add_phrasing.py                                                # 樂句記號：hemiola、英文字的重音、聲部時間差（只改這些資料時單獨跑這行就好）
 python3 tools/build_interpretations.py build/mid <Messiah 資料夾> <cmudict.dict>  # 預設以外的詮釋：site/interp/（畫面右上角的選單）
 python3 tools/make_ppt_template.py                                           # 歌單輸出投影片的內建範本（需要 python-pptx）
 python3 tools/stamp_version.py                                               # 手改 site/ 的檔案之後：更新 index.html 的版本號，瀏覽器才會換成新檔
