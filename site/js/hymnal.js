@@ -1013,9 +1013,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    link[i].push(j);back[j]=Math.max(back[j],back[i]+1);const a=run[i]||{s:n.s,on:new Set([own[i]])},b=run[j];run[j]={s:Math.min(a.s,b?b.s:Infinity),on:new Set([...a.on,...(b?b.on:[]),own[j]])}}});
   for(let i=ns.length-1;i>=0;i--)for(const j of link[i])fwd[i]=Math.max(fwd[i],fwd[j]+1);
   ns.forEach((n,i)=>{const b=baseOf(insts[n.part]),p=n.p+tr,inst=choir[i]?own[i]:b,se=SAMPLE_ENV[inst]||{},g0=n.g??velGain(n.v??.8),dur=Math.max(.04,(end[i]-n.s+UNISON.gap)/lo),ext=Math.max(LEGATO.lap,n.jg?n.jg/lo+SUNG_LINE.lap:0),
-    ped=se.pedal?(pedalUntil(ns,end[i]>n.e?{...n,e:end[i]}:n)-n.s)/lo:0,held=Math.max(dur+ext,ped,se.ring||0)+(choir[i]&&REPEAT.on&&n.rep?REPEAT.len:0),rel=n.fin&&choir[i]?.09+dur*.1:0,desk=choir[i]?CHOIR_ENS.on:DESK.on&&DESK.sets.has(inst);
+    ped=se.pedal?(pedalUntil(ns,end[i]>n.e?{...n,e:end[i]}:n)-n.s)/lo:0,held=Math.max(dur+ext,ped,se.ring||0),rel=n.fin&&choir[i]?.09+dur*.1:0,again=choir[i]&&REPEAT.on&&n.rep?REPEAT.len:0,desk=choir[i]?CHOIR_ENS.on:DESK.on&&DESK.sets.has(inst);
    /* the note's own strength, and the unison's */
-   for(const g of new Set([g0,g0*(n.bu||1),top[i]])){const gl=n.gl!=null&&n.g?g*n.gl/n.g:g;play(inst,p,g,gl,held,rel,desk);
+   for(const g of new Set([g0,g0*(n.bu||1),top[i]])){const gl=n.gl!=null&&n.g?g*n.gl/n.g:g;play(inst,p,g,gl,held+again,rel,desk);
     if(choir[i]&&n.v2&&GLIDE.on)for(const v of n.v2){const k=sung(b,n.part,p,v);if(k!==inst)play(k,p,g,gl,Math.min(dur,GLIDE.len)+ext,rel,desk)}
     const dbl=BASS_DOUBLE[inst];if(dbl&&n.part===this.bass&&p-12>=(dbl.lo??0))play(dbl.set,p-12,g,g,held,0,false)}
    if(se.pedal&&have.has('piano_rel')){const ks=keys('piano_rel'),w=at(p);if(ks.length){const k=near(ks,w);if(Math.abs(w-k)<=3)add('piano_rel',k,Infinity)}}
