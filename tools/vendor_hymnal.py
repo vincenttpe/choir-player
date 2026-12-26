@@ -6,6 +6,7 @@
 這裡只改：樂器選單只留獨立版附的音色、殘響檔的路徑、App 名稱、版權說明、回饋說明、開啟本機樂譜檔、
 本機 MIDI 照檔案裡的 GM 樂器與第 10 聲道打擊樂播放、軌名寫人聲的軌用詩班。
 每一處修改都必須剛好找到一次，找不到就停下來（上游改版時才知道要重新對）。
+上游正在改的地方可以把前後兩種寫法都列出來（RENAMED），一樣要剛好找到其中一種、一次。
 
 用法：python3 vendor_hymnal.py <bible-study-generator 資料夾> <site 資料夾>
 """
@@ -199,10 +200,38 @@ GLOBAL = [
 ]
 
 
+# 上游改版前後的兩種寫法（2026-12-26）：和聲詩歌本讓個別的歌有自己的預設音色，「全部聲部」的音色改由 allInstOf(歌) 決定，
+# 原本寫 S.settings.inst（或 st.inst）的地方跟著改。PATCHES 的原文與改法照這張表換成新寫法，找不到舊寫法時用。
+# 上游那一版合併、這裡也同步過之後，可以把 PATCHES 直接改成新寫法，刪掉這張表
+RENAMED = {
+    "<span class=\"muted small\" id=\"soundSum\">音色：${esc(instLabel(st.inst))}</span>":
+        [("instLabel(st.inst)", "instLabel(allInstOf(P.song))")],
+    '<select id="qinst">${instOptions(st.inst)}': [("instOptions(st.inst", "instOptions(allInstOf(s)")],
+    '<select id="ginst">${instOptions(st.inst)}': [("instOptions(st.inst", "instOptions(allInstOf(P.song)")],
+    "if(e.target.id==='qinst'){setAllInst(e.target.value);return}":
+        [("setAllInst(e.target.value)", "setAllInst(e.target.value,getSong(view().id))")],
+    "function setAllInst(v){S.settings.inst=v;":
+        [("setAllInst(v)", "setAllInst(v,s=P.song)"), ("setAllInst(v,s)", "setAllInst(v,s=P.song)"),
+         ("S.settings.inst=v;", "if(s&&SONG_INST[s.id])S.settings.songInst={...S.settings.songInst,[s.id]:v};else S.settings.inst=v;")],
+    "function quickText(s){const st=S.settings,inst=instLabel(st.inst).split(' ')[0];":
+        [("instLabel(st.inst)", "instLabel(allInstOf(s))")],
+    "defaultInst(i){const g=S.settings.inst,e=ensOf(g);": [("const g=S.settings.inst,", "const g=allInstOf(this.song),")],
+}
+
+
+def renamed(old: str, new: str):
+    """PATCHES 的一處修改換成上游的新寫法。"""
+    for a, b in RENAMED.get(old, []):
+        old, new = old.replace(a, b), new.replace(a, b)
+    return old, new
+
+
 def main(bsg: Path, site: Path):
     src = bsg / "web/static/hymnal"
     js = (src / "js/hymnal.js").read_text(encoding="utf-8")
     for old, new in PATCHES:
+        if old in RENAMED and old not in js:
+            old, new = renamed(old, new)
         n = js.count(old)
         if n != 1:
             sys.exit(f"hymnal.js：找到 {n} 處（應為 1）：{old[:60]}")
