@@ -342,6 +342,7 @@
         [/^錄音中 (.+)$/, 'Recording $1'], [/^([+−]?\d+) 毫秒$/, '$1 ms'], [/^《(.+)》反覆的那一段，唱一次。$/, '“{1}”: the bars you are looping, sung once.'],
         [/^《(.+)》從 (\d+:\d+) 開始，唱到哪裡都可以停。$/, '“{1}” from $2. You can stop at any point.'], [/^《(.+)》從頭開始，唱到哪裡都可以停。$/, '“{1}” from the beginning. You can stop at any point.'], [/^按播放，從(.+)開始$/, 'Press Play to start from {1}'], [/^從(.+)開始$/, 'Starting from {1}'], [/^反覆(?:第 (\d+)|(弱起))到第 (\d+) 小節$/, (_, a, p, b) => `Looping ${p ? `the pickup to bar ${b}` : `bars ${a} to ${b}`}`], [/^反覆(第 \d+ 小節|弱起小節)$/, 'Looping {1}'],
         [/^原版歌譜是原調(?: (.+?))?；播放已([升降] \d+)(?:（(.+?)）)?。$/, (_, k, n, to) => `The original sheet is in the original key${k ? ` (${T(k)})` : ''}; playback is transposed ${T(n)}${to ? ` (${T(to)})` : ''}.`],
+        [/^正在載入音色… (\d+)%$/, 'Loading sounds… $1%'],
         [/^準備中 (\d+)%，好了之後可以鎖定螢幕$/, 'Getting ready ($1%). You can lock the screen when it is done.'], [/^做好了：(\d+:\d+)，(.+)（(\w+)）$/, 'Done: $1, $2 ($3)'],
         [/^《(.+)》(?:反覆的那一段，連播 (\d+) 次|整首)。照現在的設定做：聲部、音色、速度、移調(、預備拍)?。$/, (_, t, n, c) => `“${T(t)}”, ${n ? `the looped bars, ${n} times over` : 'the whole song'}. Made with your current settings: parts, sound, tempo, key${c ? ', count-in' : ''}.`],
         [/^每分鐘 (\d+) 拍$/, '$1 beats per minute'], [/^第 (\d+)／(\d+) 首$/, '$1 of $2'], [/^我的聲部：(.+)$/, 'My part: {1}'], [/^給音：先是和弦，再來(.+)的第一個音$/, 'Pitch: the chord, then the first note for {1}'], [/^只開 (.+)$/, (_, p) => `Only ${p} on`], [/^只聽：(.+)$/, 'Only: {1}'],
