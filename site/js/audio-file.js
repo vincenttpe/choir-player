@@ -120,12 +120,18 @@ export function m4aParts(frames, sr, config, bitrate = 160000, ch = 2) {
     return [ftyp, moov(at), u32(total + 8), str('mdat'), ...frames];
 }
 
+const BITRATES = [256000, 192000, 160000];
 /** PCM（Int16 交錯，依序的 Blob）→ m4a 的 Blob；瀏覽器不能編 AAC 時回 null（改存 WAV） */
-export async function encodeM4a(parts, sr, { prog = () => {}, alive = () => true, bitrate = 160000 } = {}) {
+export async function encodeM4a(parts, sr, { prog = () => {}, alive = () => true } = {}) {
     const Enc = globalThis.AudioEncoder, Data = globalThis.AudioData;
     if (!Enc || !Data || RATES.indexOf(sr) < 0) return null;
-    const cfg = { codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: 2, bitrate };
-    try { if (!(await Enc.isConfigSupported(cfg)).supported) return null; } catch (_e) { return null; }
+    /* 由高到低，用這台編得出來的第一個（Windows 的 AAC 最高 192k）。160k 會把 17 kHz 以上壓小約 5 dB，256k 和原本的一樣（2026-12-26 在 Mac 上量） */
+    let cfg = null;
+    for (const bitrate of BITRATES) {
+        const c = { codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: 2, bitrate };
+        try { if ((await Enc.isConfigSupported(c)).supported) { cfg = c; break; } } catch (_e) { /* 試下一個 */ }
+    }
+    if (!cfg) return null;
     const out = [];
     let config = null, err = null, at = 0;
     const enc = new Enc({
@@ -152,7 +158,7 @@ export async function encodeM4a(parts, sr, { prog = () => {}, alive = () => true
         }
         await enc.flush(); enc.close();
         if (err || !out.length) return null;
-        return new Blob(m4aParts(out, sr, config || aacConfig(sr), bitrate), { type: 'audio/mp4' });
+        return new Blob(m4aParts(out, sr, config || aacConfig(sr), cfg.bitrate), { type: 'audio/mp4' });
     } catch (e) {
         if (e && e.message === 'stop') throw e;
         return null;
@@ -168,7 +174,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* ---------- 接上播放引擎 ---------- */
 
 /**
- * E 是 hymnal.js 給的：P（播放器）、S（狀態）、getScore、getSong、hasScore、trFor、rateFor、mixOf、roomKey、laterSet、
+ * E 是 hymnal.js 給的：P（播放器）、S（狀態）、getScore、getSong、hasScore、trFor、rateFor、mixOf、roomKey、
  * melNext、pedalUntil、media、toast、changed（狀態改了，更新畫面）、loop（進度列的動畫）。
  */
 export function attach(E) {
@@ -218,13 +224,13 @@ export function attach(E) {
      * 算出 PCM。what 是 null（整首）或 {a, b, count}（反覆那一段，算成頭尾相接的一圈）；count 是前面要不要預備拍。
      * 回傳 {parts:[Blob…], frames, sr, d（音樂開始前的秒數）, from, to, tempo, loop}
      */
-    async function render(o, what, { count = false, prog = () => {}, alive = () => true, full = false } = {}) {
+    async function render(o, what, { count = false, prog = () => {}, alive = () => true } = {}) {
         const ok = () => { if (!alive()) throw new Error('stop'); };
         const ir = P.roomIRs[E.roomKey()], sr = (ir && ir.sampleRate) || (P.ctx && P.ctx.sampleRate) || 44100;
         o.ctx = new OAC(2, 128, sr);
         await o.loadRoom(); ok();
         o.releaseUnused();
-        for (const k of o.needsSamples()) if (full || !E.laterSet(k)) { await o.loadSet(k); ok(); }
+        for (const k of o.needsSamples()) { await o.loadSet(k); ok(); }
         const ns = o.fl.notes, tp = o.tempo, L = what ? { a: what.a, b: what.b } : null;
         o.loopSec = () => L;
         const from = L ? L.a : o.leadIn(), to = L ? L.b : o.fl.dur, lim = L ? L.b - 1e-4 : Infinity;
@@ -484,7 +490,7 @@ export function attach(E) {
          */
         async file(what, { times = 1, prog = () => {}, alive = () => true } = {}) {
             const o = standIn(P.song), n = +st().countIn || 0; o.level = .85;
-            const r = await render(o, what ? { a: what.a, b: what.b, count: st().countLoop ? n : 0 } : null, { count: !!n, full: true, alive, prog: p => prog(p * .9) });
+            const r = await render(o, what ? { a: what.a, b: what.b, count: st().countLoop ? n : 0 } : null, { count: !!n, alive, prog: p => prog(p * .9) });
             const list = []; for (let k = 0; k < (what ? times : 1); k++) list.push(...r.parts);
             const frames = r.frames * (what ? times : 1), secs = frames / r.sr;
             const m4a = await encodeM4a(list, r.sr, { alive, prog: p => prog(.9 + p * .1) });
