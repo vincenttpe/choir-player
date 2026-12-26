@@ -200,7 +200,7 @@ export function attach(E) {
         Object.assign(o, { ctx: null, master: null, room: null, send: null, wet: null, cv: null, wl: null, res: null, gains: [], voices: new Set(), merged: new WeakSet(),
             melCov: {}, rr: {}, ensCache: null, vNeed: null, need: null, loopC: null, choirFor: undefined, pitching: false, wait: null, playing: false, file: null, roomLoading: {},
             samples: { ...P.samples }, sampleTune: { ...P.sampleTune }, sampleKeys: { ...P.sampleKeys }, sampleEff: { ...P.sampleEff }, vowelAligned: { ...P.vowelAligned },
-            sampleFail: {}, samplesLoading: {}, take: null, back: P.back });
+            sampleFail: {}, samplesLoading: {}, loads: {}, take: null, back: P.back });
         const mix = mine ? { enabled: P.enabled.slice(), vol: P.vol.slice(), pinst: P.pinst.slice() } : E.mixOf(song);
         o.setUp(song, mine ? P.fl : null, mix);
         o.tempo = mine ? rateNow() : E.rateFor(song);
@@ -347,7 +347,7 @@ export function attach(E) {
     function nextSong() {
         const q = P.queue, n = q.ids.length;
         if (!n || P.loopSec()) return null;
-        for (let k = 1; k <= n; k++) { const i = q.i + k; if (i >= n && !st().repeat) return null; const s = E.getSong(q.ids[i % n]); if (s && E.hasScore(s)) return s; }
+        for (let k = 1; k <= n; k++) { const i = q.i + k; if (i >= n && !st().repeat) return null; const s = E.getSong(q.ids[i % n]); if (E.waitMusic && E.waitMusic(s)) return null; if (s && E.hasScore(s)) return s; }
         return null;
     }
 

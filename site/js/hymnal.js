@@ -890,6 +890,10 @@ const SAMPLE_CACHE={key:k=>'samples:'+k,
   const left=ks.filter(k=>!out[k]);if(!left.length||!ver||!DB.db)return out;
   return new Promise(res=>{try{const t=DB.db.transaction('kv'),o=t.objectStore('kv');for(const k of left){const q=o.get(this.keyOf(inst,ver,k));q.onsuccess=()=>{const v=q.result;if(v&&v.buf instanceof ArrayBuffer)out[k]=v.buf}}
    t.oncomplete=t.onerror=t.onabort=()=>res(out)}catch(e){res(out)}})},
+ /* the keys of a set this device does not hold yet (P.keepRest). Those of an older version of the set are thrown away here */
+ lacks(inst,ver,ks){if(!DB.db)return Promise.resolve([]);return new Promise(res=>{try{const t=DB.db.transaction('kv','readwrite'),o=t.objectStore('kv'),q=o.getAllKeys(),p=o.get(this.key(inst)),now=this.keyOf(inst,ver,''),any='sample:'+inst+'@';let left=[];
+   p.onsuccess=()=>{const pack=p.result&&p.result.v===ver,have=new Set(q.result);for(const n of have)if(typeof n==='string'&&n.startsWith(any)&&!n.startsWith(now))o.delete(n);left=pack?[]:ks.filter(k=>!have.has(now+k))};
+   t.oncomplete=()=>res(left);t.onerror=t.onabort=()=>res([])}catch(e){res([])}})},
  putKey(inst,ver,k,buf){if(!ver||!DB.db)return;try{DB.db.transaction('kv','readwrite').objectStore('kv').put({buf},SAMPLE_CACHE.keyOf(inst,ver,k))}catch(e){}},
  drop(inst){if(!DB.db)return;try{DB.db.transaction('kv','readwrite').objectStore('kv').delete(SAMPLE_CACHE.key(inst))}catch(e){}}};
 /* how loud every key of a set is recorded (measureSample's rms), needed to tune any one of them. choir-player's catalog has
@@ -900,7 +904,7 @@ const LEVELS={rev:0,got:{},quiet:()=>(window.HymnalSampleTune||{}).SILENT_RMS??0
  put(inst,ver,rms){this.got[inst]={v:ver,rms};if(Object.values(rms).some(x=>!(x>this.quiet())))this.rev++},
  bad(inst,ver,k){const r=this.get(inst,ver);if(r){r[k]=0;this.rev++}},
  loud(inst,ks){const r=this.get(inst,verOf(inst));return r?ks.filter(k=>r[k]===undefined||r[k]>this.quiet()):ks}};
-const verOf=inst=>(window.HYMNAL_SAMPLES_VERSION||{})[inst]||'',byKey=(inst,ver)=>!!(ver&&window.HymnalAPI&&window.HymnalAPI.sampleKey&&LEVELS.get(inst,ver));
+const verOf=inst=>(window.HYMNAL_SAMPLES_VERSION||{})[inst]||'',byKey=(inst,ver)=>!!(ver&&window.HymnalAPI&&(window.HymnalAPI.sampleKey||window.HymnalAPI.sampleKeys)&&LEVELS.get(inst,ver));
 /* one set's pack: kept on the device, else downloaded (and kept). A download already under way is joined, not repeated:
    the song page fetches ahead (P.prefetch) and play() may ask for the same set before it lands (2026-12-20, backlog #47).
    get(…,true) skips the device copy (it did not unpack). Resolves {buf,net}; a failed download rejects */
@@ -912,12 +916,15 @@ const PACKS={busy:{},have:new Set(),key:(inst,ver)=>inst+'@'+ver,
    if(!r){const buf=await HymnalAPI.sampleSet(inst,ver);SAMPLE_CACHE.put(inst,ver,buf);r={buf,net:true}}this.have.add(k);return r}
    finally{if(this.busy[k]===p)delete this.busy[k]}})();
   return p},
- /* some keys of a set, {key:buffer}: from the device, else each downloaded on its own (2026-12-24, 播放器優化策略 item 11).
-    Every caller gets its own copy, since decoding empties a buffer */
- async keys(inst,ver,ks,net=false){const out=net?{}:await SAMPLE_CACHE.some(inst,ver,ks),left=ks.filter(k=>!out[k]);
+ /* some keys of a set, {key:buffer}: from the device, else downloaded, each on its own (HymnalAPI.sampleKey; 2026-12-24,
+    播放器優化策略 item 11) or all in one request (sampleKeys, 2026-12-26: a request per key would hit the server's rate limit).
+    Every caller gets its own copy, since decoding empties a buffer. prog(0..1): how much of it is here */
+ async keys(inst,ver,ks,net=false,prog=()=>{}){const out=net?{}:await SAMPLE_CACHE.some(inst,ver,ks),left=ks.filter(k=>!out[k]);
   if(left.length)SAMPLE_CACHE.drop(inst);/* a whole pack kept here would have had them: it is of an older version */
-  await Promise.all(left.map(async k=>{const id=this.key(inst,ver)+':'+k,p=this.busy[id]||(this.busy[id]=(async()=>{try{const b=await window.HymnalAPI.sampleKey(inst,k,ver);SAMPLE_CACHE.putKey(inst,ver,k,b);return b}finally{delete this.busy[id]}})());
-   out[k]=(await p).slice(0)}));
+  const kid=k=>this.key(inst,ver)+':'+k,api=window.HymnalAPI,ask=api.sampleKeys?left.filter(k=>!this.busy[kid(k)]):[],base=ks.length-left.length;let n=base;prog(n/ks.length);
+  const all=ask.length?api.sampleKeys(inst,ask,ver,f=>prog((base+ask.length*f)/ks.length)).then(b=>window.HymnalSampleTune.unpackSampleSet(b)):null;
+  await Promise.all(left.map(async k=>{const id=kid(k),p=this.busy[id]||(this.busy[id]=(async()=>{try{const b=api.sampleKeys?(await all)[k]:await api.sampleKey(inst,k,ver);if(!b)throw new Error('取樣少了 '+k);SAMPLE_CACHE.putKey(inst,ver,k,b);return b}finally{delete this.busy[id]}})());
+   out[k]=(await p).slice(0);n++;if(!all||n===ks.length)prog(n/ks.length)}));
   for(const k of ks)this.have.add(this.key(inst,ver)+':'+k);return out}};
 /* decoding a few recordings at a time: each is a megabyte or two until its tail is cut (cutSample) */
 const DECODE={max:4,n:0,q:[],async run(f){if(this.n>=this.max)await new Promise(r=>this.q.push(r));this.n++;try{return await f()}finally{this.n--;const r=this.q.shift();if(r)r()}}};
@@ -932,6 +939,9 @@ const NEED={on:true,slow:[.5,.25],fast:[1.05,1.5,2.5],min:1.3,pad:.1};
    and only where the device keeps them (IndexedDB open) and the browser is not asked to save data: a download that
    cannot be kept would be paid again */
 const PREFETCH={delay:1200};
+/* the rest of a song's sets (P.keepRest, 2026-12-26): playing waits only for the recordings the song uses; the others follow
+   once it plays, `delay` ms in, so that a song never opened before still plays on these instruments without a network */
+const KEEP={delay:3000};
 
 /* ---------- state ---------- */
 function defaultLang(){const l=(navigator.language||'zh-TW').toLowerCase();
@@ -962,6 +972,17 @@ function titleOf(s){if(!s)return '';const t=s.title||{};const order=S.lang==='ch
  for(const k of [...order,'yue','tw'])if(t[k])return t[k];return '（未命名）'}
 function lyricOf(s,l){const e=S.edits[s.id];if(e&&e[l]!=null)return e[l];return (s.lyrics&&s.lyrics[l])||''}
 function langsWith(s){return LANGS.map(x=>x[0]).filter(l=>lyricOf(s,l).trim())}
+/* 按曲載入（2026-12-26，Vincent「讓 MIDI 按曲載入」）：目錄只說這首有沒有音樂（has_music），不帶 MIDI，打開才快。
+   點開或要播哪一首，就先取那一首；頁面能用之後在背景把全部的一次取回來（fill），沒有網路時每一首才都能播。
+   目錄裡直接帶 midi 的（彌賽亞播放器、本機樂譜）不經過這裡 */
+const waitsMusic=s=>!!(s&&s.has_music&&!s.midi&&!s.score&&!s.midiError),hasMusic=s=>hasScore(s)||waitsMusic(s);
+const MUSIC={one:{},all:null,LOST:'音樂讀取失敗，請確認網路連線後再按一次',
+ put(s,d){if(waitsMusic(s)&&d&&typeof d.midi==='string'){s.midi=d.midi;if(d.sung)s.sung=d.sung;delete s.musicLost;musicCame(s)}},
+ /* 回傳 Promise<這首現在能不能播>；單首取不到（沒有網路）就用全部的那一份 */
+ need(s){if(!waitsMusic(s))return Promise.resolve(!!s&&hasScore(s));
+  return this.one[s.id]||(this.one[s.id]=HymnalAPI.music(s.no).then(d=>this.put(s,d)).catch(()=>this.fill()).then(()=>{delete this.one[s.id];if(waitsMusic(s)){s.musicLost=true;musicCame(s)}return hasScore(s)}))},
+ fill(){if(!BASE.some(waitsMusic))return Promise.resolve();
+  return this.all||(this.all=HymnalAPI.allMusic().then(m=>{for(const s of BASE)this.put(s,m[s.no])}).catch(()=>{}).then(()=>{this.all=null}))}};
 const hasScore=s=>!!(s.midi||(s.score&&s.score.parts&&s.score.parts.some(p=>p.notes.length)));
 const imgsOf=s=>[...(s.images||[]),...(s.sheets||[])];
 const hasImgs=s=>imgsOf(s).length>0;
@@ -990,7 +1011,7 @@ const CLICK={tone:[[1100,.22],[1320,.3],[1760,.42]],dec:.055};
 /* 給音: the chord, a breath, then my part's first note (s) */
 const PITCH={at:.1,chord:2.2,gap:.35,mine:2,v:.5};
 const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:null,idx:0,playing:false,startSec:0,t0:0,pos:0,micRate:null,
- queue:{ids:[],i:0,name:''},enabled:[],vol:[],pinst:[],mixes:{},samples:{},sampleTune:{},sampleKeys:{},samplesLoading:{},timer:null,voices:new Set(),wake:null,
+ queue:{ids:[],i:0,name:''},enabled:[],vol:[],pinst:[],mixes:{},samples:{},sampleTune:{},sampleKeys:{},samplesLoading:{},loads:{},kept:new Set(),timer:null,voices:new Set(),wake:null,
  ensure(){
   /* iOS 每次進背景都會中斷 context；中斷多次後 resume() 可能失敗或「running 卻沒聲音」——
      沒在跑的舊 context 直接換新的（在這次點擊裡建，iOS 允許） */
@@ -1198,14 +1219,17 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     to re-schedule when they landed, cutting off the notes that were sounding. Now it waits ("正在載入音色…") and starts
     on the real instrument; only a set that failed to load leaves the synth, and it says so. Pause or stop while waiting
     cancels the start */
- play(){this.bgPaused=false;if(!this.fl){toast('這首詩歌暫無音樂');return}this.pace();
+ play(){this.bgPaused=false;if(!this.fl){toast('這首詩歌暫無音樂');return}this.asking=null;this.pace();
   /* 在背景只有音檔能出聲：換到歌單的下一首、鎖定畫面上按播放 */
   if(AF&&document.visibilityState==='hidden'&&(AF.play()||AF.hold()))return;
   if(!this.ensure())return;if(AF&&!this.take){AF.arm();if(AF.play())return}
   if(this.gains.length!==this.enabled.length)this.buildGains();else this.applyPans();
-  if(this.waits()){if(this.wait)return;const w=this.wait={};toast('正在載入音色…');UI.player();
+  if(this.waits()){if(this.wait)return;const w=this.wait={};toast('正在載入音色…');UI.player();UI.loading(w);
    this.loadSamples().then(()=>{if(this.wait!==w)return;this.wait=null;if(this.needsSamples().some(k=>!laterSet(k)))toast('音色載入失敗，暫用合成音');this.start()});return}
   this.loadSamples();this.start()},
+ /* how much of what is being loaded is here, 0..100; null when it cannot be told (a server that only sends whole sets).
+    Unpacking is the last tenth */
+ loadPct(){const L=Object.values(this.loads),n=L.reduce((a,x)=>a+x.n,0);return n?Math.floor(L.reduce((a,x)=>a+x.n*.9*x.got+.1*x.dec,0)/n*100):null},
  /* where "from the top" starts: just before the first note (LEAD_IN) */
  leadIn(){const ns=this.fl&&this.fl.notes;return ns&&ns.length?Math.max(0,ns[0].s-LEAD_IN.keep):0},
  start(){if(!this.fl||!this.ctx)return;if(AF)AF.live();this.merged=new WeakSet();
@@ -1215,7 +1239,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   this.startSec=this.pos;this.t0=this.ctx.currentTime+.06;
   const ns=this.fl.notes;let i=0;while(i<ns.length&&ns[i].s<this.pos-1e-4)i++;this.idx=i;
   if(this.pitching)this.endPitch();if(this.cue){this.cue=false;this.t0+=this.countIn(this.pos,this.t0,!!L)}
-  this.playing=true;clearInterval(this.timer);this.timer=setInterval(()=>this.tick(),30);this.tick();if(!S.settings.played){S.settings.played=true;save.st()}
+  this.playing=true;clearInterval(this.timer);this.timer=setInterval(()=>this.tick(),30);this.tick();if(!S.settings.played){S.settings.played=true;save.st()}this.keepRest();
   this.lock(true);UI.player();loop();
   clearTimeout(this.chk);this.chk=setTimeout(()=>{if(this.playing&&this.ctx&&this.ctx.state!=='running'){this.pause();this.dropCtx();toast('音樂沒有接上，請再按一次播放；還是沒聲音的話，請確認手機音量已調高')}},1200);if(this.take)this.take.started()},
  /* 錄下自己 (2026-12-24, backlog #46): set by record.js while its window records or plays back. It hears when the music
@@ -1241,7 +1265,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(this.gains.length!==this.enabled.length)this.buildGains();else this.applyPans();
   /* these notes sound longer than in the song */
   this.syncKeys();const x=this.pitchAt().x;this.pitchAsk=x?[...x.chord.map(n=>({p:n.p,part:n.part,dur:PITCH.chord})),...x.mine.map(n=>({p:n.p,part:n.part,dur:PITCH.mine}))]:null;
-  if(this.needsSamples().some(k=>!laterSet(k))){const w=this.wait={};toast('正在載入音色…');UI.player();
+  if(this.needsSamples().some(k=>!laterSet(k))){const w=this.wait={};toast('正在載入音色…');UI.player();UI.loading(w);
    this.loadSamples(false).then(()=>{if(this.wait!==w)return;this.wait=null;UI.player();this.givePitch()});return}
   this.givePitch()},
  pitchAt(){const L=this.loopSec(),parts=getScore(this.song).parts,p=this.pos,
@@ -1259,7 +1283,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   clearTimeout(this.pitchT);this.pitchT=setTimeout(()=>{this.endPitch();if(!this.active())this.keepAlive(false)},(len+.8)*1000);
   clearTimeout(this.chk);this.chk=setTimeout(()=>{if(this.pitching&&this.ctx&&this.ctx.state!=='running'){this.endPitch();this.dropCtx();toast('音樂沒有接上，請再按一次播放；還是沒聲音的話，請確認手機音量已調高')}},1200)},
  endPitch(){clearTimeout(this.pitchT);this.pitching=false;this.stopVoices();this.applyGains()},
- halt(){if(this.counting())this.cue=true;this.countTo=0;if(this.pitching)this.endPitch();if(this.playing)this.pos=this.now();this.playing=false;this.wait=null;clearInterval(this.timer);if(AF)AF.drop();this.stopVoices();this.idle();if(this.take)this.take.halted()},
+ halt(){this.asking=null;if(this.counting())this.cue=true;this.countTo=0;if(this.pitching)this.endPitch();if(this.playing)this.pos=this.now();this.playing=false;this.wait=null;clearInterval(this.timer);if(AF)AF.drop();this.stopVoices();this.idle();if(this.take)this.take.halted()},
  pause(){this.halt();this.lock(false);this.keepAlive(false);UI.player()},
  /* playing, or waiting for its recordings to start: changing tempo, expression or position keeps it going */
  active(){return this.playing||!!this.wait},
@@ -1303,9 +1327,15 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     recordings while the audio file had them all (about 6 dB apart at 4-8 kHz on 101). Only what the song needs is loaded
     (sampleNeed), so the wait is short. An extra layer that failed does not hold it up again; loadLater tries it at the next pause */
  waits(){return this.needsSamples().some(k=>!laterSet(k)||!this.sampleFail[k])},
- async loadSamples(extra=true){this.releaseUnused();await Promise.all(this.needsSamples().filter(k=>!laterSet(k)).map(k=>this.loadSet(k)));
-  if(extra)for(const k of this.needsSamples()){if(this.playing)break;if(laterSet(k)&&!this.sampleFail[k])await this.loadSet(k)}
-  this.loadLater()},
+ async loadSamples(extra=true){this.releaseUnused();if(!Object.keys(this.samplesLoading).length)this.loads={};
+  /* all at once (2026-12-26): one set after another cost a round trip each, a dozen or more for a song with an orchestra */
+  await Promise.all(this.needsSamples().filter(k=>!laterSet(k)||extra&&!this.playing&&!this.sampleFail[k]).map(k=>this.loadSet(k)));this.loadLater()},
+ /* see KEEP. Downloads only, one set at a time, nothing is decoded; steps aside while a song waits for its own recordings.
+    Only sets this song plays something of, as before: a loud layer nobody plays stays on the server.
+    Not where the browser asks to save data or the device cannot keep them. A failure ends it until the next play */
+ async keepRest(){const c=navigator.connection,rest=t=>new Promise(r=>setTimeout(r,t));if(this.keeping||!DB.db||(c&&c.saveData)||!window.HymnalAPI||!window.HymnalAPI.sampleKeys)return;this.keeping=true;
+  const id=k=>PACKS.key(k,verOf(k)),next=()=>this.song&&[...this.wantedSets()].find(k=>byKey(k,verOf(k))&&!this.kept.has(id(k))&&Object.keys(this.needOf(k)||{all:1}).length);
+  try{await rest(KEEP.delay);for(let k;k=next();){if(this.wait){await rest(500);continue}const i=id(k),ks=await SAMPLE_CACHE.lacks(k,verOf(k),SAMPLE_SETS[k]);if(ks.length)await PACKS.keys(k,verOf(k),ks);this.kept.add(i)}}catch(e){}finally{this.keeping=false}},
  /* what loadSamples did not get (a layer that failed, or 給音, which needs only the medium ones) loads only while nothing
     plays: pause, stop, between songs. On an iPhone, decoding them during the first song broke it up (2026-11-21: odd
     overtones on loud notes, notes cut short; the next song was fine). Until they land notes use the medium layer */
@@ -1337,8 +1367,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    /* not the recording's fault when the context went away meanwhile */
    lost=e=>{if(this.ctx!==ctx)throw e};let lv=LEVELS.get(inst,ver);
   const read=(k,d)=>{ms[k]=readSample(d,held,!CHOIR_SEC.has(inst));const t={offset:ms[k].offset,body:ms[k].body,loop:ms[k].loop};out[k]=cutSample(ctx,d,t,need?need[k]:Infinity);ms[k].t=t};
-  if(byKey(inst,ver)){const ks=need?left:LEVELS.loud(inst,vowelKeys(inst)).map(String),files=await PACKS.keys(inst,ver,ks);
-   await Promise.all(ks.map(k=>DECODE.run(async()=>{try{read(k,await dec(files[k]))}catch(e){/* the kept copy may be damaged: once more from the network */
+  if(byKey(inst,ver)){const ks=need?left:LEVELS.loud(inst,vowelKeys(inst)).map(String),pg=this.loads[inst]={n:ks.length,got:0,dec:0},files=await PACKS.keys(inst,ver,ks,false,f=>{pg.got=f});
+   await Promise.all(ks.map(k=>DECODE.run(async()=>{pg.dec++;try{read(k,await dec(files[k]))}catch(e){/* the kept copy may be damaged: once more from the network */
     try{read(k,await dec((await PACKS.keys(inst,ver,[k],true))[k]))}catch(e2){lost(e2);LEVELS.bad(inst,ver,k)}}})))}
   else{let files;const got=await PACKS.get(inst,ver);
    try{files=T.unpackSampleSet(got.buf)}catch(e){if(got.net)throw e;SAMPLE_CACHE.drop(inst);files=T.unpackSampleSet((await PACKS.get(inst,ver,true)).buf)}
@@ -1646,6 +1676,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  playQueue(ids,i,name){this.queue={ids:ids.slice(),i,name:name||''};this.playIndex(i,0)},
  playIndex(i,guard){const q=this.queue;if(!q.ids.length)return;if(guard>q.ids.length){toast('歌單裡的詩歌都沒有音樂');this.pause();return}
   i=(i+q.ids.length)%q.ids.length;q.i=i;const s=getSong(q.ids[i]);
+  /* 音樂還沒到：先在這次點按裡把聲音打開（iPhone 只認點按當下），取到再播。中途按了別的（asking 換掉）就算了 */
+  if(waitsMusic(s)){this.halt();this.ensure();const ask=this.asking=MUSIC.need(s).then(ok=>{if(this.asking!==ask||this.queue!==q)return;this.asking=null;if(ok||!waitsMusic(s))this.playIndex(i,guard);else{UI.player();toast(MUSIC.LOST)}});return}
   if(!s||!hasScore(s)){if(q.ids.length===1){if(s)this.load(s);toast('這首詩歌暫無音樂');return}return this.playIndex(i+1,guard+1)}
   const was=this.song;this.load(s);this.cued();media();UI.followSong(was,s)},
  next(){if(this.queue.ids.length>1)this.playIndex(this.queue.i+1,0);else{this.cue=true;this.seek(0)}},
@@ -1670,7 +1702,7 @@ function loop(){if(rafOn)return;rafOn=true;const f=()=>{UI.progress();Score.play
 /* 這首歌的聲部設定，load() 也用它。選過伴奏切換的話，有伴奏的歌沿用那個選擇；逐個聲部調過的歌保留自己的 */
 function mixOf(s){const ps=getScore(s).parts,n=ps.length,m=P.mixes[s.id],x=m&&m.enabled.length===n?m:{enabled:Array(n).fill(true),vol:Array(n).fill(1),pinst:Array(n).fill('')},b=P.back?backSplit(ps):null;
  return b&&backIs(b,x.enabled)?{...x,enabled:backOn(b,P.back)}:x}
-if(HA)AF=HA.attach({P,S,melNext,pedalUntil,getScore:s=>getScore(s),getSong:id=>getSong(id),hasScore:s=>hasScore(s),trFor:s=>trFor(s),rateFor:s=>rateFor(s),mixOf,roomKey:()=>roomKey(),
+if(HA)AF=HA.attach({P,S,melNext,pedalUntil,getScore:s=>getScore(s),getSong:id=>getSong(id),hasScore:s=>hasScore(s),waitMusic:s=>waitsMusic(s)&&!s.musicLost&&!!MUSIC.need(s),trFor:s=>trFor(s),rateFor:s=>rateFor(s),mixOf,roomKey:()=>roomKey(),
  wetNow:()=>reverbWet(S.settings.reverb),media:()=>media(),loop:()=>loop(),player:()=>UI.player(),changed:()=>UI.bgStatus()});
 if(AF&&!AF.ok)AF=null;
 if(HR)REC=HR.attach({P,S,sheet:h=>sheet(h),closeSheet:()=>closeSheet(),titleOf:s=>titleOf(s),save:()=>save.st(),fmt:t=>fmt(t)});
@@ -2408,7 +2440,7 @@ function openFeedback(){const info=HT(deviceInfo());
  const m=el.querySelector('#fbMail');if(m)m.onclick=e=>{if(!need()){e.preventDefault();return}m.href=`mailto:${CFG.feedbackEmail}?subject=${encodeURIComponent('合唱分部練唱意見回饋')}&body=${encodeURIComponent(all())}`}}
 
 /* ---------- views ---------- */
-function badgeRow(s){return hasScore(s)?'':'<span class="badges"><span class="badge">無音樂</span></span>'}
+function badgeRow(s){return hasMusic(s)?'':'<span class="badges"><span class="badge">無音樂</span></span>'}
 function songRow(s,extra='',sub=''){return `<button class="songrow" data-act="open" data-id="${s.id}"><span class="row-num">${esc(s.no||'')}</span><span class="row-title"><b>${esc(titleOf(s))}</b><small>${sub||esc(s.credit||[s.words&&('詞 '+s.words),s.music&&('曲 '+s.music)].filter(Boolean).join('　'))||'&nbsp;'}</small></span>${s.builtin?'':'<span class="badge own" title="自己新增的詩歌，可以編輯、刪除">自訂</span>'}${rowKey(s)}${extra}</button>`}
 /* the key sits in every row so a worship leader can pick songs without opening each one */
 /* the row shows the key itself; a note in brackets (A（粵語版 D/A）) is cut off by the narrow column, so the row keeps
@@ -2452,8 +2484,8 @@ function vSong(s){
  const tabs=[['lyrics','歌詞'],['score','歌譜'],['video','影片'],['info','資訊']];
  return `<section class="songhead"><h2>${esc(titleOf(s))}</h2>
   <div class="sub" id="keyline">${keySub(s)}</div>
-  <div class="row"><button class="btn primary" data-act="playsong" ${hasScore(s)?'':'disabled'}>${IC.play}${hasScore(s)?'播放':'暫無音樂'}</button>${hasScore(s)&&REC?`<button class="btn" data-act="recsong" title="跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起">${IC.mic}錄下自己</button>`:''}${hasScore(s)&&TUNE?`<button class="btn" data-act="tunesong" title="跟著伴奏唱，馬上看到偏高還是偏低">${IC.tune}看音準</button>`:''}<button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="addto" data-id="${s.id}" aria-label="加入歌單" title="加入歌單"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/></svg></button>${ownActs(s)}${hasScore(s)?`<button class="btn qtog" data-act="qopen" title="練唱設定" aria-label="練唱設定：${quickSummary(s)}" aria-expanded="${!!S.quickOpen}" aria-controls="quick"><span class="qsum" id="qsum">${quickSummary(s)}</span>${IC.down}</button>`:''}</div>
-  ${hasScore(s)?quickBar(s):''}</section>
+  <div class="row"><button class="btn primary" data-act="playsong" ${hasMusic(s)?'':'disabled'}>${IC.play}${hasMusic(s)?'播放':'暫無音樂'}</button>${hasMusic(s)&&REC?`<button class="btn" data-act="recsong" title="跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起">${IC.mic}錄下自己</button>`:''}${hasMusic(s)&&TUNE?`<button class="btn" data-act="tunesong" title="跟著伴奏唱，馬上看到偏高還是偏低">${IC.tune}看音準</button>`:''}<button class="icon-btn icon-btn--bordered icon-btn--round icon-btn--md" data-act="addto" data-id="${s.id}" aria-label="加入歌單" title="加入歌單"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/></svg></button>${ownActs(s)}${hasMusic(s)?`<button class="btn qtog" data-act="qopen" title="練唱設定" aria-label="練唱設定：${quickSummary(s)}" aria-expanded="${!!S.quickOpen}" aria-controls="quick"><span class="qsum" id="qsum">${quickSummary(s)}</span>${IC.down}</button>`:''}</div>
+  ${hasMusic(s)?quickBar(s):''}</section>
   <div class="seg" role="tablist" aria-label="詩歌內容">${tabs.map(([k,n])=>`<button role="tab" id="tab-${k}" aria-controls="sbody" aria-selected="${S.songTab===k}" tabindex="${S.songTab===k?0:-1}" data-act="stab" data-k="${k}">${n}</button>`).join('')}</div>
   <div id="sbody" role="tabpanel" aria-labelledby="tab-${S.songTab}">${songBody(s)}</div>`}
 /* tempo is set per song in beats per minute; the engine still runs on a rate (chosen BPM / original BPM) */
@@ -2584,10 +2616,10 @@ function applyInterp(id){const it=interpOf(id);for(const[k,o]of Object.entries(I
 function quickBar(s){const st=S.settings,b=bpmFor(s),o=Math.round(baseBpm(s)),n=trFor(s);
  return `<div class="quick" id="quick" aria-label="練唱設定" ${S.quickOpen?'':'hidden'}>
   <label class="qgrp" for="qinst">音色<select id="qinst">${instOptions(allInstOf(s),s)}</select></label>
-  <span class="qgrp"><label for="qbpm">速度</label><button class="icon-btn icon-btn--bordered" data-act="qtempo" data-d="-1" aria-label="每分鐘少 1 拍">−</button><input class="bpm" id="qbpm" type="number" inputmode="numeric" min="${BPM_MIN}" max="${BPM_MAX}" value="${b}" aria-describedby="qbpmU"><button class="icon-btn icon-btn--bordered" data-act="qtempo" data-d="1" aria-label="每分鐘多 1 拍">＋</button><span id="qbpmU">拍／分</span><button class="btn small" data-act="qbpmreset" id="qbpmreset" ${b===o?'hidden':''}>原速 ${o}</button></span>
+  <span class="qgrp"><label for="qbpm">速度</label><button class="icon-btn icon-btn--bordered" data-act="qtempo" data-d="-1" aria-label="每分鐘少 1 拍">−</button><input class="bpm" id="qbpm" type="number" inputmode="numeric" min="${BPM_MIN}" max="${BPM_MAX}" value="${b||''}" aria-describedby="qbpmU"><button class="icon-btn icon-btn--bordered" data-act="qtempo" data-d="1" aria-label="每分鐘多 1 拍">＋</button><span id="qbpmU">拍／分</span><button class="btn small" data-act="qbpmreset" id="qbpmreset" ${b===o?'hidden':''}>原速 ${o}</button></span>
   <span class="qgrp">移調<button class="icon-btn icon-btn--bordered" data-act="qtr" data-d="-1" aria-label="降半音">−</button><span class="num val" id="qtrV">${trNum(n)}${trKeyHTML(s)}</span><button class="icon-btn icon-btn--bordered" data-act="qtr" data-d="1" aria-label="升半音">＋</button><button class="btn small" data-act="qtrreset" id="qtrreset" ${n?'':'hidden'}>原調</button></span>
   <label class="qgrp" for="qcount">預備拍<select id="qcount">${COUNT_BARS.map(([k,n])=>`<option value="${k}"${k===(+st.countIn||0)?' selected':''}>${n}</option>`).join('')}</select></label>
-  ${hasScore(s)?'<button class="btn" data-act="pitch" title="先聽開頭的和弦，再聽我的聲部的第一個音">給音</button>':''}
+  ${hasMusic(s)?'<button class="btn" data-act="pitch" title="先聽開頭的和弦，再聽我的聲部的第一個音">給音</button>':''}
   <button class="btn" data-act="qmix">分部練唱</button></div>`}
 /* the song page opens the player or the recorder on its own song: load it unless it is the one already in the player */
 function solo(s){if(!P.song||P.song.id!==s.id){P.queue={ids:[s.id],i:0,name:''};P.load(s)}}
@@ -2633,6 +2665,7 @@ function songBody(s){
    :`<div class="empty">這首詩歌沒有${LANG_NAME[l]}歌詞（可能受版權限制）。<br>按這一列最右邊的鉛筆圖示，可以自行加入。</div>`}`}
  if(S.songTab==='score'){
   const parts=getScore(s)?getScore(s).parts:[];
+  if(waitsMusic(s)&&(S.scoreMode==='auto'||!hasImgs(s)))return `<div class="empty" role="status">${s.musicLost?MUSIC.LOST.replace('再按一次','重新打開這首歌'):'正在載入歌譜…'}</div>`;
   if(!hasScore(s)&&!hasImgs(s))return `<div class="empty">這首詩歌還沒有歌譜。</div>`;
   const mode=(S.scoreMode||'img')==='img'&&hasImgs(s)||!hasScore(s)?'img':'auto';
   return `<div class="lyrbar"><div class="row">${hasScore(s)&&hasImgs(s)?`<span class="segsm" role="radiogroup" aria-label="歌譜顯示方式"><button ${rad(mode==='img')} data-act="smode" data-k="img">原版歌譜</button><button ${rad(mode==='auto')} data-act="smode" data-k="auto">自動五線譜</button></span>`:''}
@@ -2800,7 +2833,7 @@ function render(top){
  $('#backBtn').hidden=S.stack.length<2;$('#hdr').textContent=headerTitle(v);
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===S.tab?'page':'false'));
  if(v.name==='songs'){main.innerHTML=vSongs();fillSongList()}
- else if(v.name==='song'){main.innerHTML=vSong(getSong(v.id));afterSong()}
+ else if(v.name==='song'){const s=getSong(v.id);delete s.musicLost;main.innerHTML=vSong(s);afterSong()}
  else if(v.name==='pls')main.innerHTML=vPls();
  else if(v.name==='pl')main.innerHTML=vPl(S.playlists.find(x=>x.id===v.id));
  else if(v.name==='plitem'){main.innerHTML=vItem(S.playlists.find(x=>x.id===v.id),v.i);const ly=$('#lyr');if(ly)pinch(ly)}
@@ -2810,8 +2843,14 @@ function render(top){
  if(top)window.scrollTo(0,0);
 }
 let prefT;
+/* 這一頁的音樂到了（或確定取不到）：速度、歌譜與聲部跟著補上。歌詞、影片頁不重畫，正在編輯的歌詞不受影響 */
+function musicCame(s){const v=view(),h=$('#main .songhead');if(v.name!=='song'||v.id!==s.id||!h)return;
+ if(hasScore(s)||!hasMusic(s)){const a=document.activeElement,k=a&&h.contains(a)?(a.id?'#'+a.id:a.dataset.act?`[data-act="${a.dataset.act}"]${a.dataset.d?`[data-d="${a.dataset.d}"]`:''}`:''):'';
+  const t=document.createElement('template');t.innerHTML=vSong(s);h.replaceWith(t.content.querySelector('.songhead'));if(k){const n=$('#main .songhead '+k);if(n)n.focus({preventScroll:true})}UI.songBtn()}
+ if(S.songTab==='score'||S.songTab==='info')renderSongBody()}
 function afterSong(){const v=view();if(v.name!=='song')return;UI.songBtn();const s=getSong(v.id);
- clearTimeout(prefT);prefT=setTimeout(()=>{const w=view();if(w.name==='song'&&w.id===s.id)P.prefetch(s)},PREFETCH.delay);
+ clearTimeout(prefT);prefT=setTimeout(()=>{const w=view();if(w.name==='song'&&w.id===s.id)MUSIC.need(s).then(()=>P.prefetch(s))},PREFETCH.delay);
+ if(!s.musicLost)MUSIC.need(s);
  const sw=$('#scorewrap');if(sw&&getScore(s)){Score.render(engravedScore(s),sw,s.id);sw.addEventListener('click',e=>{const i=Score.barAt(e.clientX,e.clientY);if(i>=0)seekBar(s,i)});UI.loopBar()}
  document.querySelectorAll('img[data-sheet]').forEach(img=>{HymnalAPI.sheetURL(img.dataset.sheet).then(u=>{img.src=u}).catch(()=>{img.alt+='（讀取失敗）';img.classList.add('sheet-failed')})});
  document.querySelectorAll('img[data-fallback]').forEach(img=>{const u=img.dataset.fallback;if(!u)return;
@@ -2871,6 +2910,10 @@ const UI={full:false,
   /* filled gold is this page's own play button; the last song's button steps down to an outline */
   $('#miniPlay').classList.toggle('icon-btn--filled',!other);$('#miniPlay').classList.toggle('icon-btn--bordered',other);$('#miniPlay').setAttribute('aria-label',`${P.active()?'暫停':other?'繼續播放':'播放'}《${titleOf(P.song)}》`);
   if(this.full)this.fillFull();this.progress()},
+ /* waiting for recordings (P.wait === w): the message stays up and counts, so a slow network does not look stuck. Not
+    spoken again at every step */
+ loading(w){const T='正在載入音色…',t=$('#toast');let last=T;const step=()=>{const mine=t.textContent===last;if(P.wait!==w){clearInterval(id);if(mine)t.hidden=true;return}
+   const p=P.loadPct();if(!mine&&!t.hidden)return;last=p==null?T:`${T} ${p}%`;t.textContent=last;t.hidden=false;clearTimeout(toastT)},id=setInterval(step,200)},
  soundStatus(){const el=$('#sstat');if(el){const t=HT(P.statusText());if(el.textContent!==t)el.textContent=t}},
  /* 背景播放準備到哪裡 */
  bgStatus(){const el=$('#bgstat');if(!el||!AF)return;const t=AF.status();el.hidden=!t;if(el.textContent!==t)el.textContent=t},
@@ -3184,6 +3227,8 @@ main.addEventListener('submit',e=>{if(e.target.id!=='songform')return;e.preventD
 });
 main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=view();
  const song=v.name==='song'?getSong(v.id):null,pl=v.name==='pl'||v.name==='plitem'?S.playlists.find(x=>x.id===v.id):null;
+ if(['recsong','tunesong','qmix','pitch','qtempo'].includes(a)&&waitsMusic(song)){P.ensure();
+  if(!await MUSIC.need(song)){toast(MUSIC.LOST);return}const w=view();if(w.name!=='song'||w.id!==song.id)return}
  switch(a){
  case 'open':S.pickLang=null;
   /* a phone keeps the next song's lyrics in view: the quick bar (open for the last song) folds back to its summary pill,
@@ -3193,7 +3238,7 @@ main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');i
   go({name:'song',id:b.dataset.id});break;
  case 'openlocal':window.HymnalLocal&&window.HymnalLocal.pick();break;
  case 'addto':pickPlaylist(b.dataset.id);break;
- case 'playall':{const ids=searchList().filter(hasScore).map(s=>s.id);if(!ids.length)return toast('沒有可播放的詩歌');P.playQueue(ids,0,'全部詩歌');break}
+ case 'playall':{const ids=searchList().filter(hasMusic).map(s=>s.id);if(!ids.length)return toast('沒有可播放的詩歌');P.playQueue(ids,0,'全部詩歌');break}
  case 'newsong':S.draft=newDraft(null);go({name:'edit'});break;
  case 'back':back();break;
  case 'stab':S.songTab=b.dataset.k;S.editingLyric=false;renderSongBody();break;
@@ -3233,7 +3278,7 @@ main.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');i
   el.querySelector('[data-no]').onclick=closeSheet;el.querySelector('[data-yes]').onclick=()=>{const p=importPlFrom($('#impTxt').value,m=>fieldError($('#impTxt'),m));if(p){closeSheet();go({name:'pl',id:p.id})}};setTimeout(()=>$('#impTxt').focus(),60);break}
  /* 播放歌單 opens the song being played (2026-11-29: Vincent asked to land on the song page, not stay on the list);
     from there UI.followSong turns the page as the list moves on, and 返回 comes back to the playlist */
- case 'plplay':{const i=+b.dataset.i;P.playQueue(plSongs(pl),i,pl.name);const s=P.song;if(s&&P.queue.ids[P.queue.i]===s.id)go({name:'song',id:s.id});break}
+ case 'plplay':{const i=+b.dataset.i;P.playQueue(plSongs(pl),i,pl.name);if(P.asking){await P.asking;if(view()!==v)break}const s=P.song;if(s&&P.queue.ids[P.queue.i]===s.id)go({name:'song',id:s.id});break}
  case 'openitem':go({name:'plitem',id:pl.id,i:+b.dataset.i});break;
  case 'pladd':if(b.dataset.t==='song')pickSongs(pl);else itemForm(pl,b.dataset.t,-1);break;
  case 'itemedit':{const i=+b.dataset.i;itemForm(pl,pl.songs[i].type,i);break}
@@ -3284,7 +3329,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.innerHTML)closeSheet()
  await DB.open();storeWarn();
  const [pl,ed,us,st]=await Promise.all([DB.get('playlists'),DB.get('edits'),DB.get('userSongs'),DB.get('settings')]);
  if(Array.isArray(pl))S.playlists=pl;
- else S.playlists=[{id:'p-demo',name:HT('主日敬拜（範例）'),songs:BASE.filter(hasScore).slice(0,3).map(s=>s.id)}];
+ else S.playlists=[{id:'p-demo',name:HT('主日敬拜（範例）'),songs:BASE.filter(hasMusic).slice(0,3).map(s=>s.id)}];
  if(ed)S.edits=ed;if(Array.isArray(us))S.userSongs=us;
  if(st){const{lang,fontSize,...rest}=st;/* 表情預設改成開之前存下的 expr:false 不是使用者關的；親手切換過（exprSet）才照存的值 */if(!rest.exprSet)delete rest.expr;/* the old single transpose for every song can't be pinned on one song; it starts again from the original key */delete rest.transpose;delete rest.tr;Object.assign(S.settings,rest);S.settings.tr={};S.settings.inst=instKey(S.settings.inst);S.settings.interp=applyInterp(S.settings.interp);if(AF)AF.sync();if(lang)S.lang=lang;if(fontSize)S.fontSize=fontSize}
  const h=decodeURIComponent(location.hash.slice(1)),hs=history.state;navReady=true;
@@ -3309,5 +3354,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.innerHTML)closeSheet()
   /* 目錄裡已經沒有的音色，和換過版本的舊錄音 */
   async prune(){await this.del([...await this.names()].filter(n=>{const m=/^sample:([^@]+)@([^:]*):(.+)$/.exec(n);return m?!(SAMPLE_SETS[m[1]]||[]).includes(m[3])||m[2]!==verOf(m[1]):!SAMPLE_SETS[n.slice(8)]}))}}};
  window.dispatchEvent(new Event('hymnal-ready'));
+ /* 背景取全部的音樂；正開著一首就讓那一首先到。斷線後恢復連線再補一次 */
+ const open=view();MUSIC.need(open.name==='song'?getSong(open.id):null).then(()=>MUSIC.fill());
+ addEventListener('online',()=>MUSIC.fill());
 })();
 })();

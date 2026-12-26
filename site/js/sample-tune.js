@@ -194,16 +194,22 @@ export function unpackSampleSet(buf) {
 
 /** 循環交叉淡化的長度（秒）。 */
 export const LOOP_FADE_SEC = 0.1;
+/** 循環終點後面補幾格（見 loopCrossfade）。 */
+export const LOOP_GUARD = 2;
 
 /**
  * 循環的交叉淡化：循環終點前 LOOP_FADE_SEC 秒，漸漸混入「循環起點前同樣長度」那一段，
  * 播到終點跳回起點時兩邊自然接上。合奏類音色（風琴、弦樂、銅管、詩班）波形不會重複，
  * 只靠 findLoop 找相似接點接不上。兩段相關性高（單一樂器的穩定長音）用線性淡化，
  * 否則用等功率淡化——相關的兩段用等功率會在中段鼓起約 3 dB。不改原陣列。
+ *
+ * 終點後面再補 LOOP_GUARD 格，內容是循環起點的頭幾格：Safari（WebKit）移調播放時要在兩格之間內插，走到終點前
+ * 最後一格會去讀終點那一格，而不是跳回起點那一格。那裡原本是沒淡化過的錄音，和起點接不上，每繞一圈就「啪」一聲
+ * （2026-12-26，Vincent 在 iPhone 上聽 C01、C03、C08「有鞭炮聲」；Chromium 會跳回起點，所以電腦上聽不到）。
  * @param {Float32Array} data 一個聲道的樣本
  * @param {number} sampleRate
  * @param {{start:number, end:number}} loop findLoop 的結果（秒）
- * @returns {{at:number, tail:Float32Array}} 把 tail 寫到 data[at…] 即可（at + tail.length = 終點）
+ * @returns {{at:number, tail:Float32Array}} 把 tail 寫到 data[at…] 即可（終點在 tail 倒數第 LOOP_GUARD 格）
  */
 export function loopCrossfade(data, sampleRate, loop) {
   const s = Math.round(loop.start * sampleRate), e = Math.round(loop.end * sampleRate);
@@ -215,12 +221,13 @@ export function loopCrossfade(data, sampleRate, loop) {
     ab += a * b; aa += a * a; bb += b * b;
   }
   const r = aa > 0 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
-  const tail = new Float32Array(n);
+  const tail = new Float32Array(n + Math.min(LOOP_GUARD, data.length - e));
   for (let i = 0; i < n; i++) {
     const w = (i + 1) / n;
     const [ga, gb] = r > 0.6 ? [1 - w, w] : [Math.cos((w * Math.PI) / 2), Math.sin((w * Math.PI) / 2)];
     tail[i] = data[at + i] * ga + data[s - n + i] * gb;
   }
+  for (let i = n; i < tail.length; i++) tail[i] = data[s + i - n];
   return { at, tail };
 }
 
