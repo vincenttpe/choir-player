@@ -641,7 +641,7 @@ function bassUnder(notes,parts){const ib=instrBassOf(parts),voc=parts.map(pt=>!I
 /* what a song sounds like until the singer picks something (2026-12-26, Vincent「人聲Default改為嗚」「鋼琴用標準」): C01's voices
    sing on oo and its written piano plays the full piano; C03 the same (Vincent「人聲Default 嗚」). In such a song the all-parts menu is kept with that song
    (settings.songInst) and leaves the setting of the other songs alone */
-const SONG_INST={kC01:{voice:'oo',piano:'piano'},kC03:{voice:'oo',piano:'piano'}},allInstOf=s=>{const d=s&&SONG_INST[s.id];return d?(S.settings.songInst||{})[s.id]||d.voice:S.settings.inst};
+const SONG_INST={k535:{voice:'oo',piano:'piano'},kC01:{voice:'oo',piano:'piano'},kC03:{voice:'oo',piano:'piano'},kC08:{voice:'oo',piano:'piano'},kC09:{voice:'oo',piano:'piano'},k701:{voice:'oo',piano:'piano'},k702:{voice:'oo',piano:'piano'},k703:{voice:'oo',piano:'piano'},k704:{voice:'oo',piano:'piano'},k705:{voice:'oo',piano:'piano'},k706:{voice:'oo',piano:'piano'},k707:{voice:'oo',piano:'piano'},k708:{voice:'oo',piano:'piano'},k709:{voice:'oo',piano:'piano'}},allInstOf=s=>{const d=s&&SONG_INST[s.id];return d?(S.settings.songInst||{})[s.id]||d.voice:S.settings.inst};
 /* a solo wind that sings (text event `sing=1` in its track; C03's saxophone). Until 2026-12-26 every note was the same recording
    started again from its attack at a level that never moved, and the ending an even ramp; Vincent「薩克斯風不夠自然，音沒問題，
    主要是表情，和結尾」. Now one player: slurred notes start inside the recording (skip) and slide in from the note before,
