@@ -46,7 +46,7 @@ function load() {
     let js = readFileSync(site + 'js/hymnal.js', 'utf8');
     const at = js.indexOf('/* ---------- boot ---------- */');
     if (at < 0) throw new Error('hymnal.js 找不到 boot 區段');
-    js = js.slice(0, at) + 'globalThis.__T={parseMidi,prepareScore,flatten,gmInst,gmSing,gmFile,gmUses,instLabel,instOptions,P,S,getScore,DRUM_KIT,SAMPLE_ENV,SAMPLE_SETS};\n' + js.slice(at);
+    js = js.slice(0, at) + 'globalThis.__T={isPianoPart,parseMidi,prepareScore,flatten,gmInst,gmSing,gmFile,gmUses,instLabel,instOptions,P,S,getScore,DRUM_KIT,SAMPLE_ENV,SAMPLE_SETS};\n' + js.slice(at);
     process.on('unhandledRejection', () => {});   // 開機流程在假的 DOM 上會中途停下，不影響要測的函式
     vm.runInContext(js, ctx, { filename: 'hymnal.js' });
     return g.__T;
@@ -206,6 +206,21 @@ const songW = { id: 'w', midi: b64(fileV4), title: { eng: 'w' }, lyrics: {} };
 P.song = songW; P.choirFor = null;
 ok(!T.gmFile(songW) && P.partInst(1) === 'choir', '沒標 gm 的歌照選單');
 eq([0, 1].map(i => P.choirSec('choir', i, 64)), ['choir_a', 'choir_s'], '沒標 gm 的歌：照舊依音高，音比較高的一部當女高音');
+P.choirFor = null;
+
+/* 伴奏聲部：和聲詩歌本照軌名認伴奏、壓在人聲下面。本機檔案沒有人聲時不套用；沒附的伴奏音色改用鋼琴 */
+const named = (list, gm) => ({ id: 'local-' + list.length + gm, gm, title: { eng: 'x' }, lyrics: {},
+    midi: b64(smf(list.map(([nm, g], i) => [name(nm), ...(gm ? [pc(0, i, g)] : []), ...notes(i, [[0, 1, 76 - i * 4], [1, 1, 74 - i * 4], [2, 2, 72 - i * 4]])]))) });
+const backing = s => { const x = T.getScore(s).parts; return x.map((_, i) => T.isPianoPart(x, i)); };
+const orch = named([['Flute', 73], ['Violin', 40], ['Oboe', 68], ['Strings', 48], ['Brass', 61]], true);
+eq(backing(orch), [false, false, false, false, false], '沒有人聲的本機檔案：長笛、弦樂不當伴奏');
+eq(new Set(T.flatten(T.getScore(orch), true).notes.filter(n => n.s === 0).map(n => n.g ?? null)).size, 1, '各部寫一樣大聲就一樣大聲，長笛沒有被壓小');
+const satb = [['Soprano', 0], ['Alto', 0], ['Tenor', 0], ['Bass', 0]];
+eq(backing(named([...satb, ['Piano', 0]], true)), [false, false, false, false, true], '有人聲的本機檔案：鋼琴是伴奏');
+S.settings.inst = 'choir';
+const songG = named([...satb, ['Guitar', 0], ['Flute', 0]], false);
+P.song = songG; P.pinst = Array(6).fill(''); P.enabled = Array(6).fill(true); P.choirFor = null;
+eq([4, 5].map(i => P.partInst(i)), ['piano_lite', 'flute'], '沒附吉他的取樣：吉他伴奏改用鋼琴；有附的長笛照長笛');
 P.choirFor = null;
 
 // 表情：打擊樂不進表情，時間照檔案

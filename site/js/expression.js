@@ -9,7 +9,7 @@
 
    boot.js 在載入 hymnal.js 之前 import 這支、放在 window.HymnalExpression；hymnal.js 開頭把要用的名稱解構出來，
    用法與拆出前相同。各常數是物件、匯出的是同一個參照：「詮釋」選單（hymnal.js 的 applyInterp）照舊直接改它們的屬性。
-   flatten 的第三個參數是 hymnal.js 的 bassUnder（合唱在唱時把低音伴奏壓在詩班下面），它屬於混音，留在 hymnal.js。
+   flatten 的第三個參數是 hymnal.js 的 backingUnder（合唱在唱時把低音伴奏與鋼琴伴奏壓在詩班下面），它屬於混音，留在 hymnal.js。
 
    choir-player（vincenttpe/choir-player）的 tools/vendor_hymnal.py 連這支一起複製，並在這支套用它對 flatten 的修改
    （本機 MIDI 的打擊樂不進表情）；改 flatten 的開頭或結尾時，那邊的修改要重新對。 */
@@ -18,18 +18,22 @@
    went to the sopranos and the Bassi to the basses, so the choir sang the violin line, often an octave over the soprano
    part and far above any choir (Vincent heard "sopranos an octave too high"). A part named as an instrument now plays on
    the strings (else the light piano) when a sung instrument is picked for all parts; a part picked by hand keeps its pick */
-export const INSTR_PART=/violin|violino|viola|cello|bassi\b|contrabass|continuo|organ|piano|orchestra|伴奏|小提琴|中提琴|大提琴|管風琴|鋼琴/i;
+export const INSTR_PART=/violin|violino|viola|cello|bassi\b|contrabass|continuo|organ|piano|orchestra|伴奏|小提琴|中提琴|大提琴|管風琴|鋼琴|guitar|吉他|flute|長笛|strings|弦樂|timpani|定音鼓|brass|銅管|爵士鼓/i;
 /* a rest this long (s) or longer ends a phrase (phraseNums, lineBreaths); hymnal.js's CHOIR_CAST.gap is this value */
 export const PHRASE_GAP=.6;
 
 /* ---------- time map / flatten ---------- */
 export const tempoList=m=>(m.tempo&&m.tempo.length?m.tempo:[{b:0,bpm:m.bpm||90}]).slice().sort((a,b)=>a.b-b.b);
+/* swing (2026-12-25, 535, Vincent「更有搖擺感」): the first half of every beat takes `swing` of it (.5 = even eighths, .67 =
+   triplet swing). It bends the time map, so voices, accompaniment and the score's playhead swing together, while the
+   notes and the printed score stay in even eighths. Set by a MIDI text event `swing=<percent>`; without one nothing changes */
 export function makeTime(m,tempo){
  let tm=tempo||tempoList(m);
  if(tm[0].b>0)tm.unshift({b:0,bpm:tm[0].bpm});
  const acc=[0];for(let i=1;i<tm.length;i++)acc[i]=acc[i-1]+(tm[i].b-tm[i-1].b)*60/tm[i-1].bpm;
- return{toSec(b){let i=tm.length-1;while(i>0&&tm[i].b>b)i--;return acc[i]+(b-tm[i].b)*60/tm[i].bpm},
-  toBeat(s){let i=tm.length-1;while(i>0&&acc[i]>s)i--;return tm[i].b+(s-acc[i])*tm[i].bpm/60},bpm0:tm[0].bpm};
+ const sw=m.swing||0,bend=(b,p,q)=>{if(!sw)return b;const k=Math.floor(b),x=b-k;return k+(x<p?x*q/p:q+(x-p)*(1-q)/(1-p))};
+ return{toSec(b){b=bend(b,.5,sw);let i=tm.length-1;while(i>0&&tm[i].b>b)i--;return acc[i]+(b-tm[i].b)*60/tm[i].bpm},
+  toBeat(s){let i=tm.length-1;while(i>0&&acc[i]>s)i--;return bend(tm[i].b+(s-acc[i])*tm[i].bpm/60,sw,.5)},bpm0:tm[0].bpm};
 }
 /* ---------- 表情（預設開） ----------
    只改播放用的時間與音量：結尾漸慢、最後一個和弦延長、長音後換氣、依拍號的強弱拍、同一聲部裡的強弱拉開。

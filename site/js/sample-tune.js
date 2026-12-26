@@ -223,3 +223,31 @@ export function loopCrossfade(data, sampleRate, loop) {
   }
   return { at, tail };
 }
+
+/** 左右差（side）最多跟左右和（mid）一樣大（能量比 1，左右各自比單聲道大 3 dB）。 */
+export const MAX_SIDE_RATIO = 1;
+/** 量左右差的長度（秒，從起音點起算）。 */
+export const SIDE_WINDOW_SEC = 1.5;
+
+/**
+ * 左右聲道波形大多相反的錄音，要把左右差縮到多少（1＝不用動）。
+ * 響度校正（measureSample）量的是左右平均成的單聲道：左右相反的鍵平均後互相抵消，會被當成小聲而放大，
+ * 用耳機或立體聲喇叭聽就突然大一截（2026-12-26 量測：鋼琴 C5 比前後的鍵大 4–7 dB）。
+ * 縮小左右差、不動左右和，立體聲的音量就跟得上單聲道量到的；單聲道喇叭聽到的完全不變。
+ * @param {Float32Array} left
+ * @param {Float32Array} right
+ * @param {number} sampleRate
+ * @param {number} offset 起音點（秒）
+ * @returns {number} 左右差要乘的倍數（0–1）
+ */
+export function sideWidth(left, right, sampleRate, offset) {
+  const a = Math.round(offset * sampleRate);
+  const z = Math.min(left.length, a + Math.round(SIDE_WINDOW_SEC * sampleRate));
+  let mid = 0, side = 0;
+  for (let i = a; i < z; i++) {
+    const m = left[i] + right[i], d = left[i] - right[i];
+    mid += m * m;
+    side += d * d;
+  }
+  return mid > 0 && side > mid * MAX_SIDE_RATIO ? Math.sqrt((mid * MAX_SIDE_RATIO) / side) : 1;
+}

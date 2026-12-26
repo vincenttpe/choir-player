@@ -6,7 +6,6 @@
 這裡只改：樂器選單只留獨立版附的音色、殘響檔的路徑、App 名稱、版權說明、回饋說明、開啟本機樂譜檔、
 本機 MIDI 照檔案裡的 GM 樂器與第 10 聲道打擊樂播放、軌名寫人聲的軌用詩班。
 每一處修改都必須剛好找到一次，找不到就停下來（上游改版時才知道要重新對）。
-上游正在改的地方可以把前後兩種寫法都列出來（RENAMED），一樣要剛好找到其中一種、一次。
 
 用法：python3 vendor_hymnal.py <bible-study-generator 資料夾> <site 資料夾>
 """
@@ -37,8 +36,8 @@ PATCHES = [
     ("""  <label class="qgrp" for="qinterp">詮釋<select id="qinterp">${INTERPS.map(x=>`<option value="${x.id}"${x.id===interpOf(st.interp).id?' selected':''}>${x.label}</option>`).join('')}</select></label>\n""",
      ""),
     # 聲音設定的摘要（2026-12-17）：照 MIDI 檔裡的樂器播時寫「照檔案裡的樂器」，不寫「音色」選單上的鋼琴（輕量版）
-    ("<span class=\"muted small\" id=\"soundSum\">音色：${esc(instLabel(st.inst))}</span>",
-     "<span class=\"muted small\" id=\"soundSum\">音色：${esc(gmUses(s)?'照檔案裡的樂器':instLabel(st.inst))}</span>"),
+    ("<span class=\"muted small\" id=\"soundSum\">音色：${esc(instLabel(allInstOf(P.song)))}</span>",
+     "<span class=\"muted small\" id=\"soundSum\">音色：${esc(gmUses(s)?'照檔案裡的樂器':instLabel(allInstOf(P.song)))}</span>"),
     # 開啟本機樂譜檔（2026-12-17，Vincent「做開檔功能」）：boot.js＋local-score.js 把使用者電腦上的 MusicXML／MIDI 轉成 MIDI，
     # 交給 HymnalPlayer.openLocal。這首歌只在這次瀏覽的記憶體（LOCAL）：不進 userSongs，歌單與歌詞修改存檔、備份時拿掉，
     # 重新整理後 history 裡指向它的頁面略過
@@ -73,18 +72,18 @@ PATCHES = [
      'instLabel=v=>{const e=ensOf(v);return e?e.label:GM_LABEL[v]||(INSTS.find(x=>x[0]===v)||INSTS.find(x=>x[0]===\'piano_lite\'))[1]};\n/* 本機 MIDI 的樂器（2026-12-17，Vincent「請協助製作」）：開本機 MIDI 檔時照每個聲道的 program change（GM 編號 0–127）\n   選音色：有這個樂器的取樣就用它，沒有就用同一家族（GM 每 8 號一族）有的，再沒有就鋼琴。鋼琴用完整的鋼琴（piano），不用輕量版（2026-12-17，Vincent：「鋼琴音色直接用鋼琴 不要用輕量版」）。人聲（52–54）照「音色」選單，\n   和以前一樣。撥弦（45 撥奏、46 豎琴）不拿拉奏的弦樂代替，用鋼琴。第 10 聲道是打擊樂：照音高打鼓組的取樣（DRUM_KIT，\n   GM 打擊樂的音高；35 大鼓 2、40 小鼓 2、57 銅鈸 2 借相近的那一個），沒有取樣的音高不出聲 */\nconst GM_LABEL={contrabass:\'低音提琴\',timpani:\'定音鼓\',drums:\'鼓組\'},\n GM_EXACT={19:\'organ\',20:\'organ_soft\',40:\'violin\',41:\'viola\',42:\'cello\',43:\'contrabass\',47:\'timpani\',56:\'trumpet\',57:\'trombone\',58:\'tuba\',59:\'trumpet\',60:\'horn\',68:\'oboe\',69:\'oboe\',70:\'bassoon\',71:\'clarinet\',73:\'flute\'},\n GM_FAMILY=[\'piano\',\'\',\'organ\',\'\',\'\',\'strings\',\'strings\',\'brass\',\'clarinet\',\'flute\'],GM_PLUCK=new Set([45,46]),GM_VOICE=new Set([52,53,54]),\n gmHas=k=>!!(SAMPLE_SETS[baseOf(k)]||[]).length,\n gmInst=pg=>{if(pg==null||GM_VOICE.has(pg))return\'\';for(const k of [GM_EXACT[pg],GM_PLUCK.has(pg)?\'\':GM_FAMILY[pg>>3]])if(k&&gmHas(k))return k;return\'piano\'},\n /* 檔案裡有打擊樂，或有鋼琴（0）以外、不是人聲的樂器，才照檔案的樂器；全部是鋼琴或沒寫的檔案照「音色」選單，和以前一樣 */\n gmFile=s=>{const sc=s&&s.gm&&getScore(s);if(!sc)return false;if(sc.gmAny==null)sc.gmAny=sc.parts.some(p=>p.drum||p.gm>0&&!!gmInst(p.gm));return sc.gmAny},\n /* 「音色」選單選了別的樂器，這首就改照選單（s.gmUse=false）；選回「照檔案裡的樂器」再照檔案。打擊樂一直是鼓組 */\n gmUses=s=>gmFile(s)&&s.gmUse!==false,\n gmOpt=s=>gmFile(s)?`<optgroup label="這個 MIDI 檔"><option value="gm" ${gmUses(s)?\'selected\':\'\'}>照檔案裡的樂器</option></optgroup>`:\'\',\n DRUM_KIT={35:36,36:36,38:38,40:38,49:49,57:49,54:54,80:80,81:81};'),
     ('instOptions=sel=>instGroups(sel,`<optgroup label="合奏組合">${Object.entries(ENSEMBLES).map(([k,e])=>instOpt(ENS+k,e.label,sel)).join(\'\')}</optgroup>`),',
      'instOptions=(sel0,s)=>{const sel=gmUses(s)?\'gm\':sel0;return gmOpt(s)+instGroups(sel,`<optgroup label="合奏組合">${Object.entries(ENSEMBLES).map(([k,e])=>instOpt(ENS+k,e.label,sel)).join(\'\')}</optgroup>`)},'),
-    ('<select id="qinst">${instOptions(st.inst)}',
-     '<select id="qinst">${instOptions(st.inst,s)}'),
-    ('<select id="ginst">${instOptions(st.inst)}',
-     '<select id="ginst">${instOptions(st.inst,P.song)}'),
+    ('<select id="qinst">${instOptions(allInstOf(s))}',
+     '<select id="qinst">${instOptions(allInstOf(s),s)}'),
+    ('<select id="ginst">${instOptions(allInstOf(P.song))}',
+     '<select id="ginst">${instOptions(allInstOf(P.song),P.song)}'),
     ("$('#ginst').addEventListener('change',e=>setAllInst(e.target.value));",
      "$('#ginst').addEventListener('change',e=>setAllInst(e.target.value,P.song));"),
-    ("if(e.target.id==='qinst'){setAllInst(e.target.value);return}",
+    ("if(e.target.id==='qinst'){setAllInst(e.target.value,getSong(view().id));return}",
      "if(e.target.id==='qinst'){setAllInst(e.target.value,(v=>v.name==='song'?getSong(v.id):null)(view()));return}"),
-    ('function setAllInst(v){S.settings.inst=v;',
-     "function setAllInst(v,s){if(s&&s.gm){s.gmUse=v==='gm';if(v==='gm'){P.ensCache=null;UI.instChanged();refreshQuick();UI.fillFull();return}}S.settings.inst=v;"),
-    ("function quickText(s){const st=S.settings,inst=instLabel(st.inst).split(' ')[0];",
-     "function quickText(s){const st=S.settings,inst=gmUses(s)?'檔案的樂器':instLabel(st.inst).split(' ')[0];"),
+    ('function setAllInst(v,s=P.song){if(s&&SONG_INST[s.id])S.settings.songInst={...S.settings.songInst,[s.id]:v};else S.settings.inst=v;',
+     "function setAllInst(v,s=P.song){if(s&&s.gm){s.gmUse=v==='gm';if(v==='gm'){P.ensCache=null;UI.instChanged();refreshQuick();UI.fillFull();return}}if(s&&SONG_INST[s.id])S.settings.songInst={...S.settings.songInst,[s.id]:v};else S.settings.inst=v;"),
+    ("function quickText(s){const st=S.settings,inst=instLabel(allInstOf(s)).split(' ')[0];",
+     "function quickText(s){const st=S.settings,inst=gmUses(s)?'檔案的樂器':instLabel(allInstOf(s)).split(' ')[0];"),
     ('prepareScore(parseMidi(b64buf(s.midi)))',
      'prepareScore(parseMidi(b64buf(s.midi),s.gm))'),
     ('function parseMidi(buf){',
@@ -115,8 +114,14 @@ PATCHES = [
      'bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?'),
     ('.filter(x=>x.pt.notes.length);\n  /* four voices',
      '.filter((x,_,a)=>x.pt.notes.length&&(!x.pt.drum||a.every(y=>y.pt.drum)));\n  /* four voices'),
-    ('defaultInst(i){const g=S.settings.inst,e=ensOf(g);',
-     'defaultInst(i){const gs=gmUses(this.song)&&getScore(this.song),gk=gs&&gs.parts[i]&&gmInst(gs.parts[i].gm);if(gk)return gk;const g=S.settings.inst,e=ensOf(g);'),
+    ('defaultInst(i){const g=allInstOf(this.song),e=ensOf(g);',
+     'defaultInst(i){const gs=gmUses(this.song)&&getScore(this.song),gk=gs&&gs.parts[i]&&gmInst(gs.parts[i].gm);if(gk)return gk;const g=allInstOf(this.song),e=ensOf(g);'),
+    # 伴奏聲部（2026-12-26 同步）：和聲詩歌本照軌名認伴奏，唱的時候壓在人聲下面。本機 MIDI 沒有人聲時（管弦樂、鋼琴曲），
+    # 名叫 Flute、Strings 的軌就是主角，不當伴奏，照檔案的音量播；獨立版沒附的伴奏音色（吉他、電鋼琴、爵士鼓）改用鋼琴
+    ('return at(parts[i])&&!parts.every(at)}',
+     'return at(parts[i])&&!parts.every(at)&&(parts.every(p=>p.gm==null)||parts.some(p=>gmSing(p)||GM_VOICE.has(p.gm)))}'),
+    ("backingOf=p=>BACKING.find(b=>b[0].test(p&&p.name||'-'))",
+     "backingOf=p=>BACKING.find(b=>b[0].test(p&&p.name||'-')&&(!b[1]||gmHas(b[1])))"),
     ('partInst(i){return this.pinst[i]?',
      "partInst(i){const sc=this.song&&this.song.gm&&getScore(this.song);if(sc&&sc.parts[i]&&sc.parts[i].drum)return'drums';return this.pinst[i]?"),
     ('const SAMPLE_ENV={choir:{atk:.03,rel:.2},',
@@ -200,38 +205,10 @@ GLOBAL = [
 ]
 
 
-# 上游改版前後的兩種寫法（2026-12-26）：和聲詩歌本讓個別的歌有自己的預設音色，「全部聲部」的音色改由 allInstOf(歌) 決定，
-# 原本寫 S.settings.inst（或 st.inst）的地方跟著改。PATCHES 的原文與改法照這張表換成新寫法，找不到舊寫法時用。
-# 上游那一版合併、這裡也同步過之後，可以把 PATCHES 直接改成新寫法，刪掉這張表
-RENAMED = {
-    "<span class=\"muted small\" id=\"soundSum\">音色：${esc(instLabel(st.inst))}</span>":
-        [("instLabel(st.inst)", "instLabel(allInstOf(P.song))")],
-    '<select id="qinst">${instOptions(st.inst)}': [("instOptions(st.inst", "instOptions(allInstOf(s)")],
-    '<select id="ginst">${instOptions(st.inst)}': [("instOptions(st.inst", "instOptions(allInstOf(P.song)")],
-    "if(e.target.id==='qinst'){setAllInst(e.target.value);return}":
-        [("setAllInst(e.target.value)", "setAllInst(e.target.value,getSong(view().id))")],
-    "function setAllInst(v){S.settings.inst=v;":
-        [("setAllInst(v)", "setAllInst(v,s=P.song)"), ("setAllInst(v,s)", "setAllInst(v,s=P.song)"),
-         ("S.settings.inst=v;", "if(s&&SONG_INST[s.id])S.settings.songInst={...S.settings.songInst,[s.id]:v};else S.settings.inst=v;")],
-    "function quickText(s){const st=S.settings,inst=instLabel(st.inst).split(' ')[0];":
-        [("instLabel(st.inst)", "instLabel(allInstOf(s))")],
-    "defaultInst(i){const g=S.settings.inst,e=ensOf(g);": [("const g=S.settings.inst,", "const g=allInstOf(this.song),")],
-}
-
-
-def renamed(old: str, new: str):
-    """PATCHES 的一處修改換成上游的新寫法。"""
-    for a, b in RENAMED.get(old, []):
-        old, new = old.replace(a, b), new.replace(a, b)
-    return old, new
-
-
 def main(bsg: Path, site: Path):
     src = bsg / "web/static/hymnal"
     js = (src / "js/hymnal.js").read_text(encoding="utf-8")
     for old, new in PATCHES:
-        if old in RENAMED and old not in js:
-            old, new = renamed(old, new)
         n = js.count(old)
         if n != 1:
             sys.exit(f"hymnal.js：找到 {n} 處（應為 1）：{old[:60]}")
