@@ -347,6 +347,7 @@ input[type=range]{height:var(--ctl-md);margin-block:calc(-1 * var(--space-5));cu
 .opt{display:flex;align-items:center;justify-content:space-between;gap:var(--space-5);flex-wrap:wrap}
 /* muted-voices choice right under the voices it acts on; the sound settings fold behind one button below them */
 .opt--inline{margin-top:var(--space-5)}
+.opt--back{margin-block:var(--space-3) var(--space-5)}
 .opt--mine .segsm button{padding-inline:var(--space-4);min-width:var(--ctl-touch)} /* S/A/T/B were 29px wide side by side: the control a rehearsal reaches for first (2026-12-20, backlog #48) */
 .hint--mine{margin:var(--space-2) 0 var(--space-4)}
 .mine-solo{margin:calc(-1 * var(--space-2)) 0 var(--space-4)} /* 只聽我的聲部，緊接在我的聲部說明下面 */

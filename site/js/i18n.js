@@ -128,7 +128,7 @@
         '開始錄音': 'Start recording',
         '重錄': 'Record again',
         '我的聲音': 'My voice',
-        '伴奏': 'Accompaniment',
+        '伴奏': 'Accompaniment', '人聲＋伴奏': 'Voices + accompaniment', '只有人聲': 'Voices only', '只有伴奏': 'Accompaniment only',
         '對齊': 'Alignment',
         '我的聲音早一點': 'My voice earlier',
         '晚一點': 'Later',
