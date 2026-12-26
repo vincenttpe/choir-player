@@ -18,7 +18,7 @@
    went to the sopranos and the Bassi to the basses, so the choir sang the violin line, often an octave over the soprano
    part and far above any choir (Vincent heard "sopranos an octave too high"). A part named as an instrument now plays on
    the strings (else the light piano) when a sung instrument is picked for all parts; a part picked by hand keeps its pick */
-export const INSTR_PART=/violin|violino|viola|cello|bassi\b|contrabass|continuo|organ|piano|orchestra|伴奏|小提琴|中提琴|大提琴|管風琴|鋼琴|guitar|吉他|flute|長笛|strings|弦樂|timpani|定音鼓|brass|銅管|爵士鼓/i;
+export const INSTR_PART=/violin|violino|viola|cello|bassi\b|contrabass|continuo|organ|piano|orchestra|伴奏|小提琴|中提琴|大提琴|管風琴|鋼琴|guitar|吉他|flute|長笛|french horn|法國號|\bharp\b|豎琴|strings|弦樂|timpani|定音鼓|brass|銅管|爵士鼓|saxophone|薩克斯風/i;
 /* a rest this long (s) or longer ends a phrase (phraseNums, lineBreaths); hymnal.js's CHOIR_CAST.gap is this value */
 export const PHRASE_GAP=.6;
 

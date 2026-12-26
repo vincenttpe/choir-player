@@ -174,7 +174,7 @@ const CHOIR={choir:{s:'choir_s',a:'choir_a',t:'choir_t',b:'choir_b'},oo:{s:'oo_s
     choir's. A file whose parts are all called Piano has no accompaniment: those are the voices. A part named Guitar/吉他
    or Flute/長笛 is an accompaniment the same way and always sounds as that instrument (2026-12-25, Vincent「708 能用吉他
    伴奏？」「705有些裝飾音，和過門可以加上長笛？」); 電鋼琴 likewise, and it must be tried before the catch-all 鋼琴 (535) */
- PIANO_PART=/piano|鋼琴|guitar|吉他|flute|長笛|strings|弦樂|timpani|定音鼓|brass|銅管|爵士鼓|organ|管風琴/i,BACKING=[[/爵士鼓/,'jazzkit','爵士鼓'],[/organ|管風琴/i,'organ_soft','管風琴'],[/brass|銅管/i,'brass','銅管'],[/strings|弦樂/i,'strings','弦樂'],[/timpani|定音鼓/i,'timpani','定音鼓'],[/guitar|吉他/i,'guitar','吉他'],[/flute|長笛/i,'flute','長笛'],[/電鋼琴|electric piano/i,'epiano','電鋼琴'],[/./,'','鋼琴']],backingOf=p=>BACKING.find(b=>b[0].test(p&&p.name||'-')&&(!b[1]||gmHas(b[1]))),isPianoPart=(parts,i)=>{const at=p=>PIANO_PART.test(p&&p.name||'');return at(parts[i])&&!parts.every(at)&&(parts.every(p=>p.gm==null)||parts.some(p=>gmSing(p)||GM_VOICE.has(p.gm)))},
+ PIANO_PART=/piano|鋼琴|guitar|吉他|flute|長笛|french horn|法國號|\bharp\b|豎琴|strings|弦樂|timpani|定音鼓|brass|銅管|爵士鼓|organ|管風琴|saxophone|薩克斯風/i,BACKING=[[/爵士鼓/,'jazzkit','爵士鼓'],[/saxophone|薩克斯風/i,'sax','薩克斯風'],[/organ|管風琴/i,'organ_soft','管風琴'],[/brass|銅管/i,'brass','銅管'],[/strings|弦樂/i,'strings','弦樂'],[/timpani|定音鼓/i,'timpani','定音鼓'],[/guitar|吉他/i,'guitar','吉他'],[/flute|長笛/i,'flute','長笛'],[/french horn|法國號/i,'horn','法國號'],[/\bharp\b|豎琴/i,'harp','豎琴'],[/電鋼琴|electric piano/i,'epiano','電鋼琴'],[/./,'','鋼琴']],backingOf=p=>BACKING.find(b=>b[0].test(p&&p.name||'-')&&(!b[1]||gmHas(b[1]))),isPianoPart=(parts,i)=>{const at=p=>PIANO_PART.test(p&&p.name||'');return at(parts[i])&&!parts.every(at)&&(parts.every(p=>p.gm==null)||parts.some(p=>gmSing(p)||GM_VOICE.has(p.gm)))},
  /* a part's section: by its name, else by its place from the top (average pitch).
     A part that is not named S, A, T or B and sits low for its section moves down one (2026-12-16, Vincent:「520 開頭音色失真」
     「524的女聲開始幾個小節音色容易失真」): 520's women's line (A3-A4, average E4) and the one-line melodies of 524, 533 and 701
@@ -399,7 +399,10 @@ const HOLD_MAX_DB=9;
 /* real recordings cover only the instrument's own range (a flute from middle C up, the organ's pedal pipes 24-54).
    A note more than slack semitones outside the recorded keys moves by octaves into them: a bass line played on the
    flute sounds an octave or two up, still the same harmony, instead of a recording slowed to a crawl */
-const RANGE={slack:5},foldInto=(p,ks)=>{if(!ks||!ks.length)return p;while(p<ks[0]-RANGE.slack)p+=12;while(p>ks[ks.length-1]+RANGE.slack)p-=12;return p};
+/* recordings no other note borrows (2026-12-26, Vincent on C01's last flute notes: a pop, and cut off from the notes
+   before). Flute A6 (93) flutters: its fundamental swings by up to 19 dB ten times a second and it is nearly a pure tone, so a G6
+   taken from it broke up next to the F#6 taken from E6 (88). G6 and G#6 now take E6 too. A6 itself still plays it */
+const RANGE={slack:5},foldInto=(p,ks)=>{if(!ks||!ks.length)return p;while(p<ks[0]-RANGE.slack)p+=12;while(p>ks[ks.length-1]+RANGE.slack)p-=12;return p},NO_LEND={flute:[93]},nearKey=(set,ks,w)=>{const no=NO_LEND[set],q=no?ks.filter(x=>x===w||!no.includes(+x)):ks;return(q.length?q:ks).reduce((a,x)=>Math.abs(x-w)<Math.abs(a-w)?x:a)};
 /* bright: these sets were recorded at one velocity, so a soft note was only quieter, never darker. Below full
    velocity the note goes through a low-pass whose cutoff falls with velocity (lo..hi, log scale), never below
    `keys` times the note's own pitch; at full velocity the recording plays untouched */
@@ -636,11 +639,36 @@ function bassUnder(notes,parts){const ib=instrBassOf(parts),voc=parts.map(pt=>!I
    and where the choir rests it plays as written. Counted in bins, one pass over the notes. A guitar's recordings sound
    some 5 dB softer than the piano's at the same written level, so its limit is that much higher (lift, dB; 2026-12-25) */
 /* what a song sounds like until the singer picks something (2026-12-26, Vincent「人聲Default改為嗚」「鋼琴用標準」): C01's voices
-   sing on oo and its written piano plays the full piano. In such a song the all-parts menu is kept with that song
+   sing on oo and its written piano plays the full piano; C03 the same (Vincent「人聲Default 嗚」). In such a song the all-parts menu is kept with that song
    (settings.songInst) and leaves the setting of the other songs alone */
-const SONG_INST={kC01:{voice:'oo',piano:'piano'}},allInstOf=s=>{const d=s&&SONG_INST[s.id];return d?(S.settings.songInst||{})[s.id]||d.voice:S.settings.inst};
-const DRUM_SETS=new Set(['timpani','jazzkit']),KIT={level:1.3,pow:1.2};
-const PIANO_UNDER={db:-5,lift:{guitar:5,strings:4,brass:6,epiano:5},win:1.5,floor:-9,bin:.25};
+const SONG_INST={kC01:{voice:'oo',piano:'piano'},kC03:{voice:'oo',piano:'piano'}},allInstOf=s=>{const d=s&&SONG_INST[s.id];return d?(S.settings.songInst||{})[s.id]||d.voice:S.settings.inst};
+/* a solo wind that sings (text event `sing=1` in its track; C03's saxophone). Until 2026-12-26 every note was the same recording
+   started again from its attack at a level that never moved, and the ending an even ramp; Vincent「薩克斯風不夠自然，音沒問題，
+   主要是表情，和結尾」. Now one player: slurred notes start inside the recording (skip) and slide in from the note before,
+   first long notes are breathed into from just below, long notes bloom, and the tone opens and closes with the loudness
+   (a shelf above f, since the loud recordings are never reached under the voices). A phrase's last note holds, then dies away over
+   up to `tail` s with the vibrato slowing down and the tone darkening, to silence.
+   slow = recordings that dip for a third of a second after the attack: always started past it */
+const SOLO={min:.45,tail:4.5,part:.75,skip:.35,slow:[76],lap:.03,step:.01,f:1500,v:.62,smooth:.8},
+ soloShape=(dur,m)=>{const N=Math.max(3,Math.ceil(dur/SOLO.step)+1),cents=new Float32Array(N),amp=new Float32Array(N),tone=new Float32Array(N),ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x),
+   long=dur>=SOLO.min,r=q=>{const x=Math.sin((m.seed||0)*12.9898+q*78.233)*43758.5453;return x-Math.floor(x)},
+   slide=m.from!=null?Math.max(-90,Math.min(90,(m.from-m.p)*50)):long?-45-25*r(1):0,over=m.from!=null?.05:.11+.05*r(2),
+   wait=Math.min(.3+.2*r(3),dur*.35),deep=long?12+12*Math.min(1,dur/3)+4*r(4):0,hz=5.2+.5*r(5),len=m.last?Math.min(SOLO.tail,dur*SOLO.part):0,lv=(m.v-SOLO.v)*14;
+  let ph=0;for(let i=0;i<N;i++){const t=dur*i/(N-1),x=len?Math.max(0,(t-dur+len)/len):0,d=deep*ease((t-wait)/.8)*(1+.25*x)*(1-.6*ease((x-.75)/.25)),w=Math.sin(ph);ph+=2*Math.PI*hz*(1-.15*x)*dur/(N-1);
+   const body=long?-3*(1-ease(t/Math.min(.9,dur*.4)))-(m.last?0:1.5*ease((t/dur-.6)/.4)):0;
+   cents[i]=slide*(1-ease(t/over))+d*w+(long?2.5*Math.sin(t*1.7+6*r(6)):0)-10*x*x*x;
+   amp[i]=Math.pow(10,(lv+body+.025*d*w-22*Math.pow(x,1.5))/20)*(x>.86?Math.cos((x-.86)/.14*Math.PI/2)**2:1);
+   tone[i]=Math.max(-18,Math.min(6,lv*1.1+body*1.4-15*x))}
+  if(len)amp[N-1]=0;return{cents,amp,tone}},
+ /* which notes a solo slurs into (the pitch they come from) and which end a phrase; asked for every note, so kept per song */
+ soloMarks=new WeakMap(),soloMark=(ns,n)=>{let M=soloMarks.get(ns);if(!M){M=new Map();soloMarks.set(ns,M)}
+  if(!M.has(n)){const L=ns.filter(x=>x.part===n.part).sort((a,b)=>a.s-b.s);L.forEach((x,i)=>{const q=L[i-1],y=L[i+1];M.set(x,{from:q&&x.s-q.e<LEGATO.gap&&q.p!==x.p?q.p:null,last:!y||y.s-x.e>.25})})}return M.get(n)||{from:null,last:false}},
+ /* the limit under the voices is worked out note by note, which threw a solo's notes up and down by 5 dB inside one phrase:
+    here the cut moves slowly instead, and the phrase keeps the shape it was written with */
+ soloLevel=(notes,parts)=>parts.forEach((pt,i)=>{if(!pt.sing)return;const L=notes.filter(n=>n.part===i),R=L.map(n=>20*Math.log10((n.g??velGain(n.v))/velGain(n.v)));
+  L.forEach((n,k)=>{let a=0,w=0;L.forEach((x,j)=>{const d=Math.abs((x.s+x.e-n.s-n.e)/2);if(d<3){const q=(x.e-x.s)*Math.exp(-d/SOLO.smooth);a+=R[j]*q;w+=q}});if(w)n.g=velGain(n.v)*Math.pow(10,a/w/20)})});
+const DRUM_SETS=new Set(['timpani','jazzkit']),KIT={level:1.3,pow:1.2,soft:.6,hz:16000,dark:1.4};
+const PIANO_UNDER={db:-5,lift:{guitar:5,strings:4,brass:6,horn:9,harp:4,epiano:5,sax:7},win:1.5,floor:-9,bin:.25};
 function pianoUnder(notes,parts){const pno=parts.map((p,i)=>isPianoPart(parts,i)&&!DRUM_SETS.has(backingOf(p)[1]));if(!pno.some(Boolean)||!notes.length)return;
  const {db,win,floor,bin}=PIANO_UNDER,mel=melodyOf(parts),lim=Math.pow(10,db/10),fl=Math.pow(10,floor/20),N=Math.ceil(notes.reduce((a,n)=>Math.max(a,n.e),0)/bin)+1,V=new Float64Array(N),B=new Float64Array(N),
   each=(a,b,f)=>{for(let k=Math.max(0,Math.floor(a/bin));k<N&&k*bin<b;k++)f(k,Math.min(b,(k+1)*bin)-Math.max(a,k*bin))};
@@ -650,12 +678,16 @@ function pianoUnder(notes,parts){const pno=parts.map((p,i)=>isPianoPart(parts,i)
 /* section levels (2026-12-25, Vincent「C01 伴奏優化，層次感加強」): pianoUnder holds an accompaniment at one distance under
    the voices and velGain narrows what is left, so a verse written soft and a chorus written loud came out 1-2 dB apart.
    An accompaniment track may carry text events `mix=<dB>`: from there on its notes play that much louder or softer,
-   after the limit. Tracks without them, and the voices, are untouched */
+   after the limit. Tracks without them, and the voices, are untouched.
+   `voices=<dB>` in an accompaniment track does the same to all the voices (2026-12-26, Vincent「強弱可以明顯一點」): they sang
+   every section at one level, which held the quiet ones up. The voices' own tracks stay as they were written */
 const MIX={min:-12,max:4};
-function backingMix(notes,parts){parts.forEach((pt,i)=>{const M=pt.mix;if(!M||!M.length||!isPianoPart(parts,i))return;
+function backingMix(notes,parts){const lift=(i,M)=>{if(!M||!M.length)return;
  for(const n of notes){if(n.part!==i)continue;let db=0;for(const e of M){if(e.t>n.t+1e-6)break;db=e.db}
-  if(db)n.g=(n.g??velGain(n.v))*Math.pow(10,Math.min(MIX.max,Math.max(MIX.min,db))/20)}})}
-function backingUnder(notes,parts){bassUnder(notes,parts);pianoUnder(notes,parts);backingMix(notes,parts)}
+  if(db)n.g=(n.g??velGain(n.v))*Math.pow(10,Math.min(MIX.max,Math.max(MIX.min,db))/20)}};
+ const V=(parts.find((p,i)=>p.voices&&isPianoPart(parts,i))||{}).voices;
+ parts.forEach((pt,i)=>lift(i,isPianoPart(parts,i)?pt.mix:V))}
+function backingUnder(notes,parts){bassUnder(notes,parts);pianoUnder(notes,parts);backingMix(notes,parts);soloLevel(notes,parts)}
 const BASS_DOUBLE={organ:{set:'organ_ped',db:-4},strings:{set:'contrabass',db:-5},cello:{set:'contrabass',db:-5},piano:{set:'piano',db:-9,lo:28}},bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:Infinity;const low=parts.reduce((b,pt,i)=>avg(pt)<avg(parts[b])?i:b,0);return isPianoPart(parts,low)?-1:low};
 /* room: a real church's impulse response (OpenAIR, St. George's Episcopal Church, public domain; 44 KB, made by
    scripts/bin/room_ir.py) replaced the generated noise tail, which sounded grainy (2026-11-21). Until it has loaded,
@@ -1065,8 +1097,8 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    tr=trFor(this.song),insts=this.enabled.map((_,i)=>this.partInst(i)),ask=this.pitchAsk||null,sig=[...insts,tr,lo,hi,!!this.alignOn,LEVELS.rev].join('|'),C=this.need;
   if(C&&C.fl===fl&&C.sig===sig&&C.ask===ask)return C.r;
   const r={},ns=fl.notes,K={},keys=x=>K[x]||(K[x]=this.keysOf(x)),have=new Set(insts.flatMap(setsFor)),at=w=>Math.max(24,Math.min(108,w)),
-   near=(ks,w)=>ks.reduce((a,x)=>Math.abs(x-w)<Math.abs(a-w)?x:a,ks[0]),add=(x,k,len)=>{const q=r[x]||(r[x]={});if(!(q[k]>=len))q[k]=len},
-   hit=(x,p,len,desk)=>{const ks=keys(x);if(!ks.length)return;const w=at(p),k=near(ks,w),o=desk?deskKey(ks,w,k):k;for(const q of new Set([k,o]))add(x,q,len*Math.pow(2,(p-q)/12)*1.01)},
+   add=(x,k,len)=>{const q=r[x]||(r[x]={});if(!(q[k]>=len))q[k]=len},
+   hit=(x,p,len,desk)=>{const ks=keys(x);if(!ks.length)return;const w=at(p),k=nearKey(x,ks,w),o=desk?deskKey(ks,w,k):k;for(const q of new Set([k,o]))add(x,q,len*Math.pow(2,(p-q)/12)*1.01)},
    /* the first layer always (a note plays on it until the others are loaded), the others for the notes loud or soft enough */
    lays=(inst,g,gl,desk)=>{const L=LAYERS[inst],o=new Set([inst]);if(L){if(XFADE[inst]&&xfadeOf(inst,Math.max(g,gl))>0)o.add(L[L.length-1][0]);
     /* the second player of a strings desk picks its layer by strength even where the first one crossfades (the choir's
@@ -1083,13 +1115,13 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(MELISMA.on)ns.forEach((n,i)=>{if(!choir[i]||(n.e-n.s)/hi>MELISMA.max)return;for(const m of end[i]>n.e?[n,{...n,e:end[i]}]:[n]){const x=melNext(ns,m);if(!x||melStop(x,x)||x===n)continue;const j=idx.get(x);if(j<=i)continue;
    link[i].push(j);back[j]=Math.max(back[j],back[i]+1);const a=run[i]||{s:n.s,on:new Set([own[i]])},b=run[j];run[j]={s:Math.min(a.s,b?b.s:Infinity),on:new Set([...a.on,...(b?b.on:[]),own[j]])}}});
   for(let i=ns.length-1;i>=0;i--)for(const j of link[i])fwd[i]=Math.max(fwd[i],fwd[j]+1);
-  ns.forEach((n,i)=>{const b=baseOf(insts[n.part]),p=n.p+tr,inst=choir[i]?own[i]:b,se=SAMPLE_ENV[inst]||{},g0=n.g??velGain(n.v??.8),dur=Math.max(.04,(end[i]-n.s+UNISON.gap)/lo),ext=Math.max(LEGATO.lap,n.jg?n.jg/lo+SUNG_LINE.lap:0),
+  ns.forEach((n,i)=>{const b=baseOf(insts[n.part]),p=n.p+tr,inst=choir[i]?own[i]:b,se=SAMPLE_ENV[inst]||{},g0=n.g??velGain(n.v??.8),dur=Math.max(.04,(end[i]-n.s+UNISON.gap)/lo),ext=Math.max(LEGATO.lap,n.jg?n.jg/lo+SUNG_LINE.lap:0)+(this.song.score&&this.song.score.parts[n.part]&&this.song.score.parts[n.part].sing?SOLO.skip:0),
     ped=se.pedal?(pedalUntil(ns,end[i]>n.e?{...n,e:end[i]}:n)-n.s)/lo:0,held=Math.max(dur+ext,ped,se.ring||0),rel=n.fin&&choir[i]?.09+dur*.1:0,again=choir[i]&&REPEAT.on&&n.rep?REPEAT.len:0,desk=choir[i]?CHOIR_ENS.on:DESK.on&&DESK.sets.has(inst);
    /* the note's own strength, and the unison's */
    for(const g of new Set([g0,g0*(n.bu||1),top[i]])){const gl=n.gl!=null&&n.g?g*n.gl/n.g:g;play(inst,p,g,gl,held+again,rel,desk);
     if(choir[i]&&n.v2&&GLIDE.on)for(const v of n.v2){const k=sung(b,n.part,p,v);if(k!==inst)play(k,p,g,gl,Math.min(dur,GLIDE.len)+ext,rel,desk)}
     const dbl=BASS_DOUBLE[inst];if(dbl&&n.part===this.bass&&p-12>=(dbl.lo??0))play(dbl.set,p-12,g,g,held,0,false)}
-   if(se.pedal&&have.has('piano_rel')){const ks=keys('piano_rel'),w=at(p);if(ks.length){const k=near(ks,w);if(Math.abs(w-k)<=3)add('piano_rel',k,Infinity)}}
+   if(se.pedal&&have.has('piano_rel')){const ks=keys('piano_rel'),w=at(p);if(ks.length){const k=nearKey('piano_rel',ks,w);if(Math.abs(w-k)<=3)add('piano_rel',k,Infinity)}}
    if(back[i]+fwd[i]>MELISMA.min)for(const x of run[i]?run[i].on:[inst])for(const y of[x,x.endsWith('_f')?x.slice(0,-2):x+'_f'])if(SAMPLE_SETS[y])
     hit(y,foldInto(p,keys(y)),(n.s-(run[i]?run[i].s:n.s))/lo+1.3+dur+.15+ext+1.05,false)});
   for(const a of ask||[]){const b=baseOf(insts[a.part]),inst=isChoir(b)?this.choirSec(b,a.part,a.p+tr):b;play(inst,a.p+tr,velGain(PITCH.v),0,a.dur+LEGATO.lap,0,isChoir(b)?CHOIR_ENS.on:DESK.on&&DESK.sets.has(inst));
@@ -1171,7 +1203,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(AF&&document.visibilityState==='hidden'&&(AF.play()||AF.hold()))return;
   if(!this.ensure())return;if(AF&&!this.take){AF.arm();if(AF.play())return}
   if(this.gains.length!==this.enabled.length)this.buildGains();else this.applyPans();
-  if(this.needsSamples().some(k=>!laterSet(k))){if(this.wait)return;const w=this.wait={};toast('正在載入音色…');UI.player();
+  if(this.waits()){if(this.wait)return;const w=this.wait={};toast('正在載入音色…');UI.player();
    this.loadSamples().then(()=>{if(this.wait!==w)return;this.wait=null;if(this.needsSamples().some(k=>!laterSet(k)))toast('音色載入失敗，暫用合成音');this.start()});return}
   this.loadSamples();this.start()},
  /* where "from the top" starts: just before the first note (LEAD_IN) */
@@ -1210,7 +1242,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   /* these notes sound longer than in the song */
   this.syncKeys();const x=this.pitchAt().x;this.pitchAsk=x?[...x.chord.map(n=>({p:n.p,part:n.part,dur:PITCH.chord})),...x.mine.map(n=>({p:n.p,part:n.part,dur:PITCH.mine}))]:null;
   if(this.needsSamples().some(k=>!laterSet(k))){const w=this.wait={};toast('正在載入音色…');UI.player();
-   this.loadSamples().then(()=>{if(this.wait!==w)return;this.wait=null;UI.player();this.givePitch()});return}
+   this.loadSamples(false).then(()=>{if(this.wait!==w)return;this.wait=null;UI.player();this.givePitch()});return}
   this.givePitch()},
  pitchAt(){const L=this.loopSec(),parts=getScore(this.song).parts,p=this.pos,
    sec=L?(p<L.a-1e-4||p>=L.b-1e-4?L.a:p):p<1e-4||p>=this.fl.dur?this.leadIn():p,
@@ -1266,9 +1298,15 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const used=[...new Set(this.enabled.map((_,i)=>this.partInst(i)))].filter(k=>insts.includes(baseOf(k))),
    extra=[...new Set(used.flatMap(setsFor))].filter(k=>SAMPLE_SETS[k]&&(!this.samples[k]||left.has(k))&&laterSet(k)).length;
   return(extra?`真樂器錄音（另有 ${extra} 套力度、輪替錄音會在暫停時補上）`:'全部是真樂器錄音')+(rt?'；'+rt:'')},
- loadSamples(){this.releaseUnused();const need=this.needsSamples();return Promise.all(need.filter(k=>!laterSet(k)).map(k=>this.loadSet(k))).then(()=>{
-  this.loadLater()})},
- /* the extra velocity layers and alternates (several MB to decode on top of the playing song) load only while nothing
+ /* playing waits for every recording this song uses, the soft, loud and alternate ones too (2026-12-26, Vincent「做成音檔的解析度？
+    音色差距較大」): the first play used to start without them, so a standard piano played its soft notes on the brighter medium
+    recordings while the audio file had them all (about 6 dB apart at 4-8 kHz on 101). Only what the song needs is loaded
+    (sampleNeed), so the wait is short. An extra layer that failed does not hold it up again; loadLater tries it at the next pause */
+ waits(){return this.needsSamples().some(k=>!laterSet(k)||!this.sampleFail[k])},
+ async loadSamples(extra=true){this.releaseUnused();await Promise.all(this.needsSamples().filter(k=>!laterSet(k)).map(k=>this.loadSet(k)));
+  if(extra)for(const k of this.needsSamples()){if(this.playing)break;if(laterSet(k)&&!this.sampleFail[k])await this.loadSet(k)}
+  this.loadLater()},
+ /* what loadSamples did not get (a layer that failed, or 給音, which needs only the medium ones) loads only while nothing
     plays: pause, stop, between songs. On an iPhone, decoding them during the first song broke it up (2026-11-21: odd
     overtones on loud notes, notes cut short; the next song was fine). Until they land notes use the medium layer */
  loadLater(){if(this.laterQ)return;const tried=new Set();
@@ -1313,10 +1351,10 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
     play(): wantedSets on a stand-in for P, so P itself is untouched), less those already decoded */
  startSets(s,to=null){const sc=s&&hasScore(s)?getScore(s):null;if(!sc)return[];const n=sc.parts.length,o=Object.create(this),
    m=s===this.song?{enabled:this.enabled,pinst:this.pinst}:this.mixes[s.id],ok=m&&m.enabled.length===n;
-  if(s===this.song)return this.needsSamples().filter(k=>!laterSet(k));
+  if(s===this.song)return this.needsSamples();
   Object.assign(o,{ensCache:null,vNeed:null,need:null,choirFor:undefined,tempo:rateFor(s),samples:{...this.samples},sampleTune:{...this.sampleTune},sampleKeys:{...this.sampleKeys}});
   o.setUp(s,null,ok?{enabled:m.enabled,vol:m.vol||m.enabled.map(()=>1),pinst:m.pinst}:null);if(to)to.plan=o;
-  return o.needsSamples().filter(k=>!laterSet(k))},
+  return o.needsSamples()},
  async prefetch(s){const c=navigator.connection;if(!S.settings.played||!DB.db||(c&&c.saveData)||!window.HymnalAPI)return;
   const to={plan:this};for(const k of this.startSets(s,to)){const v=view();if(v.name!=='song'||v.id!==s.id)return;const ver=verOf(k);if(!ver)continue;
    try{if(byKey(k,ver)){const ks=Object.keys(to.plan.needOf(k)||{}).filter(x=>!PACKS.have.has(PACKS.key(k,ver)+':'+x));if(ks.length)await PACKS.keys(k,ver,ks)}
@@ -1344,11 +1382,13 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    alt=ALT[l0]&&this.samples[ALT[l0]]?ALT[l0]:null,rr=this.rr||(this.rr={}),turn=alt?(rr[l0+':'+want]=!rr[l0+':'+want]):false,
    lay=[turn?alt:l0,l0,inst].find(x=>this.keyIn(x,want,desk));if(!lay)return 0;
   const{k,k0}=this.keyIn(lay,want,desk),b=this.samples[lay][k];if(desk&&desk.distinct&&k===k0)return 0;
+  if(desk&&desk.damp)damp=desk.damp;
   const c=this.ctx,src=c.createBufferSource(),tn=this.tuneOf(lay,k)||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k)/12);
   src.buffer=b;src.offsetSec=tn.offset;src.playbackRate.value=rate;if(desk&&desk.cents)src.detune.value=desk.cents;oscs.push(src);
   const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(desk&&desk.turn?desk.nd:end-when,tn.body,env0):null,env1=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0;
   let env=desk&&(desk.atk||desk.rel)?{...env1,...(desk.atk?{atk:desk.atk}:{}),...(desk.rel?{rel:Math.min(env1.rel,desk.rel)}:{})}:env1;
   if(desk&&desk.end)env={...env,rel:Math.max(env.rel,desk.end)};
+  if(desk&&desk.solo&&(desk.skip||SOLO.slow.includes(k)))src.offsetSec=tn.offset+SOLO.skip;
   if(pace)src.offsetSec=tn.offset+pace.skip;if(desk&&desk.on)src.offsetSec=tn.offset+Math.max(pace?pace.skip:0,(tn.body||0)*desk.on);
   let atk=env.atk,rg=1,rs=0,rf=0;const rp=REPEAT.on&&desk&&desk.rep?REPEAT.at[lay]?.[k]:null,ri=rp?desk.rep%(rp.length/4+1):0;
   if(ri){const q=4*ri-4,body=tn.body||0,at=tn.offset+body+rp[q]+((desk.rep*.618)%1-.5)*REPEAT.wob,len=(end-when+Math.max(.8,5*env.rel))*rate,mx=tn.cut?b.duration-len-.02:tn.loop?tn.loop.end-.1:b.duration-.4-len;
@@ -1380,7 +1420,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  /* the recording a note picks in a set, and if that key is not loaded, the nearest one that is (at most a fifth away).
     null: this set has nothing for it */
  keyIn(lay,want,desk){const set=this.samples[lay],ks=this.sampleKeys[lay]||[];if(!set||!ks.length)return null;
-  const k0=ks.reduce((a,x)=>Math.abs(x-want)<Math.abs(a-want)?x:a,ks[0]),k=desk&&desk.other?deskKey(ks,want,k0):k0;if(set[k])return{k,k0};
+  const k0=nearKey(lay,ks,want),k=desk&&desk.other?deskKey(ks,want,k0):k0;if(set[k])return{k,k0};
   let q=null;for(const x in set)if(q===null||Math.abs(x-k)<Math.abs(q-k))q=+x;return q!==null&&Math.abs(q-k)<=7?{k:q,k0}:null},
  /* the soprano's low notes, syllable to syllable (VOICE_LOW); a note's own pitch decides, whatever key it borrows */
  lowTone(head,lay,p){const q=VOICE_LOW.sets[lay],w=q?(VOICE_LOW.p.find(x=>p<=x[0])||[0,0])[1]:0;if(!w)return head;const c=this.ctx;
@@ -1501,6 +1541,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const nd=n.mo?n.mo.nd:dur,dic0=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,nd):null,dic=n.mo?{...dic0,atk:n.mo.xf}:dic0,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{}),...(n.mo?{turn:n.mo.xf,nd,on:1}:{})}:{},choir=live&&CHOIR_SEC.has(inst)&&(REPEAT.on&&n.rep&&(art.rep=n.rep),true),lq=choir?lineOf(n,S.settings.tempo):0,fin=choir&&SUNG_LINE.on&&n.fin,fq=fin?Math.max(SUNG_LINE.end,lq):0;
   /* SUNG_LINE: `on` = how far into the open voice the note starts, `end` = the release of a last note */
   if(lq&&n.on&&!n.mo){const at=art.atk||.03;art.on=lq;art.atk=at+lq*Math.max(0,SUNG_LINE.atk-at)}if(fin)art.end=(.09+nd*.1)*(1-fq)+Math.min(SUNG_LINE.rel,.12+nd*.35)*fq;
+  const solo=live&&SUSTAIN.has(inst)&&!CHOIR_SEC.has(inst)&&((this.song&&this.song.score&&this.song.score.parts[n.part])||{}).sing?soloMark(this.fl.notes,n):null;
   const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,nd*CHOIR_PACE.lap):LEGATO.lap):fin?fq*Math.min(SUNG_LINE.hold,nd*.15):choir?lineTail(n,S.settings.tempo):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),tv=n.gl!=null&&n.g?v0*n.gl/n.g:v0,vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):live&&se.ring?Math.max(end,when+se.ring):end;
   g.gain.value=0;g.gain.setValueAtTime(0,when);let out=n.mo?n.mo.bus:dest,sw=null;
@@ -1513,6 +1554,10 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(live&&inst==='piano'&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pitchPan(p);pn.connect(out);out=pn}
   /* the turn to the second vowel: this vowel fades out, the next one sings on from the same point of the chain */
   if(fin&&!n.sw&&!n.mo&&dur>.2){const e=c.createGain();e.gain.setValueAtTime(1,when+dur*SUNG_LINE.from);e.gain.linearRampToValueAtTime(Math.pow(10,fq*SUNG_LINE.db/20),when+dur);e.connect(out);out=e}
+  /* a solo wind that sings: its loudness and tone as curves over the note (soloShape); the pitch goes onto the recording below */
+  const shape=solo&&S.settings.expr?soloShape(dur,{...solo,p:n.p,v:n.v??.8,seed:n.s}):null;
+  if(shape){const e=c.createGain(),h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=SOLO.f;e.gain.setValueAtTime(shape.amp[0],when);e.gain.setValueCurveAtTime(shape.amp,when,dur);
+   h.gain.setValueAtTime(shape.tone[0],when);h.gain.setValueCurveAtTime(shape.tone,when,dur);h.connect(e);e.connect(out);out=h}
   const gl=live?(n.mo?(n.mo.path.length?n.mo:null):this.glideOf(n,when,dur,inst,inst0,p)):null,bus=out;
   if(gl){const fg=c.createGain(),cv=new Float32Array(17).map((_,i)=>Math.cos(i/16*Math.PI/2));fg.gain.setValueAtTime(1,when);fg.gain.setValueCurveAtTime(cv,Math.max(when,gl.at[0]),gl.xf);fg.connect(out);out=fg;
    this.voice({...n,vw:gl.path[0],v2:null,cs:null,sw:null,lean:null,rep:0,mo:{bus,path:gl.path.slice(1),at:gl.at.slice(1),xf:gl.xf,vg:hu.vg,nd}},gl.at[0],when+dur-gl.at[0])}
@@ -1527,10 +1572,11 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const strike=(pk,dec,rel)=>{g.gain.linearRampToValueAtTime(pk,when+.004);g.gain.setTargetAtTime(0,when+.004,dec/3);if(rel!=null)g.gain.setTargetAtTime(0,end,rel)};
   const vib=(targets,rate,cents,delay=0)=>{const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=rate;lg.gain.setValueAtTime(0,when);lg.gain.linearRampToValueAtTime(cents,when+delay+.05);lfo.connect(lg);targets.forEach(t=>lg.connect(t.detune));oscs.push(lfo)};
   let stopAt=end+.5;
-  const xl=live&&XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,tv):0;let xg=null,xStop=0;
-  const dk=CHOIR_SEC.has(inst)?CHOIR_ENS:DESK,ens=live&&dk.on&&(dk===CHOIR_ENS||DESK.sets.has(inst)),drift=ens||dic?{...(ens?{cents:cast?cast.cents+(Math.random()*2-1)*CHOIR_CAST.wob:(Math.random()*2-1)*dk.drift}:{}),...art}:null,vm=ens?vel*dk.main:vel;
+  const xl=live&&!shape&&XFADE[inst]?LAYERS[inst][LAYERS[inst].length-1][0]:null,xw=xl&&this.samples[xl]?xfadeOf(inst,tv):0;let xg=null,xStop=0;
+  const dk=CHOIR_SEC.has(inst)?CHOIR_ENS:DESK,ens=live&&dk.on&&(dk===CHOIR_ENS||DESK.sets.has(inst)),drift=shape?{solo:1,skip:solo.from!=null||dur>=SOLO.min,atk:solo.from!=null?.035:dur>=SOLO.min?.07:.012,rel:solo.last?.09:.03,damp:solo.last?end:when+dur+SOLO.lap}:ens||dic?{...(ens?{cents:cast?cast.cents+(Math.random()*2-1)*CHOIR_CAST.wob:(Math.random()*2-1)*dk.drift}:{}),...art}:null,vm=ens?vel*dk.main:vel;
   const sp=live?(xw>0?this.sampleVoice(inst,p,vm*Math.cos(xw*Math.PI/2),when,end,g,oscs,damp,0,drift):this.sampleVoice(inst,p,vm,when,end,g,oscs,damp,XFADE[inst]?0:v0,drift)):0;
   if(sp&&xw>0){xg=c.createGain();xg.gain.value=0;xg.gain.setValueAtTime(0,when);xg.connect(out);xStop=this.sampleVoice(inst,p,vm*Math.sin(xw*Math.PI/2),when,end,xg,oscs,damp,1e9,drift);if(!xStop){xg.disconnect();xg=null}}
+  if(sp&&shape)for(const o of oscs)if(o.playbackRate){const q=o.playbackRate.value;o.playbackRate.setValueAtTime(q*Math.pow(2,shape.cents[0]/1200),when);o.playbackRate.setValueCurveAtTime(shape.cents.map(x=>q*Math.pow(2,x/1200)),when,dur)}
   let eg=null,xe=null,eStop=0,eo=[];if(sp&&ens){const C=CHOIR_CAST,lag=n.mo?0:cast?Math.max(.004,cast.lag+(Math.random()+Math.random()-1)*C.lagNote):Array.isArray(dk.lag)?dk.lag[0]+Math.random()*(dk.lag[1]-dk.lag[0]):Math.random()*dk.lag,
     ec=cast?cast.side+(Math.random()*2-1)*C.wob:(dk.cents[0]+Math.random()*(dk.cents[1]-dk.cents[0]))*(Math.random()<.5?-1:1);eg=c.createGain();eg.gain.value=0;eg.gain.setValueAtTime(0,when);
    /* the second group's own colour (CHOIR_CAST.bright), then the vowel tone like the first group */
@@ -1574,9 +1620,13 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  /* one stroke of the drum kit (2026-12-25, Vincent「可以加上爵士鼓」): the recording of that GM pitch, played through at its
     own pitch whatever the song's key, as loud as the file writes it (the expression curve is for tunes: it would bury the
     hi-hat). A hair of speed and level scatter, so repeated strokes are not one recording over and over. A closed or pedalled
-    hi-hat stops the open one. A pitch the kit does not have makes no sound */
+    hi-hat stops the open one. A pitch the kit does not have makes no sound.
+    There is one recording of each stroke, so a soft one was a hard one turned down. With the text event `touch=1` in the
+    drum track, strokes under KIT.soft also lose their top, more the softer they are (2026-12-26, Vincent「鼓點按表情優化」, C03) */
  kitVoice(n,when,dest){const set=this.samples.jazzkit,b=set&&set[n.p];if(!b)return;const c=this.ctx,src=c.createBufferSource(),g=c.createGain(),off=((this.sampleTune.jazzkit||{})[n.p]||{}).offset||0,rnd=()=>Math.random()*2-1;
-  when=Math.max(c.currentTime,when);src.buffer=b;src.playbackRate.value=1+rnd()*.012;g.gain.value=KIT.level*Math.pow(n.v??.8,KIT.pow)*(1+rnd()*.06);src.connect(g);g.connect(dest);
+  when=Math.max(c.currentTime,when);src.buffer=b;src.playbackRate.value=1+rnd()*.012;g.gain.value=KIT.level*Math.pow(n.v??.8,KIT.pow)*(1+rnd()*.06);const v0=n.v??.8,pt=v0<KIT.soft&&this.song&&this.song.score&&this.song.score.parts[n.part];
+  if(pt&&pt.touch){const lp=c.createBiquadFilter();lp.type='lowpass';lp.Q.value=.5;lp.frequency.value=KIT.hz*Math.pow(v0/KIT.soft,KIT.dark);src.connect(lp);lp.connect(g)}else src.connect(g);
+  g.connect(dest);
   const v={g,oscs:[src],ped:null,xg:null,eg:null,eo:[],rel:null};let stop=when+(b.duration-off)/.98;
   if(n.p===46){const x=this.fl.notes.find(m=>m.part===n.part&&m.s>n.s&&(m.p===42||m.p===44||m.p===46));if(x){const at=when+(x.s-n.s)/S.settings.tempo;g.gain.setValueAtTime(g.gain.value,at);g.gain.setTargetAtTime(0,at,.02);stop=Math.min(stop,at+.15)}}
   src.start(when,off);src.stop(stop);this.voices.add(v);src.onended=()=>{this.voices.delete(v);try{g.disconnect()}catch(e){}}},
@@ -1621,7 +1671,7 @@ function loop(){if(rafOn)return;rafOn=true;const f=()=>{UI.progress();Score.play
 function mixOf(s){const ps=getScore(s).parts,n=ps.length,m=P.mixes[s.id],x=m&&m.enabled.length===n?m:{enabled:Array(n).fill(true),vol:Array(n).fill(1),pinst:Array(n).fill('')},b=P.back?backSplit(ps):null;
  return b&&backIs(b,x.enabled)?{...x,enabled:backOn(b,P.back)}:x}
 if(HA)AF=HA.attach({P,S,melNext,pedalUntil,getScore:s=>getScore(s),getSong:id=>getSong(id),hasScore:s=>hasScore(s),trFor:s=>trFor(s),rateFor:s=>rateFor(s),mixOf,roomKey:()=>roomKey(),
- laterSet:k=>laterSet(k),wetNow:()=>reverbWet(S.settings.reverb),media:()=>media(),loop:()=>loop(),player:()=>UI.player(),changed:()=>UI.bgStatus()});
+ wetNow:()=>reverbWet(S.settings.reverb),media:()=>media(),loop:()=>loop(),player:()=>UI.player(),changed:()=>UI.bgStatus()});
 if(AF&&!AF.ok)AF=null;
 if(HR)REC=HR.attach({P,S,sheet:h=>sheet(h),closeSheet:()=>closeSheet(),titleOf:s=>titleOf(s),save:()=>save.st(),fmt:t=>fmt(t)});
 if(HTN&&HR)TUNE=HTN.attach({P,S,dock:$('#dock'),mic:HR.micOf(P),closeIcon:IC.x,save:()=>save.st(),tr:()=>trFor(P.song),
@@ -1694,7 +1744,7 @@ function parseMidi(buf,gm){
    if(st<0x80)st=rs;else{p++;if(st<0xF0)rs=st}
    if(st===0xFF){const type=u8[p++],l=vlq();
     if(type===3&&!tr.name)tr.name=decodeText(u8.slice(p,p+l)).trim();
-    else if(type===1){const s=decodeText(u8.slice(p,p+l)),x=/^lag=(\d{1,2})$/.exec(s),v=/^vowel=(\w+)$/.exec(s);const mx=/^mix=(-?\d{1,2}(?:\.\d)?)$/.exec(s);if(mx)(tr.mix=tr.mix||[]).push({tick,db:+mx[1]});const sg=/^swing=(\d{2})$/.exec(s);if(sg&&+sg[1]>50&&+sg[1]<=75)swing=+sg[1]/100;if(x)tr.lag=+x[1];if(v&&CHOIR_VOWELS.includes(v[1]))tr.vowel=v[1]}
+    else if(type===1){const s=decodeText(u8.slice(p,p+l)),x=/^lag=(\d{1,2})$/.exec(s),v=/^vowel=(\w+)$/.exec(s);const mx=/^mix=(-?\d{1,2}(?:\.\d)?)$/.exec(s);if(mx)(tr.mix=tr.mix||[]).push({tick,db:+mx[1]});const vx=/^voices=(-?\d{1,2}(?:\.\d)?)$/.exec(s);if(vx)(tr.voices=tr.voices||[]).push({tick,db:+vx[1]});if(s==='touch=1')tr.touch=1;if(s==='sing=1')tr.sing=1;const sg=/^swing=(\d{2})$/.exec(s);if(sg&&+sg[1]>50&&+sg[1]<=75)swing=+sg[1]/100;if(x)tr.lag=+x[1];if(v&&CHOIR_VOWELS.includes(v[1]))tr.vowel=v[1]}
     else if(type===6){if(decodeText(u8.slice(p,p+l))==='hemiola')hemi.push(tick)}
     else if(type===5)(tr.lyr||(tr.lyr={}))[tick]=decodeText(u8.slice(p,p+l));
     else if(type===0x51)tempos.push({tick,us:(u8[p]<<16)|(u8[p+1]<<8)|u8[p+2]});
@@ -1721,7 +1771,7 @@ function parseMidi(buf,gm){
   chs.forEach(k=>{const g=gm?gp[k]:null,c=g?g.ch:+k,multi=!!g&&g.pg!=null&&chs.some(x=>x!==k&&gp[x].ch===c);parts.push({name:tr.name?(nch>1?tr.name+' '+(c+1):tr.name)+(multi?`（音色 ${g.pg+1}）`:''):'',
    ...(g?(c===9?{drum:true}:g.pg!=null?{gm:g.pg}:{}):{}),
    notes:withVowels(by[k].sort((a,b)=>a.t0-b.t0||b.p-a.p),tr.lyr).map(n=>({t:n.t0/div,d:Math.max(.05,(n.t1-n.t0)/div),p:n.p,v:n.v/127,...(n.vw||tr.vowel?{vw:n.vw||tr.vowel}:{}),...(n.lb!=null?{lb:n.lb}:{}),...(n.st?{st:n.st}:{}),...(n.cs?{cs:n.cs}:{})})),
-   ...(tr.lag?{lag:tr.lag}:{}),...(tr.mix?{mix:tr.mix.map(e=>({t:e.tick/div,db:e.db}))}:{}),
+   ...(tr.lag?{lag:tr.lag}:{}),...(tr.mix?{mix:tr.mix.map(e=>({t:e.tick/div,db:e.db}))}:{}),...(tr.voices?{voices:tr.voices.map(e=>({t:e.tick/div,db:e.db}))}:{}),...(tr.touch?{touch:1}:{}),...(tr.sing?{sing:1}:{}),
    ...(tr.cc[c]?{cc11:tr.cc[c].map(e=>({t:e.tick/div,v:e.v}))}:{})})})});
  if(!parts.length)throw new Error('這個 MIDI 檔裡沒有音符');
  parts.forEach((pt,i)=>{if(!pt.name||/^(instrument|track)\s*\d*$/i.test(pt.name))pt.name=pt.drum?'打擊樂':'聲部 '+(i+1)});
@@ -2884,7 +2934,7 @@ const UI={full:false,
   this.bindParts();this.progress()},
  /* a new instrument whose recordings are not here yet: playing stops where it is, loads and goes on from the same
     beat (play() waits for them), instead of carrying on with the synth in the meantime */
- instChanged(){if(P.needsSamples().some(k=>!laterSet(k))){if(P.playing||P.wait){P.halt();P.play()}else{if(!P.ensure())return;toast('正在載入音色…');P.loadSamples().then(()=>toast('音色已載入'))}}else P.restart()},
+ instChanged(){if(P.waits()){if(P.playing||P.wait){P.halt();P.play()}else{if(!P.ensure())return;toast('正在載入音色…');P.loadSamples().then(()=>toast('音色已載入'))}}else P.restart()},
  bindParts(){const box=$('#parts');if(!box)return;let timer=null,long=false;
   box.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-part]');if(!b)return;long=false;clearTimeout(timer);
    timer=setTimeout(()=>{long=true;const i=+b.dataset.part;P.pickParts(P.enabled.map((_,j)=>j===i));toast('只聽：'+getScore(P.song).parts[i].name);this.refreshParts()},480)});
