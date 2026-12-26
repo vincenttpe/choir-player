@@ -251,6 +251,7 @@ export function attach(E) {
             if (!M.able()) { say('這個瀏覽器不能錄音，請改用 Safari（iPhone）或 Chrome 開啟'); return; }
             if (P.active()) P.pause();
             show('ask'); say('請允許使用麥克風'); take = buf = null;
+            levels();   // 重錄：重聽時關小的伴奏先放回來，不然這次聽不到伴奏與預備拍
             try {
                 const got = await M.start(d => { if (tape) tape.add(d.at, d.pcm); }, () => alive() && mode === 'ask');
                 if (!got) return;

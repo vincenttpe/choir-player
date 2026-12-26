@@ -185,9 +185,9 @@ export function attach(E) {
     const ids = new WeakMap();
     let nid = 0;
     const scoreId = sc => { if (!ids.has(sc)) ids.set(sc, ++nid); return ids.get(sc); };
-    /** 會影響聲音的每一樣設定；和音檔的不同，那個檔就不能用 */
+    /** 會影響聲音的每一樣設定；和音檔的不同，那個檔就不能用。有伴奏的歌各記各的音色（songInst），不在 inst 裡 */
     const keyOf = (song, tempo, mix, what, vol = st().volume ?? .85) => JSON.stringify([song.id, scoreId(E.getScore(song)), E.trFor(song), tempo,
-        mix.enabled, mix.vol, mix.pinst, what, st().inst, !!st().soft, P.back, !!st().expr, st().interp || '', st().mine || '', st().reverb ?? null, E.roomKey(), vol]);
+        mix.enabled, mix.vol, mix.pinst, what, st().inst, (st().songInst || {})[song.id] || '', !!st().soft, P.back, !!st().expr, st().interp || '', st().mine || '', st().reverb ?? null, E.roomKey(), vol]);
     /** 正在用的這首要算哪一段：有反覆就是那一段 */
     const whatNow = () => { const L = P.loopSec(); return L ? { a: L.a, b: L.b, count: st().countLoop ? +st().countIn || 0 : 0 } : null; };
     /** 逐輪加速還沒到頂時，檔案做的是頂點（使用者設定）的速度：每一輪各做一個太耗電，鎖定螢幕後也沒辦法換檔 */
@@ -200,7 +200,7 @@ export function attach(E) {
         Object.assign(o, { ctx: null, master: null, room: null, send: null, wet: null, cv: null, wl: null, res: null, gains: [], voices: new Set(), merged: new WeakSet(),
             melCov: {}, rr: {}, ensCache: null, vNeed: null, need: null, loopC: null, choirFor: undefined, pitching: false, wait: null, playing: false, file: null, roomLoading: {},
             samples: { ...P.samples }, sampleTune: { ...P.sampleTune }, sampleKeys: { ...P.sampleKeys }, sampleEff: { ...P.sampleEff }, vowelAligned: { ...P.vowelAligned },
-            sampleFail: {}, samplesLoading: {}, take: null });
+            sampleFail: {}, samplesLoading: {}, take: null, back: P.back });
         const mix = mine ? { enabled: P.enabled.slice(), vol: P.vol.slice(), pinst: P.pinst.slice() } : E.mixOf(song);
         o.setUp(song, mine ? P.fl : null, mix);
         o.tempo = mine ? rateNow() : E.rateFor(song);
