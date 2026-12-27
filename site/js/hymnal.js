@@ -216,6 +216,13 @@ const VOWEL_LEVEL={ee_s:2,eh_s:1,oh_s:1,oo_s:-1.5,oo_a:-2.5,oo_t:-1.5,eh_b:-1.5,
   if(db){const k=c.createGain();k.gain.value=Math.pow(10,db/20);k.connect(head);head=k}
   if(w>0&&q[0]){const b=c.createBiquadFilter();b.type='highshelf';b.frequency.value=VOWEL_FQ.shelf;b.gain.value=q[0]*w;b.connect(head);head=b}
   return head};
+/* the choir on a plain oo (2026-12-27, Vincent「嗚聲優化，更自然」). It has no words, so nothing of the words shapes it: the
+   consonants (DICTION) gave a syllable on b p d t g k a 12 ms attack, a hard edge with no consonant to go with it. A note
+   joined to the one before takes `atk` s to come in. And it was one tone at every loudness: singers open the vowel as they
+   sing out, so from velocity gain `from` to `to` a high shelf at `f` rises to `db` (softer than that, CHOIR_SOFT). */
+const OO={atk:.09,from:.8,to:1.1,f:900,db:2},
+ ooTone=(c,tv,to)=>{const w=Math.max(0,Math.min(1,(tv-OO.from)/(OO.to-OO.from)));if(!w)return to;
+  const b=c.createBiquadFilter();b.type='highshelf';b.frequency.value=OO.f;b.gain.value=OO.db*w;b.connect(to);return b};
 /* fast notes (2026-12-15, Vincent: "at a quicker tempo the voices need a different ADSR, or it turns to mush"): each
    singer's own breath onset in these recordings takes 0.15-0.6 s to reach full voice (median 0.4 s to -3 dB, measured
    over every key), and the 0.18 s release and 0.08 s legato overlap stack on top, so a run of eighth notes never
@@ -303,10 +310,10 @@ const RUN_EQ={f:[500,900,1500,2400,3700],q:1.1,sets:{choir_s:{58:[-0.4,0.3,-0.2,
   oh_a:{56:[-1.1,3,1.2,-4.3,0.9],58:[-0.9,0.5,1.8,-1.6,-0.4],60:[-3,-1.6,1.3,1.6,2],62:[0.9,0.1,-2.8,4.7,-3],64:[1.2,0.2,1.7,-2.6,-1.1],66:[1.4,-1.6,-1.1,0.1,1.9],68:[-0.8,-0.2,1,1.7,-2.3],70:[-0.9,1.8,2.2,-1.5,-2.7],72:[0.6,-2.3,2.7,-0.9,-0.2],74:[0.9,-0.7,-1.9,1.5,0.6],76:[-0.5,0.9,-3,-0.4,4.2],78:[1.9,2.1,-5.1,-0.7,2.9]},
   oh_t:{46:[-0.3,4.2,-1.5,-3.6,1.3],48:[-2.2,1.3,2.5,-0.9,-1.5],50:[1.6,-2,0,1.3,-0.9],52:[-0.8,0,-0.5,-0.1,1.6],54:[-1.5,1.1,-0.7,0.5,0.8],56:[-0.4,-0.1,1.9,-1,-0.7],58:[0.1,-0.7,2.3,-1.1,-1.1],60:[-0.7,-1.3,-0.8,3.2,-0.3],62:[2.2,-2,-2.3,2.2,0.3],64:[-1.4,1.6,1.1,-4.5,3.8],66:[-0,-0.2,0.7,-0.2,-0.5],68:[2.6,-0.4,-1.4,0.5,-1.5],70:[1.7,0.6,-3.2,3.6,-2.8]},
   oh_b:{34:[3.8,-3.3,0,0.1,0.2],36:[2.6,-2.5,-0.2,3.3,-3.7],38:[0.2,2.5,-4.2,1.5,0.2],40:[0,0.8,-1,1.9,-2.3],42:[-1.5,2.8,-2.8,-1.7,4.2],44:[-0.7,3,-0.4,-3.7,2],46:[-1.4,1.3,1.6,-3.2,1.9],48:[-0.2,-1.9,4.4,-0.1,-3.3],50:[-3.6,-1.3,1.9,2.6,0.2],52:[1.8,-1.5,0.9,-1.8,0.9],54:[-0.5,0.3,-0.3,0.4,0.1],56:[-1.1,0,3.3,-0.9,-2.2],58:[1.2,0,-0.6,-1.1,0.7],60:[0.1,-2.6,-0.6,4.3,-1.2],62:[1.5,-0.6,-2.7,3,-1.3],64:[1.1,1.2,-1.3,-4.1,4.1]},
-  oo_s:{58:[-0.1,1.8,-0.1,-1,-0.8],60:[1.9,0.1,1.4,-2.8,-1],62:[2.1,0.2,-0.9,-2.3,1.3],64:[-3.4,-0.4,1.6,2.4,-0.5],66:[-2.4,1.7,-0.3,-1.6,3.5],68:[0.5,-2.3,1.5,3.7,-4.2],70:[-0.2,2.2,-0.6,-0.1,-2.1],72:[-1.8,-0.3,3,0.7,-2.5],74:[0.2,-0.9,-0,-0,1.1],76:[0.7,-2.5,-0.5,1.3,1.7],78:[-0,-0.7,-2.8,0.3,4.6],80:[1.8,0.8,-1.6,-0.2,-0.8],82:[3.4,2.3,-2.1,-2.8,-0.7]},
-  oo_a:{56:[-0.1,3.2,0.8,-2.5,-2.4],58:[0.7,-1.9,0,-1.1,2.9],60:[-2.8,-0.3,1.6,0.7,0.8],62:[2.2,-1.7,-2,3.3,-1.2],64:[-0.1,2.2,1.1,-2.3,-1.5],66:[-2.8,-0.3,1,0.2,2.1],68:[0.8,0.3,-1.3,1.9,-1.9],70:[-0.1,1.6,2,-2.9,-1.4],72:[-0.8,-1.3,2.7,-0.7,-0],74:[0.9,-1.4,-1,3.9,-2.5],76:[1,0.1,-2,-1.7,3.5],78:[2.4,0.4,-5.1,0.1,3.5]},
-  oo_t:{46:[4.1,1,-1.9,-2.5,-0.8],48:[-2.6,0.9,0.4,-0.1,1.8],50:[0.1,-0.1,0.8,0.3,-1.5],52:[-0.6,-1.9,0.5,1,1.4],54:[-0.5,1,-1.4,1.2,0.2],56:[-2.3,1.5,2.1,0.1,-2.3],58:[1.5,1,-1.4,-2.7,2.1],60:[0.6,-0.3,0.6,-0.6,-0.7],62:[-1,0.3,-0.4,0.6,0.4],64:[0.1,-0.6,1.1,-2.8,2.9],66:[-0.5,-1.8,2.6,0.6,-1.3],68:[2.2,-0.9,-1,1.5,-2.2],70:[1.1,0.4,-4.9,5,-1.3]},
-  oo_b:{34:[2.9,-3.9,2.4,-0.5,-0.6],36:[2.8,-1.2,0.4,0.8,-3.3],38:[-1,2,-3.2,3.2,-1],40:[0.8,1.4,-0.6,0.7,-3.4],42:[-2.9,2,-3.5,1.3,4.3],44:[1.2,1.1,-1.5,-2.2,1.7],46:[-2.4,1.8,0.5,-2.5,3.3],48:[-0.2,-3.3,4.2,-0.8,-0.2],50:[-1.5,-1.2,2.6,1.8,-2.7],52:[2.3,-0.5,-1,-1.6,1.4],54:[-0.4,0.8,-0.2,0.1,-0],56:[-1.5,0.5,2.2,-1.1,-0.3],58:[0,-0.1,-2,0.3,2.5],60:[0.9,-0.1,1,0.3,-2.9],62:[0.9,-1,0,1.7,-2.3],64:[0.4,-0.6,-0.9,-0.7,2.7]}}};
+  oo_s:{58:[0.1,1.4,0.2,-1,-0.9],60:[0.2,0.1,0.7,-1.6,0.8],62:[1,0.5,0.4,-2.1,0],64:[-2.3,-0,0.3,1.5,0.6],66:[-1.6,0.5,0,-1.2,3],68:[0,-1.5,2,2.3,-3.9],70:[0.5,1.3,-0.5,1.3,-3.5],72:[-0,-0.4,1.6,0.2,-2.1],74:[0.2,-1,-0.1,0.5,0.9],76:[0.3,-0.7,-0.6,-1.3,2.9],78:[-0.9,-1.1,-2,1.3,3.9],80:[1.1,0.4,-1.3,0.6,-0.9],82:[3.2,2.2,-1.7,-2.7,-1]},
+  oo_a:{56:[0.3,2.4,0.5,-1.8,-2.2],58:[-0.9,-1.1,-0.1,-0.2,2.9],60:[-2.1,-0.5,1,0.1,1.9],62:[0.9,-1,-0.1,1.4,-1.1],64:[0.7,1.3,0.6,-1,-2.4],66:[-2.6,0.1,0.4,0.2,2.2],68:[0.9,-0.3,-0.2,1.5,-2.3],70:[1.5,0.8,0.1,-1.2,-1.9],72:[-0.3,-0.8,2.5,-1.5,-0],74:[0.1,-1.2,-0.6,3.2,-1.6],76:[0.8,1,-2.1,-2.6,3.8],78:[1.2,0.2,-4.3,1.3,2.6]},
+  oo_t:{46:[2.9,0.8,-1,-1.8,-1.2],48:[-2.2,0.6,-0.3,0.3,2.2],50:[0.2,0.2,1,0.2,-2.1],52:[-1.2,-0.9,0.5,0.2,1.7],54:[0.1,0.3,-0.8,0.4,0.3],56:[-1.5,1.1,1.2,0.4,-1.8],58:[0.1,0.9,-1,-1.7,2.2],60:[1.4,-0.5,0.5,-0.7,-1],62:[-0.5,-0,-0.7,1.1,0.2],64:[0,-0.2,0,-2.3,3.2],66:[-0.4,-2,3.6,-0.4,-1.4],68:[0.8,-0.6,0,1.8,-2.7],70:[2.4,0.5,-5.6,4.1,-1]},
+  oo_b:{34:[2.2,-3.1,1.7,-0.7,0.4],36:[1.8,-1,0.6,1,-2.9],38:[0.2,1.5,-2.9,2.1,-0.8],40:[0.1,1.3,-1.2,1.4,-2.4],42:[-0.8,2,-1.8,-0,0.8],44:[0.2,0.8,-1.2,-1,1.5],46:[-2,1,0,-2,3.9],48:[-1,-2.1,2.9,-0.3,0.4],50:[-0.7,-0.4,1.7,1,-2.4],52:[0.9,-0.8,0.2,-1.8,2],54:[-0.4,0.1,0.1,0.2,0.3],56:[-0.8,0.2,1.4,-0.8,-0.1],58:[0.6,0.6,-1.9,0.2,0.8],60:[0.8,-0.9,1.3,0.6,-2.6],62:[0.2,-0.7,0.6,1.5,-2.3],64:[0.7,-0.2,-1.4,-1.2,3.1]}}};
 /* repeated notes (2026-12-24, Vincent「同音重複：詩班連唱同一個音時聽起來有點機械」). There is one recording per key and vowel, so a
    part singing the same note again replayed the same second of audio. The second and third time now start further into that
    same recording (another moment of the vibrato and of the singers against each other), the next one from the front again.
@@ -335,10 +342,10 @@ const REPEAT={on:true,gap:.6,wob:.1,len:1.85,f:[700,1000,1400,2000,2800],open:.3
   oh_b:{52:[.9,0,-2,.3,1.7,0,-2,-.5],54:[.4,4,-1,.6,1.4,0,0,-.4],56:[.6,0,0,-.8,1.1,0,0,-1.3],58:[.4,0,0,.8,1.4,0,0,1.1],60:[1.1,0,0,-1,1.6,0,0,.7],62:[.4,1,-4,1,1.6,1,-5,.6]},
   oh_s:{62:[.7,0,0,.6,1.4,0,0,.3],64:[.7,0,0,-.8,1.3,1,-5,1.3],66:[.6,0,0,-.3,1.1,0,0,-.1],68:[1.2,1,-8,.2,1.7,2,-4,-1.2],70:[.7,0,0,-1.2,1.3,3,-1,0],72:[.5,0,-3,-.2,1.6,0,-7,1.4],74:[1,3,-9,-.7,1.7,3,-7,.2],76:[.4,0,0,-.3,1.2,0,0,-.6],78:[.6,3,-5,-1.1,1.5,3,-1,.7],80:[.4,0,0,-2.6,1.2,0,0,.6],82:[.4,4,-6,.8,1,4,-3,-1.2]},
   oh_t:{48:[.4,2,-6,-1.1,1.4,1,-8,.1],52:[.8,0,-5,.6,1.5,0,0,-.4],54:[.4,0,0,-.6,.9,1,-2,-.4],56:[.6,0,-2,.1,1.4,0,0,0],60:[.5,0,0,1.9,1.7,0,0,0],62:[.4,0,0,.1,.9,0,0,-.4],64:[.7,2,-14,0],70:[.5,2,-7,-.8,1.1,1,-8,1]},
-  oo_a:{56:[.6,0,0,-5,1.3,0,0,-2.2],64:[.5,1,-4,.8,1.4,2,-4,-.4],66:[.7,0,0,.5,1.4,0,0,1.6],68:[.8,1,-3,2.5,1.4,0,0,1.7],70:[1,0,0,.7,1.6,0,0,.1],72:[.7,0,-10,.3,1.3,0,-6,1.4],74:[.4,3,-14,1.4,1.3,3,-12,1.1],76:[1.2,4,-1,0,1.7,2,-5,-.2],78:[1.2,1,-2,-.4,1.7,2,-4,-.8]},
-  oo_b:{38:[.6,1,-2,.2,1.3,0,-2,-.2],50:[.6,1,-9,.7],52:[.9,0,0,-.6,1.7,0,0,0],54:[.6,0,0,1.1,1.2,0,0,.1],56:[.6,2,-3,-.2,1.5,4,-2,.1],58:[.5,0,-8,-.3,1.2,0,-5,-.3],60:[1.2,2,-5,-1,1.7,2,-4,.3],62:[.4,0,0,0,1,0,0,.5],64:[.8,0,0,-1.2,1.7,0,-3,.8]},
-  oo_s:{58:[.4,0,0,.8,1.5,0,0,1.3],60:[.4,2,-4,1,1.4,2,-6,1.9],62:[.5,0,-3,-.1,1.3,0,0,-.3],64:[.7,0,0,-.9,1.3,4,-2,.2],66:[.5,1,-3,-.4,1.2,0,0,-.2],68:[.4,4,-1,1,1.1,0,-3,.4],70:[.7,0,-2,-.3,1.7,0,0,.2],72:[1.1,2,-14,1.3,1.6,2,-14,-.9],74:[.5,2,-12,.3,1.1,1,-14,.4],76:[.5,0,-7,1,1.3,2,-2,-1.5],78:[.6,3,-2,1.5,1.3,3,-5,.9],80:[.6,0,0,1.2,1.7,0,0,-.5],82:[.7,0,0,-.5,1.5,1,-1,-.8]},
-  oo_t:{50:[1.2,0,-2,2.2,1.7,0,0,2.1],52:[.6,0,-4,-.2,1.1,0,-4,-1],54:[.5,0,0,.5,1.3,0,0,.1],56:[.6,0,0,.2,1.5,1,-1,-.2],58:[.6,2,-2,-1.4,1.5,2,-7,.6],60:[.6,0,-4,-.6,1.2,2,-5,-1.2],62:[.7,0,0,-.2,1.7,0,-4,-.1],64:[.5,0,0,.2,1.5,0,-4,.9],66:[.6,0,0,-.2,1.2,0,0,-.8],68:[1.1,1,-1,.9],70:[1.1,1,-6,3.6,1.7,0,-9,2]}}};
+  oo_a:{56:[0.5,0,0,-1.7,1.5,0,0,-2.2],58:[0.4,0,0,-0.6,1.3,0,0,-1.6],60:[0.4,0,0,-1.2,1.3,0,0,-1.7],62:[0.4,0,-3,-0.3,1.5,0,-5,0],64:[0.4,0,0,-0.1,1.4,0,0,-0.3],66:[0.5,0,0,-1,1.7,0,0,-0.3],68:[0.9,0,0,0.1,1.7,0,0,0.2],70:[1.1,0,0,0,1.7,0,0,0.3],72:[1.1,2,-4,-0.8,1.6,2,-4,-0.3],74:[1.1,2,-11,0.8,1.6,3,-11,0.1],76:[0.8,0,-1,0.1,1.4,0,0,-0.5],78:[1,0,-1,0,1.7,0,0,-0.7]},
+  oo_b:{34:[0.7,0,0,-1.3,1.2,0,0,-1.3],36:[1.1,0,0,-1,1.7,0,0,-1.1],38:[1,0,0,-0.9,1.5,0,0,-0.9],40:[1.7,0,0,-1.1],50:[0.7,0,-2,0.6,1.2,0,0,-0.1],52:[0.6,0,0,0.4,1.2,0,0,0.2],54:[0.5,1,-1,1,1.2,0,0,0.3],56:[0.7,0,0,0.4,1.4,0,0,0.4],58:[0.8,2,-1,0.1,1.3,0,0,-0.3],60:[0.5,0,0,-1.2,1.2,0,0,-0.7],62:[0.4,0,0,0.1,1.7,0,0,0],64:[0.8,0,0,-0.4,1.7,0,0,-0.1]},
+  oo_s:{58:[0.8,0,0,0.5,1.4,0,0,-0.2],60:[0.4,0,-1,-0.1,1.4,0,-2,0.2],62:[0.7,0,-2,0.4,1.3,0,0,0.4],64:[1,3,-1,0.4,1.5,0,0,-0.2],66:[0.5,0,0,-0.2,1.3,0,-1,0.5],68:[0.5,0,0,0,1.5,0,0,-0.1],70:[1.2,2,-1,0,1.7,0,0,-0.3],72:[1.1,1,-6,0.9,1.7,1,-4,0.6],74:[0.6,1,-3,0.1,1.6,1,-4,0.1],76:[0.5,1,-1,-0.3,1.2,0,0,-0.4],78:[0.6,0,0,0.4,1.3,0,0,0.6],80:[1.2,1,-1,0.1,1.7,0,0,-0.1],82:[0.8,0,0,-0.2,1.5,1,-2,0.4]},
+  oo_t:{46:[0.9,0,0,-0.8,1.4,0,0,-0.3],50:[0.7,0,0,0.7,1.3,0,0,0.5],52:[0.7,0,0,-0.8,1.7,0,0,-0.4],54:[0.5,0,0,-0.1,1.1,0,0,-0.1],56:[0.4,0,0,0,1.4,0,0,-0.3],58:[0.4,0,0,-0.7,1.5,0,0,0],60:[0.4,0,0,0.3,1.3,0,0,0.1],62:[0.5,0,0,0.1,1.6,0,0,-0.6],64:[1.2,0,0,-0.3,1.7,0,0,-0.2],66:[0.4,0,-1,0.3,1.2,0,0,-0.2],68:[0.4,0,-2,0.6,1.2,0,0,0.1],70:[1,0,0,0.7,1.7,0,0,0.1]}}};
 /* sung or declaimed (2026-12-22, Vincent「尾音還是會像是短促音」, then of Hallelujah「容易感覺較弱，是不是也要將真正速度考慮進去」). The oratorio's MIDI
    holds a syllable for 90% of its time; every syllable then started from the breath again (a 4 dB hole), and the last note
    before a rest stood at full voice and stopped. On a long line the vowel now fills the gap (`join`, plus `lap` s), the
@@ -389,8 +396,8 @@ const INST_TRIM_DB={epiano:-3,organ:-2.5,organ_soft:-1,harp:-2.5,choir:-2,string
    2026-12-15: the recordings were levelled (full voice within 0.12 s, no slow swells), so the 0.3 s level the sample
    tuner normalises on rose and every section came out 2-4 dB quieter (rendered per part: S -2.3, A -3.4, T -2.7,
    B -3.9); the trims give it back. oo is estimated from the same change in its files */
-for(const s of CHOIR_SEC)SAMPLE_ENV[s]={atk:.03,rel:.18};
-Object.assign(INST_TRIM_DB,{choir_s:-1.5,choir_a:-2,choir_t:-2.5,choir_b:-1.5,oo_s:1,oo_a:1,oo_t:0,oo_b:-2.5});
+for(const s of CHOIR_SEC)SAMPLE_ENV[s]=s.startsWith('oo_')?{atk:.07,rel:.22}:{atk:.03,rel:.18};
+Object.assign(INST_TRIM_DB,{choir_s:-1.5,choir_a:-2,choir_t:-2.5,choir_b:-1.5,oo_s:2,oo_a:1.5,oo_t:1,oo_b:-1.5});
 /* the vowel sets start from their section's ah trim (each set is already levelled by sample-tune) */
 for(const v of ['ee','eh','oh'])for(const x of CHOIR_ORDER)if(INST_TRIM_DB[v+'_'+x]==null)INST_TRIM_DB[v+'_'+x]=INST_TRIM_DB['choir_'+x];
 /* hold (piano only): dB per second the level is lifted while a key is held, up to HOLD_MAX_DB. Piano recordings
@@ -641,7 +648,7 @@ function bassUnder(notes,parts){const ib=instrBassOf(parts),voc=parts.map(pt=>!I
 /* what a song sounds like until the singer picks something (2026-12-26, Vincent「人聲Default改為嗚」「鋼琴用標準」): C01's voices
    sing on oo and its written piano plays the full piano; C03 the same (Vincent「人聲Default 嗚」). In such a song the all-parts menu is kept with that song
    (settings.songInst) and leaves the setting of the other songs alone */
-const SONG_INST={k535:{voice:'oo',piano:'piano'},kC01:{voice:'oo',piano:'piano'},kC03:{voice:'oo',piano:'piano'},kC08:{voice:'oo',piano:'piano'},kC09:{voice:'oo',piano:'piano'},k701:{voice:'oo',piano:'piano'},k702:{voice:'oo',piano:'piano'},k703:{voice:'oo',piano:'piano'},k704:{voice:'oo',piano:'piano'},k705:{voice:'oo',piano:'piano'},k706:{voice:'oo',piano:'piano'},k707:{voice:'oo',piano:'piano'},k708:{voice:'oo',piano:'piano'},k709:{voice:'oo',piano:'piano'}},allInstOf=s=>{const d=s&&SONG_INST[s.id];return d?(S.settings.songInst||{})[s.id]||d.voice:S.settings.inst};
+const SONG_INST={k327:{voice:'oo',piano:'piano'},k397:{voice:'oo',piano:'piano'},k324:{voice:'oo',piano:'piano'},k535:{voice:'oo',piano:'piano'},kC01:{voice:'oo',piano:'piano'},kC03:{voice:'oo',piano:'piano'},kC08:{voice:'oo',piano:'piano'},kC09:{voice:'oo',piano:'piano'},k701:{voice:'oo',piano:'piano'},k702:{voice:'oo',piano:'piano'},k703:{voice:'oo',piano:'piano'},k704:{voice:'oo',piano:'piano'},k705:{voice:'oo',piano:'piano'},k706:{voice:'oo',piano:'piano'},k707:{voice:'oo',piano:'piano'},k708:{voice:'oo',piano:'piano'},k709:{voice:'oo',piano:'piano'}},allInstOf=s=>{const d=s&&SONG_INST[s.id];return d?(S.settings.songInst||{})[s.id]||d.voice:S.settings.inst};
 /* a solo wind that sings (text event `sing=1` in its track; C03's saxophone). Until 2026-12-26 every note was the same recording
    started again from its attack at a level that never moved, and the ending an even ramp; Vincent「薩克斯風不夠自然，音沒問題，
    主要是表情，和結尾」. Now one player: slurred notes start inside the recording (skip) and slide in from the note before,
@@ -680,12 +687,15 @@ function pianoUnder(notes,parts){const pno=parts.map((p,i)=>isPianoPart(parts,i)
    An accompaniment track may carry text events `mix=<dB>`: from there on its notes play that much louder or softer,
    after the limit. Tracks without them, and the voices, are untouched.
    `voices=<dB>` in an accompaniment track does the same to all the voices (2026-12-26, Vincent「強弱可以明顯一點」): they sang
-   every section at one level, which held the quiet ones up. The voices' own tracks stay as they were written */
+   every section at one level, which held the quiet ones up. The voices' own tracks stay as they were written.
+   One curve per song: before 2026-12-26 the first track's curve won, so swapping two tracks changed the voices. Tracks that
+   disagree now move nothing, and `hymnal accompaniment-check` and the tests refuse such a file */
 const MIX={min:-12,max:4};
 function backingMix(notes,parts){const lift=(i,M)=>{if(!M||!M.length)return;
  for(const n of notes){if(n.part!==i)continue;let db=0;for(const e of M){if(e.t>n.t+1e-6)break;db=e.db}
   if(db)n.g=(n.g??velGain(n.v))*Math.pow(10,Math.min(MIX.max,Math.max(MIX.min,db))/20)}};
- const V=(parts.find((p,i)=>p.voices&&isPianoPart(parts,i))||{}).voices;
+ const Vs=[...new Set(parts.filter((p,i)=>p.voices&&isPianoPart(parts,i)).map(p=>JSON.stringify(p.voices)))],V=Vs.length===1?JSON.parse(Vs[0]):null;
+ if(Vs.length>1)console.warn('voices= 有 '+Vs.length+' 條不同的曲線，都不採用');
  parts.forEach((pt,i)=>lift(i,isPianoPart(parts,i)?pt.mix:V))}
 function backingUnder(notes,parts){bassUnder(notes,parts);pianoUnder(notes,parts);backingMix(notes,parts);soloLevel(notes,parts)}
 const BASS_DOUBLE={organ:{set:'organ_ped',db:-4},strings:{set:'contrabass',db:-5},cello:{set:'contrabass',db:-5},piano:{set:'piano',db:-9,lo:28}},bassOf=parts=>{if(!parts||parts.length<2)return -1;const avg=pt=>!pt.drum&&pt.notes.length?pt.notes.reduce((a,n)=>a+n.p,0)/pt.notes.length:Infinity;const low=parts.reduce((b,pt,i)=>avg(pt)<avg(parts[b])?i:b,0);return isPianoPart(parts,low)?-1:low};
@@ -769,7 +779,7 @@ const KEY_TRIM={strings:{36:-3,40:-7,43:-3.5,50:-3.5,53:-1,55:-1,59:3,62:4,69:2,
    花腔（melisma）原本沒有套每鍵的修整，同日起經 keyTone 一起套。
    VOICE_D（D5）：只修錄音，實際輸出在 4.7 kHz 只少約 3 dB（第二組歌手唱的是鄰鍵錄音、還有殘響），所以女高音只要唱的音是 D5，
    不論用哪一鍵的錄音，再柔化 4.2 kHz 附近 6 dB（508 獨唱實際輸出共少約 8 dB；Vincent 聽三版後選「加強版」）。花腔的音高一直在滑，不套這一層 */
-const VOICE_HI={on:true,f:4200,q:.8},VOICE_D={sets:/^(choir|ee|eh|oh|oo)_s(_f)?$/,p:[74],f:4200,q:.9,db:-6},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5},eh_a:{62:2}},VOICE_BANDS={choir_s:{74:[[4700,-9,4],[4700,-3,2.5]]},choir_s_f:{62:[[4990,-7.5,2.5]]},ee_s:{62:[[4700,-9,1.5],[4990,-6,4]],74:[[5290,-4.5,4]]},eh_s:{74:[[4700,-9,1.5],[5290,-7.5,1.5]]},oh_s:{74:[[4700,-3,2.5]]},oo_s:{74:[[4110,-4.5,1.5]]},choir_a:{74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-8},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-5.5,50:-3.5,56:-5.5,62:-3.5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-9,60:-5.5,64:-3.5,66:-4.5,70:-3,78:-3},oo_b:{42:-6,48:-7,50:-6.5,58:-3,62:-4},oo_s:{64:-6,66:-7,70:-4,74:-5,78:-7},oo_t:{48:-6.5,62:-6.5,70:-4.5}};
+const VOICE_HI={on:true,f:4200,q:.8},VOICE_D={sets:/^(choir|ee|eh|oh|oo)_s(_f)?$/,p:[74],f:4200,q:.9,db:-6},VOICE_BAND_MAKEUP={choir_a:{62:2},choir_a_f:{62:.5},eh_a:{62:2}},VOICE_BANDS={choir_s:{74:[[4700,-9,4],[4700,-3,2.5]]},choir_s_f:{62:[[4990,-7.5,2.5]]},ee_s:{62:[[4700,-9,1.5],[4990,-6,4]],74:[[5290,-4.5,4]]},eh_s:{74:[[4700,-9,1.5],[5290,-7.5,1.5]]},oh_s:{74:[[4700,-3,2.5]]},oo_s:{74:[[4110,-4.5,1.5]]},choir_a:{74:[[4750,-9,2.5],[1800,-5,2.5]]},choir_a_f:{62:[[1700,-5,.8],[5000,-5.5,2.5]]}},VOICE_HI_TRIM={choir_a:{58:-3},choir_a_f:{70:-3.5,78:-8},choir_b:{42:-5,48:-5.5,50:-5,62:-8.5},choir_b_f:{48:-5.5,50:-3.5,56:-5.5,62:-3.5},choir_s:{64:-4,74:-3.5,78:-5.5},choir_s_f:{78:-5},choir_t:{50:-5.5,60:-4},choir_t_f:{60:-3.5,62:-4},ee_a:{60:-3.5,62:-4,74:-6},ee_b:{48:-8,50:-9,60:-4,62:-9},ee_s:{68:-3.5,74:-9,82:-9},ee_t:{50:-7,62:-3.5},eh_a:{78:-4},eh_b:{50:-7.5,52:-7,62:-6},eh_s:{74:-4,78:-7},eh_t:{50:-3,52:-3.5,60:-9,70:-4.5},oh_a:{60:-7,66:-3.5,74:-8.5},oh_b:{42:-4.5,50:-9,54:-4.5,60:-6.5,62:-4},oh_s:{60:-6.5,74:-7.5,78:-7.5},oh_t:{54:-4,60:-6},oo_a:{58:-8.5,60:-6.5,66:-5,74:-3.5,78:-3.5},oo_b:{48:-7,50:-6,62:-4},oo_s:{60:-5,64:-5,66:-6,74:-5,78:-6.5},oo_t:{48:-5,62:-6,70:-4}};
 /* one decoded recording, read once: onset, level, and for a held instrument its loop (the cross-fade is written into the
    buffer) and where it reaches full voice. `lev` is how loud it sounds as a short note (noteLevel) */
 function readSample(b,sustain,narrow=false){const T=window.HymnalSampleTune,d=monoOf(b),sr=b.sampleRate,m=T.measureSample(d,sr),loud=m.rms>(T.SILENT_RMS??0);let loop=null;
@@ -1507,7 +1517,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   for(let cur=n;;){const x=melNext(ns,cur);if(!x||x.s>=lim||(this.merged&&this.merged.has(x))||melStop(x,n))break;run.push(x);if((Math.min(x.e,lim)-x.s)/tp>MELISMA.max)break;cur=x}
   if(run.length<MELISMA.min)return false;
   const last=run[run.length-1],T=run.map(x=>when+(x.s-n.s)/tp),E=run.map((x,i)=>i<run.length-1?T[i+1]:T[i]+(Math.min(x.e,lim)-x.s)/tp),
-   dc=dictionOf(ns,n,last,E[E.length-1]-T[T.length-1]),env0=SAMPLE_ENV[inst]||{atk:.03,rel:.2},
+   plainOo=baseOf(this.partInst(n.part))==='oo',dc=plainOo?null:dictionOf(ns,n,last,E[E.length-1]-T[T.length-1]),env0=SAMPLE_ENV[inst]||{atk:.03,rel:.2},
    env=dc?{...env0,...(dc.atk?{atk:dc.atk}:{}),...(dc.rel?{rel:Math.min(env0.rel,dc.rel)}:{})}:env0,tEnd=E[E.length-1]+(dc&&dc.cut!=null?-dc.cut:legatoNext(ns,last)?Math.min(LEGATO.lap,(E[E.length-1]-T[T.length-1])*CHOIR_PACE.lap):lineTail(last,tp)),
    v0=n.g??velGain(n.v??.8),tv=n.gl??v0,G=run.map(x=>x.g??velGain(x.v??.8)),g=c.createGain(),oscs=[];
   g.gain.value=1;let sh=null;if(tv<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-tv)/CHOIR_SOFT.span);sh.connect(dest)}g.connect(sh||dest);
@@ -1522,7 +1532,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   M.groups.forEach((sg0,gi)=>{const cl=(x,q)=>Math.min(q[1],Math.max(q[0],x)),side=cast?Math.sign(cast.side):Math.random()<.5?-1:1,
    /* the same groups of singers as the plain notes (CHOIR_CAST): the later ones take the part's lag and pitch lean */
    lag=sg0.lag?cast&&gi===1?cl(cast.lag,sg0.lag):R(...sg0.lag):0,cents=sg0.cents?side*(cast?cl(Math.abs(cast.side),sg0.cents):R(...sg0.cents)):cast?cast.cents:0,
-   tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):g;
+   tg=sungV?vowelTone(c,inst,sg0.alt?1-fw:fw,g):plainOo?ooTone(c,tv,g):g;
    for(const[lay0,w0]of layers){const P0=run.map(x=>x.p+tr);const lay=sg0.alt&&this.samples[other(lay0)]&&P0.every(x=>this.keyIn(other(lay0),foldInto(x,this.sampleKeys[other(lay0)]),null))?other(lay0):lay0,set=this.samples[lay],ks=this.sampleKeys[lay]||[],w=w0*sg0.w;if(!set||!ks.length)continue;
     const P=run.map(x=>foldInto(x.p+tr,ks)),C=T.map((t,i)=>t+lag+(i?(Math.random()+Math.random()-1)*M.jit:0)),
      X=T.map((_,i)=>i?Math.min(R(...M.xf),.45*(T[i]-T[i-1])):0),ph=R(0,1.2);
@@ -1568,9 +1578,9 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):n.mo?{dt:0,vg:n.mo.vg}:cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt+(n.mo?0:this.partLag(n.part)));
   if(live&&!n.mo&&MELISMA.on&&CHOIR_SEC.has(inst)&&this.melisma(n,when,dur,inst,p,dest,cast))return;
-  const nd=n.mo?n.mo.nd:dur,dic0=live&&CHOIR_SEC.has(inst)?dictionOf(this.fl.notes,n,n,nd):null,dic=n.mo?{...dic0,atk:n.mo.xf}:dic0,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{}),...(n.mo?{turn:n.mo.xf,nd,on:1}:{})}:{},choir=live&&CHOIR_SEC.has(inst)&&(REPEAT.on&&n.rep&&(art.rep=n.rep),true),lq=choir?lineOf(n,S.settings.tempo):0,fin=choir&&SUNG_LINE.on&&n.fin,fq=fin?Math.max(SUNG_LINE.end,lq):0;
+  const nd=n.mo?n.mo.nd:dur,dic0=live&&CHOIR_SEC.has(inst)&&inst0!=='oo'?dictionOf(this.fl.notes,n,n,nd):null,dic=n.mo?{...dic0,atk:n.mo.xf}:dic0,art=dic?{...(dic.atk?{atk:dic.atk}:{}),...(dic.rel?{rel:dic.rel}:{}),...(n.mo?{turn:n.mo.xf,nd,on:1}:{})}:{},choir=live&&CHOIR_SEC.has(inst)&&(REPEAT.on&&n.rep&&(art.rep=n.rep),true),lq=choir?lineOf(n,S.settings.tempo):0,fin=choir&&SUNG_LINE.on&&n.fin,fq=fin?Math.max(SUNG_LINE.end,lq):0;
   /* SUNG_LINE: `on` = how far into the open voice the note starts, `end` = the release of a last note */
-  if(lq&&n.on&&!n.mo){const at=art.atk||.03;art.on=lq;art.atk=at+lq*Math.max(0,SUNG_LINE.atk-at)}if(fin)art.end=(.09+nd*.1)*(1-fq)+Math.min(SUNG_LINE.rel,.12+nd*.35)*fq;
+  if(lq&&n.on&&!n.mo){const at=art.atk||se.atk||.03;art.on=lq;art.atk=at+lq*Math.max(0,(inst0==='oo'?OO:SUNG_LINE).atk-at)}if(fin)art.end=(.09+nd*.1)*(1-fq)+Math.min(SUNG_LINE.rel,.12+nd*.35)*fq;
   const solo=live&&SUSTAIN.has(inst)&&!CHOIR_SEC.has(inst)&&((this.song&&this.song.score&&this.song.score.parts[n.part])||{}).sing?soloMark(this.fl.notes,n):null;
   const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),oscs=[],end=when+dur+(dic&&dic.cut!=null?-dic.cut:live&&SUSTAIN.has(inst)&&legatoNext(this.fl.notes,n)?(CHOIR_SEC.has(inst)?Math.min(LEGATO.lap,nd*CHOIR_PACE.lap):LEGATO.lap):fin?fq*Math.min(SUNG_LINE.hold,nd*.15):choir?lineTail(n,S.settings.tempo):0),v0=(n.g??velGain(n.v??.8))*(n.bu&&this.backBass(n.part)?n.bu:1),tv=n.gl!=null&&n.g?v0*n.gl/n.g:v0,vel=v0*hu.vg;
   const damp=live&&se.pedal?Math.max(end,when+(pedalUntil(this.fl.notes,n)-n.s)/S.settings.tempo):live&&se.ring?Math.max(end,when+se.ring):end;
@@ -1591,7 +1601,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   const gl=live?(n.mo?(n.mo.path.length?n.mo:null):this.glideOf(n,when,dur,inst,inst0,p)):null,bus=out;
   if(gl){const fg=c.createGain(),cv=new Float32Array(17).map((_,i)=>Math.cos(i/16*Math.PI/2));fg.gain.setValueAtTime(1,when);fg.gain.setValueCurveAtTime(cv,Math.max(when,gl.at[0]),gl.xf);fg.connect(out);out=fg;
    this.voice({...n,vw:gl.path[0],v2:null,cs:null,sw:null,lean:null,rep:0,mo:{bus,path:gl.path.slice(1),at:gl.at.slice(1),xf:gl.xf,vg:hu.vg,nd}},gl.at[0],when+dur-gl.at[0])}
-  let sh=null;if(live&&CHOIR_SEC.has(inst)&&tv<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-tv)/CHOIR_SOFT.span);sh.connect(out)}const tgt=live&&inst0==='choir'?vowelTone(c,inst,vowelW(inst,tv),sh||out):sh||out;g.connect(tgt);
+  let sh=null;if(live&&CHOIR_SEC.has(inst)&&tv<CHOIR_SOFT.below){sh=c.createBiquadFilter();sh.type='highshelf';sh.frequency.value=CHOIR_SOFT.f;sh.gain.value=CHOIR_SOFT.db*Math.min(1,(CHOIR_SOFT.below-tv)/CHOIR_SOFT.span);sh.connect(out)}const tgt=live&&inst0==='choir'?vowelTone(c,inst,vowelW(inst,tv),sh||out):live&&inst0==='oo'?ooTone(c,tv,sh||out):sh||out;g.connect(tgt);
   if(live&&se.pedal&&dest.res&&damp>end+.05)g.connect(dest.res);
   const osc=(type,freq,amp,det=0,target=g)=>{const o=c.createOscillator();o.type=type;o.frequency.value=freq;o.detune.value=det;
    if(amp!==1){const a=c.createGain();a.gain.value=amp;o.connect(a).connect(target)}else o.connect(target);oscs.push(o);return o};
