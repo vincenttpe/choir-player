@@ -9,6 +9,7 @@
   choir_s／choir_a／choir_t／choir_b      詩班「啊」mf 層
   choir_s_f／… _f                         詩班「啊」f 層（強音時淡入，換成較亮的聲音）
   oo_s／oo_a／oo_t／oo_b                  詩班「嗚」mf 層
+                                          （站上的檔再經和聲詩歌本 scripts/bin/hymnal_oo_polish.py 修過；重做後要再跑一次）
   ee_…／eh_…／oh_…                        詩班「伊」「欸」「喔」mf 層：依歌詞母音換聲音時用（2026-12-15）
 p 層不帶：量過 p 和 mf 只差 2 kHz 以上約 3–4 dB，播放器用高頻架濾波代替，省下一整層的記憶體。
 
