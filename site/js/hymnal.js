@@ -1003,6 +1003,24 @@ const CTX_OPTS={latencyHint:'playback',sampleRate:44100};let ctxPlain=false;
    換壞了音高會偏或聽不清楚（48 當成 44.1 就低一個半音又半），Firefox 根本不給接（2026-12-24） */
 function newCtx(AC,rate){if(rate!=null)try{return new AC(rate?{...CTX_OPTS,sampleRate:rate}:{latencyHint:CTX_OPTS.latencyHint})}catch(e){}
  if(!ctxPlain)try{return new AC(CTX_OPTS)}catch(e){ctxPlain=true}return new AC()}
+/* the parts of a finished note are used for the next one (2026-12-29, Vincent「C08 iphone播放 有鞭炮聲 記憶體問題」). A note takes
+   two to six gains, filters and panners, and they used to be thrown away with it. Safari does not see how much memory they
+   hold, so it leaves them lying for minutes: about 5 KB a gain and 10 KB a filter, some 200 MB over one playing of C08, on
+   top of its recordings. Now oneNote(f) notes down every part f() makes; when the last of its recordings has stopped they are
+   taken apart and kept for the next note, so there are only ever as many as sound at once.
+   Parts made outside a note (the mix, the clicks) are not touched. Only the live context: a file is made in one go.
+   A part rests `rest` s and is set back to how a new one is only when it is taken again: the end of a recording is told while
+   that last moment is still being played, and a gain set back to 1 right then let it through at full level, a click */
+const PARTS={on:true,rest:.1,Gain:n=>[[n.gain,1]],BiquadFilter:n=>{n.type='lowpass';return[[n.frequency,350],[n.detune,0],[n.Q,1],[n.gain,0]]},StereoPanner:n=>[[n.pan,0]]};
+function reuseParts(c){if(!PARTS.on)return c;let own=null;
+ const free={},again=(k,n)=>{for(const[q,v]of PARTS[k](n)){q.cancelScheduledValues(0);q.value=v}return n};
+ for(const k of ['Gain','BiquadFilter','StereoPanner'])if(c['create'+k]){const make=c['create'+k].bind(c),l=free[k]=[];
+  c['create'+k]=()=>{if(!own)return make();const n=l.length&&l[0].at<c.currentTime-PARTS.rest?again(k,l.shift().n):make();own.parts.push([k,n]);return n}}
+ for(const k of ['BufferSource','Oscillator']){const make=c['create'+k].bind(c);c['create'+k]=()=>{const s=make();if(own)own.srcs.push(s);return s}}
+ const put=o=>{for(const s of o.srcs)s.disconnect();for(const[k,n]of o.parts){n.disconnect();free[k].push({n,at:c.currentTime})}};
+ /* a note inside a note (the second vowel of a turn) plays into the first one's parts: both are given back together */
+ c.oneNote=f=>{const o=own={parts:[],srcs:[]};c.inNote=true;try{return f()}finally{own=null;c.inNote=false;let left=o.srcs.length;for(const s of o.srcs)s.addEventListener('ended',()=>{if(!--left)put(o)})}};
+ return c}
 /* count-in clicks by beat level (weak, medium, strong): [Hz, gain]; dry, through the master so 總音量 applies */
 /* 逐輪加速 (2026-12-24, backlog #46, item 18 of the MIDI player plan): a practice loop starts at `from` of the song's
    chosen tempo and each round is `step` faster, up to the chosen tempo; then it stays there */
@@ -1018,7 +1036,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
   if(this.ctx&&this.ctx.state!=='running')this.dropCtx();
   if(!this.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC){toast('這個瀏覽器無法播放音樂，請改用新版 Safari 或 Chrome');return false}
    try{if(navigator.audioSession&&this.micRate==null)navigator.audioSession.type='playback'}catch(e){}
-   this.ctx=newCtx(AC,this.micRate);for(const[k,b]of Object.entries(this.roomIRs))if(b.sampleRate!==this.ctx.sampleRate)delete this.roomIRs[k];this.buses(this.ctx,this.dynamics(this.ctx));if(!this.roomIRs[roomKey()])this.loadRoom()}
+   this.ctx=reuseParts(newCtx(AC,this.micRate));for(const[k,b]of Object.entries(this.roomIRs))if(b.sampleRate!==this.ctx.sampleRate)delete this.roomIRs[k];this.buses(this.ctx,this.dynamics(this.ctx));if(!this.roomIRs[roomKey()])this.loadRoom()}
   /* iOS (and some in-app browsers) start the context "suspended" or leave it "interrupted" after a call or
      the screen locking: resume it inside the user's tap */
   if(this.ctx.state!=='running')try{this.ctx.resume().catch(()=>{})}catch(e){}
@@ -1564,6 +1582,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
  partLag(i){const pt=S.settings.expr&&this.song&&this.song.score&&this.song.score.parts[i];return pt&&pt.lag?pt.lag/1000:0},
  voice(n,when,dur){
   const c=this.ctx,dest=this.gains[n.part];if(!dest)return;if(this.partInst(n.part)==='drums')return this.drumVoice(n,when,dest);
+  if(c.oneNote&&!c.inNote)return c.oneNote(()=>this.voice(n,when,dur));
   if(this.partInst(n.part)==='jazzkit')return this.kitVoice(n,when,dest);
   const inst0=baseOf(this.partInst(n.part)),p=n.p+trFor(this.song),inst=isChoir(inst0)?this.sungSec(inst0,n.part,p,n.vw):inst0;
   const se=SAMPLE_ENV[inst]||{},live=!!this.samples[inst],cast=live&&CHOIR_ENS.on&&CHOIR_CAST.on&&CHOIR_SEC.has(inst)?choirCast(this.song?this.song.id:'',n.part,n.ph||0):null,hu=live&&se.human?humanize(p,Math.random):live&&STRING_TONE.sets.has(inst)?bowedHumanize(Math.random):n.mo?{dt:0,vg:n.mo.vg}:cast?castHumanize(cast,Math.random):live&&CHOIR_ENS.on&&CHOIR_SEC.has(inst)?choirHumanize(Math.random):{dt:0,vg:1};when=Math.max(c.currentTime,when+hu.dt+(n.mo?0:this.partLag(n.part)));
