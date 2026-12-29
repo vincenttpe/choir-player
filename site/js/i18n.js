@@ -174,6 +174,8 @@
         '這台裝置沒辦法準備背景播放，鎖定螢幕時會暫停': 'This device could not get background play ready, so the music pauses when the screen is locked.', '背景播放還沒準備好，已先暫停，按播放繼續': 'Background play was not ready yet, so the music paused. Press Play to continue.',
         '製作進度': 'Progress', '開始製作': 'Start', '下載': 'Download', '製作中，請讓畫面開著': 'Working on it. Please keep this page open.', '再試一次': 'Try again', '傳給別人': 'Send to someone', '已下載音檔': 'Audio file downloaded',
         '這台裝置沒辦法直接傳，請先下載': 'This device can’t send it directly. Please download it first.', '沒有做成。可能是裝置的記憶體不足，請關掉其他分頁再試一次': 'That didn’t work. The device may be low on memory. Close other tabs and try again.',
+        '你唱哪一部？': 'Which part do you sing?', '你的聲部會比較大聲，其他聲部變成小聲的伴奏。': 'Your part plays louder and the others become a quiet accompaniment.',
+        '先不選，聽全部': 'Not now, play all parts', '我的聲部：': 'My part:', '更換': 'Change', '選聲部': 'Choose',
         '分部練唱': 'Part practice', '我的聲部': 'My part', '不指定': 'None', '選一個聲部，其他聲部就變成小聲的伴奏；換歌也會記得': 'Pick your part and the others become a quiet accompaniment. It is remembered for every song.',
         '只聽我的聲部': 'My part only', '回到全部聲部': 'Back to all parts', '全部聲部已開啟': 'All parts are on', '全部開啟': 'All on', '獨': 'Solo',
         '點聲部名稱開關': 'Tap a part to turn it on or off', '按「獨」只聽這一部，再按一次回到全部': 'tap “Solo” to hear only that part, and again for all parts',
