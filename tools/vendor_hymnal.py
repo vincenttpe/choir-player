@@ -61,7 +61,9 @@ PATCHES = [
      '<button class="btn" data-act="newsong">${IC.plus}新增詩歌</button>'),
     ("case 'addto':pickPlaylist(b.dataset.id);break;",
      "case 'openlocal':window.HymnalLocal&&window.HymnalLocal.pick();break;\n case 'addto':pickPlaylist(b.dataset.id);break;"),
-    ("swapMidi:map=>P.swapMidi(map||{})};", "swapMidi:map=>P.swapMidi(map||{}),openLocal:o=>openLocal(o),toast:m=>toast(m)};"),
+    # mine：一打開就選聲部（site/js/my-part.js，2026-12-29）讀、設「我的聲部」，和播放器裡按 S／A／T／B 做的事一樣
+    ("swapMidi:map=>P.swapMidi(map||{})};", "swapMidi:map=>P.swapMidi(map||{}),openLocal:o=>openLocal(o),"
+     "mine:k=>{if(k!=null){S.settings.mine=MINE[k]?k:'';P.applyGains();save.st();UI.player()}return MINE[S.settings.mine]?S.settings.mine:''},toast:m=>toast(m)};"),
     # 本機檔案（和沒編號的自訂詩歌）沒有編號：播放器標題上不要只剩「No.」
     ('<span class="row-num">No. ${esc(s.no||\'\')}</span>',
      '${s.no?`<span class="row-num">No. ${esc(s.no)}</span>`:\'\'}'),

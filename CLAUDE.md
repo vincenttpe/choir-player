@@ -18,8 +18,7 @@
 - 從樂譜重新轉出 MIDI 需要 LilyPond 2.24（含 `convert-ly`）。
 - 寫入歌詞母音需要 CMU Pronouncing Dictionary（`cmudict.dict`）。
 - 重新同步播放引擎需要 Bible Study Generator 的資料夾。
-- repo 裡沒有測試、lint 或型別檢查設定，也沒有 `.env` 或金鑰。
-- 沒有現成的 `CLAUDE.md`。
+- 測試是 `tools/test_*.mjs` 與 `tools/sound_check/`（跑法見第 3 節）。沒有 lint 或型別檢查設定，也沒有 `.env` 或金鑰。
 
 ## 3. 執行、重新產生與發布
 
@@ -83,6 +82,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/js/audio-file.js` | 背景播放與「做成音檔」：用同一個播放引擎先把整首（或反覆的那一段）算成音檔（2026-12-23 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。`boot.js` 載入；載不到時這兩項不出現 |
 | `site/js/record.js` | 「錄下自己」：跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起（2026-12-24 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。同一支也是收音的 AudioWorklet。錄音只在記憶體裡，不上傳、不存檔；測試在 `tools/sound_check/test_record.mjs`。`boot.js` 載入；載不到時按鈕不出現 |
 | `site/js/pitch.js` | 「看音準」：跟著伴奏唱，馬上看到偏高還是偏低（2026-12-24 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。麥克風用 `record.js` 的；聲音只在記憶體裡算，不錄、不上傳；測試在 `tools/sound_check/test_pitch.mjs` |
+| `site/js/my-part.js` | 一打開就選聲部（2026-12-29）：第一次打開問「你唱哪一部？」，也讀聲部專用網址 `?part=S／A／T／B`；用播放引擎的「我的聲部」（`HymnalPlayer.mine`，`vendor_hymnal.py` 加的）。`boot.js` 載入；載不到時不問。測試在 `tools/test_my_part.mjs` |
 | `site/sw.js`、`site/js/offline.js` | 離線使用（2026-12-23）：`sw.js` 把音色以外的檔案存在使用者的裝置（檔案清單與雜湊由 `tools/stamp_version.py` 寫進去，請勿手改）；`offline.js` 是「說明」頁的「離線使用」，按了才把現在的音色全部下載，存在播放引擎自己的 IndexedDB。測試在 `tools/test_offline.mjs` |
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改；開本機 MIDI 時照 GM 樂器與第 10 聲道打擊樂播放的修改，測試在 `tools/test_midi_gm.mjs`（測試的 MIDI 在測試程式裡自己寫，不放任何現成的曲子） |
 | `site/js/local-score.js` | 開啟本機樂譜檔：把使用者選的 MusicXML（含 .mxl）轉成 MIDI，只在瀏覽器裡讀，不上傳、不存；測試在 `tools/test_local_score.mjs`（測試樂譜 `tools/fixtures/` 只放公共領域的曲子） |
@@ -98,6 +98,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 
 ## 5. 程式與資料慣例
 
+- 動手前先看三份原則：`docs/PRODUCT.md`（為誰做、不做什麼）、`docs/DESIGN.md`（畫面）、`docs/SECURITY.md`（哪些事一定要先問 Vincent）。
 - README、註解與文件用繁體中文。commit 訊息有中文也有英文，通常是一行摘要加條列說明。
 - Python 工具開頭的 docstring 說明用途與用法，格式是 `python3 <腳本> <參數>`。
 - 不要手改產生出來的檔案。`site/catalog.js` 開頭寫著「由 tools/build_site.py 產生，請勿手改」。`site/js/hymnal.js` 與一起複製過來的檔案由 `vendor_hymnal.py` 產生。
@@ -108,7 +109,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 
 ## 6. 任務的驗收方式
 
-repo 裡沒有寫明驗收標準，也沒有自動測試。下面是依現有做法整理的建議，待 Vincent 確認：
+驗收的步驟與合格標準寫在 `.claude/skills/verify/SKILL.md`（2026-12-29 Vincent 同意），每次改完、交付前照著做。重點：
 
 - 本機用 `python3 -m http.server` 開啟 `site/`，確認頁面能載入、能選曲、能播放，分部與伴奏切換正常。
 - 改到產生流程時，重新執行對應的工具，確認每一步都印出 `ok`，而且產生的檔案有一起提交。

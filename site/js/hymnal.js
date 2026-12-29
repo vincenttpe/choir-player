@@ -3360,7 +3360,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.innerHTML)closeSheet()
   else history.replaceState(navState(0),'',location.pathname)}
  render();
  /* 給包著這個引擎的頁面（彌賽亞播放器的 boot.js）：換詮釋時換 MIDI、換表情參數，不必重新載入 */
- window.HymnalPlayer={setInterp:id=>{P.setInterp(id);refreshQuick();return S.settings.interp},swapMidi:map=>P.swapMidi(map||{}),openLocal:o=>openLocal(o),toast:m=>toast(m),sounds:{ok:()=>!!DB.db,label:()=>instLabel(S.settings.inst),all:()=>Object.keys(SAMPLE_SETS),
+ window.HymnalPlayer={setInterp:id=>{P.setInterp(id);refreshQuick();return S.settings.interp},swapMidi:map=>P.swapMidi(map||{}),openLocal:o=>openLocal(o),mine:k=>{if(k!=null){S.settings.mine=MINE[k]?k:'';P.applyGains();save.st();UI.player()}return MINE[S.settings.mine]?S.settings.mine:''},toast:m=>toast(m),sounds:{ok:()=>!!DB.db,label:()=>instLabel(S.settings.inst),all:()=>Object.keys(SAMPLE_SETS),
   sets(){const e=ensOf(S.settings.inst),ks=new Set([...(e?e.insts:[instKey(S.settings.inst)||'piano_lite']),...Object.values(P.mixes).flatMap(m=>m.pinst||[]).concat(P.pinst||[]).filter(Boolean).map(instKey)]);
    if([...ks].some(k=>CHOIR[k]))ks.add(voiceBacking());const out=[...ks].flatMap(setsFor);if(ks.has('choir'))for(const s of CHOIR_ORDER)for(const v of CHOIR_VOWELS)out.push(vowelSet(CHOIR.choir[s],v));return[...new Set(out)].filter(k=>SAMPLE_SETS[k])},
   /* 每套還差多少（0＝都存了、1＝都沒有）。逐音存的看名稱就知道，以前整套存的要讀出來核對版本 */
