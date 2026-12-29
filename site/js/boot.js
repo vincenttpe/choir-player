@@ -171,6 +171,9 @@ function interpPicker(list, current) {
     wrap.insertBefore(lab, document.getElementById('langBtn'));
 }
 
+/* 聲部專用網址（?part=A，my-part.js）：播放引擎啟動時會把網址的 ? 拿掉，所以先記下來 */
+const SEARCH = location.search;
+
 async function start() {
     const index = fetch(`${base}interp/index.json?v=${encodeURIComponent(VERSION)}`).then(r => (r.ok ? r.json() : [])).catch(() => []);
     const current = await applyInterp(storedInterp());
@@ -213,6 +216,11 @@ async function start() {
     } catch (_e) {
         window.HymnalOffline = null;
     }
+    // 一打開就選聲部（my-part.js，2026-12-29）：載不到時不問，播放器裡照樣能選，不擋播放器
+    try {
+        const part = await import(`./my-part.js?v=${encodeURIComponent(VERSION)}`);
+        window.addEventListener('hymnal-ready', () => part.setup(window.HymnalPlayer, part.partFromUrl(SEARCH)), { once: true });
+    } catch (_e) { /* 同上 */ }
     // 表情與時間軸（expression.js，2026-12-19 和聲詩歌本自 hymnal.js 拆出）：hymnal.js 一開始就要用，載不到就不能播
     try {
         window.HymnalExpression = await import(`./expression.js?v=${encodeURIComponent(VERSION)}`);
