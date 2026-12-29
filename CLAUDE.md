@@ -18,8 +18,7 @@
 - 從樂譜重新轉出 MIDI 需要 LilyPond 2.24（含 `convert-ly`）。
 - 寫入歌詞母音需要 CMU Pronouncing Dictionary（`cmudict.dict`）。
 - 重新同步播放引擎需要 Bible Study Generator 的資料夾。
-- repo 裡沒有測試、lint 或型別檢查設定，也沒有 `.env` 或金鑰。
-- 沒有現成的 `CLAUDE.md`。
+- 測試是 `tools/test_*.mjs` 與 `tools/sound_check/`（跑法見第 3 節）。沒有 lint 或型別檢查設定，也沒有 `.env` 或金鑰。
 
 ## 3. 執行、重新產生與發布
 
@@ -108,7 +107,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 
 ## 6. 任務的驗收方式
 
-repo 裡沒有寫明驗收標準，也沒有自動測試。下面是依現有做法整理的建議，待 Vincent 確認：
+驗收的步驟與合格標準寫在 `.claude/skills/verify/SKILL.md`（2026-12-29 Vincent 同意），每次改完、交付前照著做。重點：
 
 - 本機用 `python3 -m http.server` 開啟 `site/`，確認頁面能載入、能選曲、能播放，分部與伴奏切換正常。
 - 改到產生流程時，重新執行對應的工具，確認每一步都印出 `ok`，而且產生的檔案有一起提交。
