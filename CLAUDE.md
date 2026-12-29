@@ -97,6 +97,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 
 ## 5. 程式與資料慣例
 
+- 動手前先看三份原則：`docs/PRODUCT.md`（為誰做、不做什麼）、`docs/DESIGN.md`（畫面）、`docs/SECURITY.md`（哪些事一定要先問 Vincent）。
 - README、註解與文件用繁體中文。commit 訊息有中文也有英文，通常是一行摘要加條列說明。
 - Python 工具開頭的 docstring 說明用途與用法，格式是 `python3 <腳本> <參數>`。
 - 不要手改產生出來的檔案。`site/catalog.js` 開頭寫著「由 tools/build_site.py 產生，請勿手改」。`site/js/hymnal.js` 與一起複製過來的檔案由 `vendor_hymnal.py` 產生。
