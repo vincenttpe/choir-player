@@ -258,6 +258,16 @@ try {
     started.length = 0; P.voice(tn, 1, .2);
     const ts = started.filter(s => s.buffer);
     ok(ts.length >= 1 && ts[0].buffer.key === 46 && ts[0].until > 1 + T.SAMPLE_ENV.timpani.ring, '定音鼓：用最近的取樣，短音也響到 ring 之後');
+    /* 定音鼓的音準（2026-12-30）：TUNED 是五個錄音量到的主音比檔名高多少音分，播放後主音要在 20 音分以內。
+       hymnal.js 的 KEY_CENTS 是從和聲詩歌本來的，同步到舊版時會不見，這裡擋下來 */
+    const TUNED = { 42: -54, 46: 82, 49: 49, 52: 42, 54: 56 };
+    eq((T.SAMPLE_SETS.timpani || []).map(Number), Object.keys(TUNED).map(Number), '定音鼓的五個錄音都量過音準');
+    for (const [k, c] of Object.entries(TUNED)) {
+        P.samples.timpani = { [k]: buf(+k, 5) }; P.sampleKeys.timpani = [+k]; P.sampleTune.timpani = { [k]: { offset: 0, gain: 1, loop: null } };
+        started.length = 0; P.voice({ ...tn, p: +k }, 1, .2);
+        const s = started.find(x => x.buffer), off = s ? 1200 * Math.log2(s.playbackRate.value) + c : NaN;
+        ok(Math.abs(off) <= 20, `定音鼓 ${k}：播出來的主音在 20 音分以內（${off.toFixed(0)}）`);
+    }
     P.stopVoices();
     ok(kick.until <= .12 + 1e-9 && ts[0].until <= .12 + 1e-9, '按停止時鼓與定音鼓的聲音也停');
 } catch (e) { console.log('FAIL 排音時出錯：' + (e && e.stack || e)); failed++; }

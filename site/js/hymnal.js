@@ -723,6 +723,10 @@ function monoOf(b){if(b.numberOfChannels<2)return b.getChannelData(0);const l=b.
    however many of its neighbours were kept (2026-12-16: tuned on the kept keys alone, a set's level came from whatever
    range the song sang; a bass singing oh only on its quiet low keys played them up to 9 dB loud, and 17 of the 21
    Messiah choruses had vowel keys 3-8 dB too loud) */
+/* 定音鼓各鍵的音準（2026-12-30，Vincent：「399 2:00左右配樂音準跑掉」）：五個錄音的檔名是 VSCO 的 Timpani.sfz 寫的音，
+   主音實際偏了 42–82 音分，G2 偏低、A2 偏高，和樂團差到將近半音。這裡是每個錄音比檔名高多少音分：主音與五度泛音（2:3）
+   各量一次，主音算兩份、五度算一份，播放時扣掉。換了這套取樣就要重量。 */
+const KEY_CENTS={timpani:{42:-38,46:72,49:42,52:26,54:48}};
 /* 弦樂各鍵響度（2026-12-16，Vincent：「第四首伴奏低音提琴音量確認」）：FluidR3 的 strings／strings_f／contrabass 取樣，
    照 tuneSamples 的平滑（起音後 0.3 秒 RMS、只修單鍵跳動、保留高低走勢）校過之後，用 EBU R128 量實際響度，
    strings 的 40–50 鍵仍比 59–62 鍵大 6–11 dB，strings_f 的低音區比 69–76 大 8–12 dB。〈因有一嬰孩〉前奏低音提琴
@@ -1431,7 +1435,7 @@ const P={ctx:null,master:null,roomIRs:{},sampleFail:{},gains:[],song:null,fl:nul
    lay=[turn?alt:l0,l0,inst].find(x=>this.keyIn(x,want,desk));if(!lay)return 0;
   const{k,k0}=this.keyIn(lay,want,desk),b=this.samples[lay][k];if(desk&&desk.distinct&&k===k0)return 0;
   if(desk&&desk.damp)damp=desk.damp;
-  const c=this.ctx,src=c.createBufferSource(),tn=this.tuneOf(lay,k)||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k)/12);
+  const c=this.ctx,src=c.createBufferSource(),tn=this.tuneOf(lay,k)||{offset:0,gain:1,loop:null},rate=Math.pow(2,(p-k-((KEY_CENTS[lay]||{})[k]||0)/100)/12);
   src.buffer=b;src.offsetSec=tn.offset;src.playbackRate.value=rate;if(desk&&desk.cents)src.detune.value=desk.cents;oscs.push(src);
   const env0=SAMPLE_ENV[inst]||{atk:.005,rel:.1},pace=CHOIR_SEC.has(inst)?choirPace(desk&&desk.turn?desk.nd:end-when,tn.body,env0):null,env1=pace?{...env0,atk:pace.atk,rel:pace.rel}:env0;
   let env=desk&&(desk.atk||desk.rel)?{...env1,...(desk.atk?{atk:desk.atk}:{}),...(desk.rel?{rel:Math.min(env1.rel,desk.rel)}:{})}:env1;

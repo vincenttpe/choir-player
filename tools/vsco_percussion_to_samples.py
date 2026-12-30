@@ -15,6 +15,8 @@
 VSCO 的 GM-StylePerc.sfz 給的平衡會讓鈴鼓、三角鐵比大鼓小 15–24 dB，混在整個樂團裡幾乎聽不到，這裡改成
 大鼓、小鼓、鈸接近鋼琴一個音，鈴鼓、三角鐵小一些（2026-12-17 的估計，還沒有實際試聽，聽了再調）。
 定音鼓照 Timpani.sfz 的 volume 對齊五個鼓，整套的響度交給播放器的 sample-tune.js。
+定音鼓的檔名照 Timpani.sfz 寫的音高，實際主音偏了 42–82 音分，由播放器（hymnal.js 的 KEY_CENTS）在播放時調回；
+換了錄音就要重量，連同 tools/test_midi_gm.mjs 的 TUNED 一起改（2026-12-30）。
 長的錄音（鈸、定音鼓）留 LENGTH 秒，最後 FADE 秒淡出。
 """
 import re, subprocess, sys
