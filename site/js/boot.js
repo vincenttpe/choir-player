@@ -209,6 +209,12 @@ async function start() {
     } catch (_e) {
         window.HymnalPitch = null;
     }
+    // 投影片輸出（slides.js，2027-01-01 和聲詩歌本自 hymnal.js 拆出）：載不到時「輸出投影片」不出現，不擋播放器
+    try {
+        window.HymnalSlides = await import(`./slides.js?v=${encodeURIComponent(VERSION)}`);
+    } catch (_e) {
+        window.HymnalSlides = null;
+    }
     // 離線使用（offline.js 與 sw.js，2026-12-23）：載不到時說明頁沒有這一段，不擋播放器
     try {
         window.HymnalOffline = await import(`./offline.js?v=${encodeURIComponent(VERSION)}`);
