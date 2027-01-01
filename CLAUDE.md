@@ -82,6 +82,7 @@ python3 tools/vendor_hymnal.py <bible-study-generator 資料夾> site
 | `site/js/audio-file.js` | 背景播放與「做成音檔」：用同一個播放引擎先把整首（或反覆的那一段）算成音檔（2026-12-23 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。`boot.js` 載入；載不到時這兩項不出現 |
 | `site/js/record.js` | 「錄下自己」：跟著伴奏唱一段，錄好馬上聽自己和伴奏合在一起（2026-12-24 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。同一支也是收音的 AudioWorklet。錄音只在記憶體裡，不上傳、不存檔；測試在 `tools/sound_check/test_record.mjs`。`boot.js` 載入；載不到時按鈕不出現 |
 | `site/js/pitch.js` | 「看音準」：跟著伴奏唱，馬上看到偏高還是偏低（2026-12-24 自和聲詩歌本），由 `tools/vendor_hymnal.py` 一起複製。麥克風用 `record.js` 的；聲音只在記憶體裡算，不錄、不上傳；測試在 `tools/sound_check/test_pitch.mjs` |
+| `site/js/slides.js` | 歌單「輸出投影片」：把歌單分頁、寫成 .pptx（2027-01-01 和聲詩歌本自 hymnal.js 拆出），由 `tools/vendor_hymnal.py` 一起複製。輸出視窗仍在 `hymnal.js`。`boot.js` 載入；載不到時「輸出投影片」不出現 |
 | `site/js/my-part.js` | 一打開就選聲部（2026-12-29）：第一次打開問「你唱哪一部？」，也讀聲部專用網址 `?part=S／A／T／B`；用播放引擎的「我的聲部」（`HymnalPlayer.mine`，`vendor_hymnal.py` 加的）。`boot.js` 載入；載不到時不問。測試在 `tools/test_my_part.mjs` |
 | `site/sw.js`、`site/js/offline.js` | 離線使用（2026-12-23）：`sw.js` 把音色以外的檔案存在使用者的裝置（檔案清單與雜湊由 `tools/stamp_version.py` 寫進去，請勿手改）；`offline.js` 是「說明」頁的「離線使用」，按了才把現在的音色全部下載，存在播放引擎自己的 IndexedDB。測試在 `tools/test_offline.mjs` |
 | `site/js/hymnal.js` | 播放引擎，由 `tools/vendor_hymnal.py` 從和聲詩歌本複製並套用修改；開本機 MIDI 時照 GM 樂器與第 10 聲道打擊樂播放的修改，測試在 `tools/test_midi_gm.mjs`（測試的 MIDI 在測試程式裡自己寫，不放任何現成的曲子） |
